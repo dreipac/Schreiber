@@ -1,0 +1,46 @@
+# Plan: Schreiber
+
+Eine eigenständige Textverarbeitung für Linux im Design des Wissenszentrums. Sie kann nur, was gebraucht wird, und exportiert `.docx`, die in Word gleich aussieht.
+
+## Leitplanken
+
+- **Fester Funktionsumfang.** Wir bauen nur, was wir pixelgenau nach Word exportieren können. Alles andere bleibt weg, bis es sitzt.
+- **Design aus dem Wissenszentrum.** Tokens, Buttons und UI-Bausteine werden übernommen, nicht neu erfunden.
+- **Prüfen statt hoffen.** Ein Test macht die exportierte `.docx` mit LibreOffice zu PDF und vergleicht sie mit der Editor-Ansicht.
+
+## Was aus dem Wissenszentrum übernommen wird
+
+| Baustein | Quelle im Wissenszentrum |
+|---|---|
+| Design-Tokens, Buttons, Grundregeln | `src/styles/` |
+| Titelleiste, Farbschema-Umschalter | `src/components/layout/TitleBar.*`, `src/lib/appTheme.tsx` |
+| Word-Export (Überschriften, Listen, Tabellen, Bilder) | `src/lib/export/docx.ts`, `settings.ts` |
+| Editor-Grundlage | `src/components/docs/DocEditor.tsx`, `DocToolbar.tsx` (TipTap) |
+| Vorschau der `.docx` | `docx-preview` |
+
+## Phasen
+
+| Phase | Inhalt | Fertig, wenn … |
+|---|---|---|
+| **0 Grundgerüst** | Tauri-Projekt für Linux, Tokens und UI-Bausteine, Fenster mit Titelleiste, leere A4-Seite | App startet nativ und sieht aus wie das Wissenszentrum |
+| **1 Schreiben** | Seiten-Ansicht mit echten Umbrüchen, Absatzformate, fett, kursiv, unterstrichen, Schrift und Größe, Listen, Ausrichtung, Rückgängig | Ein Brief lässt sich komplett schreiben |
+| **2 Speichern und Export** | Eigenes Format, Öffnen und Speichern, Export als `.docx`, Vergleichstest mit LibreOffice | Die Datei sieht in Word und LibreOffice wie im Editor aus |
+| **3 Tabellen und Bilder** | Tabellen, Bilder, Kopf- und Fußzeile, Seitenzahlen | Ein Angebot oder Bericht funktioniert |
+| **4 Import** | `.docx` öffnen und weiterbearbeiten | Eine Word-Datei lässt sich öffnen und wieder exportieren |
+| **Später** | PDF-Export, Vorlagen, Inhaltsverzeichnis, Kommentare, Änderungen nachverfolgen | nur bei Bedarf |
+
+## „Sieht in Word gleich aus“: die drei Hebel
+
+1. **Festes Seitenmodell:** A4, feste Ränder, Seitenumbrüche im Editor. TipTap bringt das nicht mit, wir bauen es mit CSS und einer Umbruch-Logik.
+2. **Schriften:** Calibri und Arial gibt es unter Linux nicht. Wir nehmen Carlito und Liberation Sans, die dieselben Maße haben, damit Zeilen an denselben Stellen umbrechen. Die Schriften werden mit der App ausgeliefert.
+3. **Vergleichstest:** `.docx` → LibreOffice (headless) → PDF → Vergleich mit dem Editor.
+
+## Offene Entscheidungen
+
+- Eigenes Dateiformat: HTML-Datei, JSON (TipTap-Dokument) oder ZIP mit Bildern?
+- Paketierung: AppImage (jetzt eingestellt) oder PKGBUILD für Arch?
+- Fenster ohne Systemleiste: unter KDE und Wayland prüfen, ob Verschieben und Größe ändern sauber laufen.
+
+## Funktionsumfang für Phase 1 bis 3 (zur Korrektur)
+
+Absatzformate (Überschrift 1 bis 3, Fließtext), fett, kursiv, unterstrichen, Schriftart und -größe, Textfarbe, Aufzählung und Nummerierung, Ausrichtung, Seitenränder, Tabellen, Bilder, Kopf- und Fußzeile, Seitenzahlen.

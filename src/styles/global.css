@@ -1,0 +1,84 @@
+/* Grundregeln, übernommen aus dem Wissenszentrum (src/styles/global.css), ohne dessen Ansichts-Bausteine */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+/*
+ * Das Fenster ist durchsichtig, damit .app runde Ecken haben kann. Die Tokens setzen die Hintergrundfarbe auf :root
+ * (auch je Farbschema), deshalb hier mit !important; die Fläche malt .app selbst.
+ */
+html,
+body,
+#root {
+  background-color: transparent !important;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+
+button,
+input,
+textarea {
+  font-family: inherit;
+}
+
+button {
+  color: inherit;
+}
+
+::selection {
+  background-color: rgba(100, 108, 255, 0.35);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--border-strong);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--border-strong-hover);
+}
+
+.card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.kbd {
+  padding: 0 0.35rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  font-size: 0.68rem;
+  line-height: 16px;
+  color: var(--text-faint);
+}

@@ -1,0 +1,19 @@
+logs
+*.log
+npm-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+.vscode/*
+!.vscode/extensions.json
+.idea
+
+# Rust / Tauri
+src-tauri/target
+src-tauri/gen
+
+# Testausgaben (Vergleich Editor und exportierte Datei)
+test-output
