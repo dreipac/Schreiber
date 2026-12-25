@@ -1,0 +1,71 @@
+import { useEffect, useRef } from "react";
+import { useEditor, type Editor } from "@tiptap/react";
+import StarterKit from "@tiptap/starter-kit";
+import { TextStyle } from "@tiptap/extension-text-style";
+import TextAlign from "@tiptap/extension-text-align";
+import { TextFormat } from "./extensions/TextFormat";
+import { Pagination } from "./extensions/Pagination";
+import { pageGeometry, type PageSetup } from "./page";
+import "./fonts.css";
+import "./editor.css";
+
+interface Options {
+  setup: PageSetup;
+  /** Wird nach jeder Umbruchrechnung mit der Seitenzahl aufgerufen */
+  onPages: (pages: number) => void;
+}
+
+/**
+ * Der Editor des Dokuments. Funktionsumfang von Phase 1: Absatz und Überschrift 1 bis 3, fett, kursiv, unterstrichen,
+ * Schriftart und -größe, Aufzählung und Nummerierung (auch verschachtelt), Ausrichtung, Rückgängig/Wiederholen.
+ * Alles andere aus StarterKit ist abgeschaltet; es gibt es in Word-Dateien nur mit eigener Entsprechung und kommt
+ * erst, wenn der Export es kann.
+ */
+export function useDocumentEditor({ setup, onPages }: Options): Editor | null {
+  // Die Erweiterungen werden einmal gebaut; sie lesen aktuelle Werte über diese Referenzen
+  const setupRef = useRef(setup);
+  setupRef.current = setup;
+  const onPagesRef = useRef(onPages);
+  onPagesRef.current = onPages;
+
+  const editor = useEditor({
+    extensions: [
+      StarterKit.configure({
+        heading: { levels: [1, 2, 3] },
+        blockquote: false,
+        code: false,
+        codeBlock: false,
+        horizontalRule: false,
+        strike: false,
+        link: false,
+        // Word hängt am Ende keinen leeren Absatz an
+        trailingNode: false,
+      }),
+      TextStyle,
+      TextFormat,
+      TextAlign.configure({ types: ["paragraph", "heading"], alignments: ["left", "center", "right", "justify"] }),
+      Pagination.configure({
+        getGeometry: () => pageGeometry(setupRef.current),
+        onLayout: ({ pages }) => onPagesRef.current(pages),
+      }),
+    ],
+    content: "<p></p>",
+    autofocus: "start",
+    editorProps: {
+      attributes: { class: "doc", lang: "de", spellcheck: "true" },
+    },
+  });
+
+  // Zum Testen im Browser (nur im Entwicklungsmodus): window.__editor
+  useEffect(() => {
+    if (!import.meta.env.DEV || !editor) return;
+    void import("./devtools").then((m) => m.installDevtools(editor, () => setupRef.current));
+  }, [editor]);
+
+  // Andere Ränder oder Papier: Seiten neu rechnen
+  useEffect(() => {
+    editor?.commands.refreshPagination();
+  }, [editor, setup]);
+
+  return editor;
+}

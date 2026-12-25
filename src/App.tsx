@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { TitleBar } from "./components/layout/TitleBar";
+import { Ribbon } from "./components/ribbon/Ribbon";
+import { StatusBar } from "./components/statusbar/StatusBar";
+import { EditorSurface } from "./editor/EditorSurface";
+import { DEFAULT_PAGE_SETUP, type PageSetup } from "./editor/page";
+import { useDocumentEditor } from "./editor/useDocumentEditor";
 import "./App.css";
 
 /** Ist das Fenster maximiert? Dann gibt es keine runden Ecken und keinen Rand. */
@@ -17,19 +22,18 @@ function useMaximized() {
   return maximized;
 }
 
-/**
- * Phase 0: Fenster, Titelleiste und eine leere A4-Seite in den Farben des Wissenszentrums.
- * Die Seite ist 210 × 297 mm; bei 96 dpi sind das 794 × 1123 px. In Phase 1 sitzt der Editor darin.
- */
 export default function App() {
   const maximized = useMaximized();
+  const [setup, setSetup] = useState<PageSetup>(DEFAULT_PAGE_SETUP);
+  const [pages, setPages] = useState(1);
+  const editor = useDocumentEditor({ setup, onPages: setPages });
+
   return (
     <div className={`app${maximized ? " maximized" : ""}`}>
       <TitleBar title="Unbenanntes Dokument" />
-      <main className="workspace">
-        {/* Papier bleibt in beiden Farbschemata hell, wie in Word */}
-        <div className="sheet" data-editor-theme="light" />
-      </main>
+      <Ribbon editor={editor} setup={setup} onSetup={setSetup} />
+      <EditorSurface editor={editor} setup={setup} pages={pages} />
+      <StatusBar editor={editor} setup={setup} pages={pages} />
     </div>
   );
 }

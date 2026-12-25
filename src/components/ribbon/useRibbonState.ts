@@ -1,0 +1,98 @@
+import { useEditorState, type Editor } from "@tiptap/react";
+import { DEFAULT_FONT, DEFAULT_SIZE_PT, findFont } from "../../editor/fonts";
+
+export type Align = "left" | "center" | "right" | "justify";
+export type ParagraphStyle = "paragraph" | "h1" | "h2" | "h3";
+
+export interface RibbonState {
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  bulletList: boolean;
+  orderedList: boolean;
+  align: Align;
+  style: ParagraphStyle | null;
+  family: string;
+  size: number;
+  canUndo: boolean;
+  canRedo: boolean;
+  canSink: boolean;
+  canLift: boolean;
+}
+
+const INITIAL: RibbonState = {
+  bold: false,
+  italic: false,
+  underline: false,
+  bulletList: false,
+  orderedList: false,
+  align: "left",
+  style: "paragraph",
+  family: DEFAULT_FONT,
+  size: DEFAULT_SIZE_PT,
+  canUndo: false,
+  canRedo: false,
+  canSink: false,
+  canLift: false,
+};
+
+/** Schrift und Größe an der Schreibmarke bzw. am Anfang der Auswahl */
+function formatAtSelection(editor: Editor): { family: string; size: number } {
+  const { state, view } = editor;
+  const sel = state.selection;
+
+  // Ausdrücklich gesetzte Formatierung hat Vorrang (auch eine, die noch nicht getippt wurde)
+  let attrs: Record<string, unknown> | undefined;
+  if (sel.empty) {
+    attrs = (state.storedMarks ?? sel.$from.marks()).find((m) => m.type.name === "textStyle")?.attrs;
+  } else {
+    state.doc.nodesBetween(sel.from, sel.to, (node) => {
+      if (attrs === undefined && node.isText) attrs = node.marks.find((m) => m.type.name === "textStyle")?.attrs ?? {};
+      return attrs === undefined;
+    });
+  }
+
+  // Sonst gilt die Schrift des Absatzes (Überschriften sind größer): aus der Darstellung lesen
+  const pos = sel.$from.depth > 0 ? sel.$from.before(sel.$from.depth) : 0;
+  const el = view.nodeDOM(pos);
+  const cs = el instanceof HTMLElement ? getComputedStyle(el) : null;
+
+  const family = findFont(attrs?.fontFamily as string | undefined)?.name ?? findFont(cs?.fontFamily)?.name ?? DEFAULT_FONT;
+  const size =
+    typeof attrs?.fontSize === "number" ? attrs.fontSize : cs ? Math.round(parseFloat(cs.fontSize) * 0.75 * 2) / 2 : DEFAULT_SIZE_PT;
+  return { family, size: Number.isFinite(size) ? size : DEFAULT_SIZE_PT };
+}
+
+/** Der Zustand des Menübands: aktualisiert sich bei jeder Änderung von Text oder Auswahl */
+export function useRibbonState(editor: Editor | null): RibbonState {
+  return useEditorState({
+    editor,
+    selector: ({ editor }): RibbonState => {
+      if (!editor) return INITIAL;
+      const style: ParagraphStyle | null = editor.isActive("heading", { level: 1 })
+        ? "h1"
+        : editor.isActive("heading", { level: 2 })
+          ? "h2"
+          : editor.isActive("heading", { level: 3 })
+            ? "h3"
+            : editor.isActive("paragraph")
+              ? "paragraph"
+              : null;
+      const align = (["center", "right", "justify"] as const).find((a) => editor.isActive({ textAlign: a })) ?? "left";
+      return {
+        bold: editor.isActive("bold"),
+        italic: editor.isActive("italic"),
+        underline: editor.isActive("underline"),
+        bulletList: editor.isActive("bulletList"),
+        orderedList: editor.isActive("orderedList"),
+        align,
+        style,
+        ...formatAtSelection(editor),
+        canUndo: editor.can().undo(),
+        canRedo: editor.can().redo(),
+        canSink: editor.can().sinkListItem("listItem"),
+        canLift: editor.can().liftListItem("listItem"),
+      };
+    },
+  }) ?? INITIAL;
+}

@@ -1,0 +1,253 @@
+/*
+ * Die Fläche mit den Seiten und die Typografie des Dokuments.
+ *
+ * Papier und Dokumentfarben sind Teil des Dokuments, nicht der Oberfläche: Sie ändern sich nicht mit dem Farbschema der
+ * App (wie in Word). Die Werte der Formatvorlagen sind die von Word, damit die spätere .docx dieselbe Wirkung hat.
+ *
+ * Maße in pt, wie in Word: 1 pt = 1/72 Zoll = 4/3 px.
+ */
+
+.pages-wrap {
+  /* Papier und Text */
+  --paper: #ffffff;
+  --paper-text: #000000;
+  /* Formatvorlagen */
+  --heading-1: #2f5496;
+  --heading-2: #2f5496;
+  --heading-3: #1f3763;
+
+  position: relative;
+  width: var(--page-w);
+  margin: 0 auto;
+}
+
+/* ---------- Seiten im Hintergrund und Umbruchzonen darüber ---------- */
+.pages-bg,
+.pages-fg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.pages-bg {
+  z-index: 0;
+}
+
+/* Die Zonen liegen über dem Text und decken Auswahl und Schreibmarke im Rand und in der Lücke zu (siehe Pagination.ts) */
+.pages-fg {
+  z-index: 2;
+}
+
+.page-bg {
+  position: absolute;
+  left: 0;
+  width: var(--page-w);
+  height: var(--page-h);
+  background-color: var(--paper);
+  box-shadow: 0 0 0 1px var(--border), var(--shadow-card);
+}
+
+.page-zone {
+  position: absolute;
+  left: 0;
+  width: var(--page-w);
+}
+
+.page-zone > div {
+  box-sizing: border-box;
+}
+
+.zone-end,
+.zone-start {
+  background-color: var(--paper);
+  box-shadow: -1px 0 0 var(--border), 1px 0 0 var(--border);
+}
+
+.zone-end {
+  height: var(--m-bottom);
+  border-bottom: 1px solid var(--border);
+}
+
+.zone-gap {
+  height: var(--page-gap);
+  background-color: var(--bg-sidebar);
+}
+
+.zone-start {
+  height: var(--m-top);
+  border-top: 1px solid var(--border);
+}
+
+/* ---------- Der Text ---------- */
+.pages-wrap > div:not(.pages-bg):not(.pages-fg) {
+  position: relative;
+  z-index: 1;
+}
+
+.doc {
+  /* Zeilenhöhe: Faktor der Schrift (siehe fonts.ts) mal Zeilenabstand der Vorlage */
+  --lhf: 1.2207;
+  --lm: 1.08;
+
+  position: relative;
+  /* So hoch, dass alle Seiten Platz haben, auch die letzte ganz */
+  min-height: calc(var(--pages) * var(--page-h) + (var(--pages) - 1) * var(--page-gap));
+  padding: var(--m-top) var(--m-right) var(--m-bottom) var(--m-left);
+  outline: none;
+  background: transparent;
+  color: var(--paper-text);
+  caret-color: var(--paper-text);
+
+  font-family: "Calibri", sans-serif;
+  font-size: 11pt;
+  font-weight: 400;
+  line-height: calc(var(--lhf) * var(--lm));
+  /* Word wendet standardmäßig weder Kerning noch Ligaturen an; sonst wären die Zeilen anders breit */
+  font-kerning: none;
+  font-variant-ligatures: none;
+  font-feature-settings: "kern" 0, "liga" 0, "clig" 0;
+  text-rendering: auto;
+  hyphens: manual;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  tab-size: 36pt;
+}
+
+/* Alle Zeilen haben die Höhe ihrer Schrift; --lhf kommt aus der Formatierung des Textes (TextFormat.ts) */
+.doc span,
+.doc strong,
+.doc em,
+.doc u {
+  line-height: calc(var(--lhf) * var(--lm));
+}
+
+/* Absatzformate. Abstände vor und nach einem Absatz addieren sich wie in Word (kein Zusammenfallen wie in HTML). */
+.doc p,
+.doc h1,
+.doc h2,
+.doc h3 {
+  margin: 0;
+  font-weight: 400;
+}
+
+/* Standard ("Normal"): Calibri 11 pt, 8 pt nach dem Absatz, Zeilenabstand 1,08 */
+.doc p {
+  padding: 0 0 8pt;
+}
+
+.doc h1 {
+  padding: 12pt 0 0;
+  font-size: 16pt;
+  color: var(--heading-1);
+}
+
+.doc h2 {
+  padding: 2pt 0 0;
+  font-size: 13pt;
+  color: var(--heading-2);
+}
+
+.doc h3 {
+  padding: 2pt 0 0;
+  font-size: 12pt;
+  color: var(--heading-3);
+}
+
+.doc strong {
+  font-weight: 700;
+}
+
+/* ---------- Listen ----------
+ * Wie in Word: Der Text beginnt bei 1,27 cm je Ebene, die Aufzählungszeichen stehen 0,63 cm davor. Zwischen
+ * Listenabsätzen ist kein Abstand ("Abstand zwischen Absätzen gleicher Art nicht hinzufügen"); danach gilt der
+ * Abstand des Standards. */
+.doc ul,
+.doc ol {
+  margin: 0;
+  padding: 0 0 0 0.5in;
+  list-style: none;
+}
+
+.doc > ul,
+.doc > ol {
+  padding-bottom: 8pt;
+}
+
+.doc li {
+  position: relative;
+  margin: 0;
+  padding: 0;
+}
+
+.doc li > p {
+  padding: 0;
+}
+
+.doc li::before {
+  position: absolute;
+  top: 0;
+  left: -0.25in;
+  font: inherit;
+  line-height: inherit;
+  white-space: pre;
+}
+
+.doc ul > li::before {
+  content: "\2022";
+}
+
+.doc ul ul > li::before {
+  content: "o";
+  font-family: "Courier New", monospace;
+}
+
+.doc ul ul ul > li::before {
+  content: "\25AA";
+}
+
+.doc ul ul ul ul > li::before {
+  content: "\2022";
+}
+
+.doc ol {
+  counter-reset: item;
+}
+
+.doc ol > li {
+  counter-increment: item;
+}
+
+.doc ol > li::before {
+  content: counter(item, decimal) ".";
+}
+
+.doc ol ol > li::before {
+  content: counter(item, lower-alpha) ".";
+}
+
+.doc ol ol ol > li::before {
+  content: counter(item, lower-roman) ".";
+}
+
+.doc ol ol ol ol > li::before {
+  content: counter(item, decimal) ".";
+}
+
+/* ---------- Platzhalter für Seitenumbrüche (siehe Pagination.ts) ---------- */
+.pgbrk {
+  display: inline;
+  user-select: none;
+  pointer-events: none;
+}
+
+.pgbrk > i {
+  display: inline-block;
+  width: 0;
+  height: var(--h);
+  vertical-align: top;
+}
+
+/* Beim Messen liegt der Text ohne Umbrüche */
+.measuring .pgbrk > i {
+  height: 0 !important;
+}

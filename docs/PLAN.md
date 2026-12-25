@@ -23,11 +23,25 @@ Eine eigenständige Textverarbeitung für Linux im Design des Wissenszentrums. S
 | Phase | Inhalt | Fertig, wenn … |
 |---|---|---|
 | **0 Grundgerüst** | Tauri-Projekt für Linux, Tokens und UI-Bausteine, Fenster mit Titelleiste, leere A4-Seite | App startet nativ und sieht aus wie das Wissenszentrum |
-| **1 Schreiben** | Seiten-Ansicht mit echten Umbrüchen, Absatzformate, fett, kursiv, unterstrichen, Schrift und Größe, Listen, Ausrichtung, Rückgängig | Ein Brief lässt sich komplett schreiben |
+| **1 Schreiben** (gebaut, siehe unten) | Seiten-Ansicht mit echten Umbrüchen, Absatzformate, fett, kursiv, unterstrichen, Schrift und Größe, Listen, Ausrichtung, Rückgängig | Ein Brief lässt sich komplett schreiben |
 | **2 Speichern und Export** | Eigenes Format, Öffnen und Speichern, Export als `.docx`, Vergleichstest mit LibreOffice | Die Datei sieht in Word und LibreOffice wie im Editor aus |
 | **3 Tabellen und Bilder** | Tabellen, Bilder, Kopf- und Fußzeile, Seitenzahlen | Ein Angebot oder Bericht funktioniert |
 | **4 Import** | `.docx` öffnen und weiterbearbeiten | Eine Word-Datei lässt sich öffnen und wieder exportieren |
 | **Später** | PDF-Export, Vorlagen, Inhaltsverzeichnis, Kommentare, Änderungen nachverfolgen | nur bei Bedarf |
+
+## Phase 1: wie die Seiten funktionieren
+
+- **Ein durchgehender Editor.** Der Text ist ein einziger TipTap-Editor, keine Seiten als einzelne Container. Dadurch bleiben Auswahl, Cursor und Rückgängig über Seitengrenzen hinweg einfach.
+- **Umbruch durch Platzhalter.** An jeder Seitengrenze steht ein unsichtbares Element ohne Breite, das die Zeile davor so hoch macht, dass der Text auf der nächsten Seite oben beginnt. So kann auch mitten in einem Absatz umbrochen werden, und Blocksatz bleibt erhalten.
+- **Rechnung.** `src/editor/pagination/measure.ts` liest aus dem Browser, wo Zeilen umbrechen, und bildet die Zeilenbox wie der Browser (Grundlinie, Grundschrift des Absatzes, gerundete Zeilenhöhen). `layout.ts` verteilt die Zeilen auf Seiten (rein, getestet) mit Witwen-/Waisenregel und „Überschrift nicht allein am Seitenende“. Sie läuft ohne die Platzhalter und wiederholt sich, bis das Ergebnis stabil ist.
+- **Geprüft** im Browser: Abweichung der ersten Zeile je Seite unter 0,05 px, kein Text in Rand oder Lücke, auch nach mehreren hundert zufälligen Bearbeitungen (Einfügen, Löschen, Schrift, Größe, Überschrift, Listen, Rückgängig). Rechenzeit rund 15 ms bei 160 Absätzen.
+- **Einheiten** sind Twips wie in Word (A4 = 11906 × 16838), Schriften tragen die Word-Namen und stehen auf den metrikgleichen Ersatzschriften.
+
+### Offen aus Phase 1
+
+- Prüfen im echten Fenster (WebKitGTK). Die Messungen oben stammen aus Chromium.
+- Calibri Light gibt es nicht frei, Überschriften nutzen normales Calibri.
+- Zoom fehlt noch.
 
 ## „Sieht in Word gleich aus“: die drei Hebel
 
