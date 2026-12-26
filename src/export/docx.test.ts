@@ -103,7 +103,7 @@ describe("Word-Export", () => {
   });
 
   it("weigert sich, Inhalt still wegzulassen, den es nicht kennt", async () => {
-    await expect(buildDocx(doc({ type: "table" }), DEFAULT_PAGE_SETUP)).rejects.toThrow(/table/);
+    await expect(buildDocx(doc({ type: "blockquote" }), DEFAULT_PAGE_SETUP)).rejects.toThrow(/blockquote/);
     await expect(buildDocx(doc(p("x", undefined, [{ type: "strike" }])), DEFAULT_PAGE_SETUP)).rejects.toThrow(/strike/);
   });
 
@@ -160,6 +160,59 @@ describe("Word-Export", () => {
     it("beginnt eine Nummerierung bei der gespeicherten Startzahl", async () => {
       const f = await files(doc({ type: "orderedList", attrs: { start: 5 }, content: [item("fünf")] }));
       expect(f.numbering).toMatch(/<w:lvl w:ilvl="0"[\s\S]*?<w:start w:val="5"\/>/);
+    });
+  });
+
+  describe("Tabellen", () => {
+    const cell = (text: string, attrs: Record<string, unknown> = {}): JSONContent => ({ type: "tableCell", attrs: { colwidth: [312], ...attrs }, content: [p(text)] });
+    const row = (...cells: JSONContent[]): JSONContent => ({ type: "tableRow", content: cells });
+    const table = (...rows: JSONContent[]): JSONContent => ({ type: "table", content: rows });
+
+    it("schreibt Raster, Breiten in Twips, Rahmen und Zeilen, die nicht über Seiten reißen", async () => {
+      const f = await files(doc(table(row(cell("a"), cell("b")), row(cell("c"), cell("d"))), p("danach")));
+      expect(f.document).toContain('<w:tblGrid><w:gridCol w:w="4680"/><w:gridCol w:w="4680"/></w:tblGrid>');
+      expect(f.document).toContain('<w:tblW w:type="dxa" w:w="9360"/>');
+      expect(f.document).toContain('<w:tblLayout w:type="fixed"/>');
+      expect(f.document).toMatch(/<w:tblBorders>[\s\S]*<w:insideV w:val="single" w:color="auto" w:sz="4"/);
+      expect((f.document.match(/<w:cantSplit\/>/g) ?? []).length).toBe(2);
+      expect(f.document).toMatch(/<w:tblCellMar>[\s\S]*w:left[\s\S]*108/);
+    });
+
+    it("gibt Zellenabsätzen einfachen Zeilenabstand ohne Abstand danach", async () => {
+      const f = await files(doc(table(row(cell("a")))));
+      const inCell = /<w:tc>[\s\S]*?<\/w:tc>/.exec(f.document)?.[0] ?? "";
+      expect(inCell).toMatch(/w:after="0"/);
+      expect(inCell).toMatch(/w:line="240"/);
+    });
+
+    it("verbindet Zellen waagerecht und senkrecht", async () => {
+      const f = await files(
+        doc(table(row(cell("a", { colspan: 2, colwidth: [312, 312] }), cell("b", { rowspan: 2, colwidth: [156] })), row(cell("c", { colwidth: [312] }), cell("d", { colwidth: [312] })))),
+      );
+      expect(f.document).toContain('<w:gridSpan w:val="2"/>');
+      expect(f.document).toContain('<w:vMerge w:val="restart"/>');
+      expect(f.document).toMatch(/<w:vMerge\/>|<w:vMerge w:val="continue"\/>/);
+    });
+
+    it("füllt Zellen mit der gewählten Farbe", async () => {
+      const f = await files(doc(table(row(cell("a", { background: "D9D9D9" })))));
+      expect(f.document).toMatch(/<w:shd[^>]*w:fill="D9D9D9"/);
+    });
+
+    it("hängt hinter eine Tabelle am Ende des Textes einen Absatz an, den Word verlangt", async () => {
+      const f = await files(doc(table(row(cell("a")))));
+      expect(f.document).toMatch(/<\/w:tbl><w:p[ >\/]/);
+    });
+
+    it("trennt zwei Tabellen hintereinander durch einen Absatz", async () => {
+      const f = await files(doc(table(row(cell("a"))), table(row(cell("b")))));
+      expect(f.document).toMatch(/<\/w:tbl><w:p[ >\/][\s\S]*?<w:tbl>/);
+    });
+
+    it("lässt Spalten ohne Breite den Rest der Textbreite teilen", async () => {
+      const f = await files(doc(table(row({ type: "tableCell", content: [p("a")] }, { type: "tableCell", content: [p("b")] }))));
+      // A4 mit 2,54 cm Rand: 9026 Twips Textbreite
+      expect(f.document).toContain('<w:gridCol w:w="4513"/><w:gridCol w:w="4513"/>');
     });
   });
 

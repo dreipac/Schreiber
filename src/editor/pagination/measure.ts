@@ -227,9 +227,19 @@ function blockRules(node: PMNode): Pick<BlockBox, "keepNext" | "keepLines"> {
   return node.type.name === "heading" ? { keepNext: true, keepLines: true } : {};
 }
 
+/** Ein Block, der nicht in Zeilen zerfällt (Bild, Tabellenzeile): sein ganzes Rechteck ist eine einzige Zeile */
+function wholeBox(el: HTMLElement, rootTop: number, pos: number): LineBox {
+  const box = el.getBoundingClientRect();
+  // Wie bei Text zählt der Abstand nach dem Block (Innenabstand) nicht zur Höhe
+  const cs = getComputedStyle(el);
+  return { top: box.top - rootTop + (parseFloat(cs.paddingTop) || 0), bottom: box.bottom - rootTop - (parseFloat(cs.paddingBottom) || 0), pos };
+}
+
 /**
- * Misst alle Textblöcke. Der Aufrufer muss vorher die Platzhalter der Seitenumbrüche auf Höhe 0 gesetzt haben, damit
- * die Koordinaten die des Textes ohne Umbrüche sind ("natürliche" Koordinaten).
+ * Misst alle Blöcke des Dokuments: Absätze und Überschriften zeilenweise, Bilder und Tabellenzeilen als Ganzes (sie werden
+ * nie geteilt). Text in Tabellenzellen wird nicht einzeln gemessen, die Zeile der Tabelle ist so hoch wie ihr Inhalt.
+ * Der Aufrufer muss vorher die Platzhalter der Seitenumbrüche auf Höhe 0 gesetzt haben, damit die Koordinaten die des
+ * Textes ohne Umbrüche sind ("natürliche" Koordinaten).
  */
 export function measureBlocks(view: EditorView): BlockBox[] {
   metricsByKey.clear();
@@ -238,11 +248,27 @@ export function measureBlocks(view: EditorView): BlockBox[] {
   const blocks: BlockBox[] = [];
 
   view.state.doc.descendants((node, pos) => {
+    const name = node.type.name;
+    if (name === "table") {
+      node.forEach((row, offset) => {
+        const rowPos = pos + 1 + offset;
+        const el = view.nodeDOM(rowPos);
+        if (el instanceof HTMLElement) {
+          blocks.push({ kind: "row", start: rowPos, table: pos, end: rowPos + row.nodeSize - 1, lines: [wholeBox(el, rootTop, rowPos + 1)] });
+        }
+      });
+      return false;
+    }
+    if (name === "image") {
+      const el = view.nodeDOM(pos);
+      if (el instanceof HTMLElement) blocks.push({ kind: "object", start: pos, end: pos + node.nodeSize, lines: [wholeBox(el, rootTop, pos)] });
+      return false;
+    }
     if (!node.isTextblock) return true;
     const el = view.nodeDOM(pos);
     if (el instanceof HTMLElement) {
       const end = pos + node.nodeSize - 1;
-      blocks.push({ end, lines: measureLines(view, el, pos, end, rootTop), ...blockRules(node) });
+      blocks.push({ kind: "text", start: pos, end, lines: measureLines(view, el, pos, end, rootTop), ...blockRules(node) });
     }
     return false;
   });

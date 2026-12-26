@@ -133,4 +133,66 @@ describe("paginate", () => {
     // Die Seitennummern zählen hoch
     expect(r.breaks.map((x) => x.page)).toEqual(r.breaks.map((_, i) => i + 1));
   });
+
+  describe("Tabellen und Bilder", () => {
+    /** Eine Tabellenzeile: ein einziger Block mit einer Zeile */
+    const row = (top: number, height: number, table: number, extra: Partial<BlockBox> = {}): BlockBox => {
+      const start = nextPos;
+      nextPos += 10;
+      return { kind: "row", table, start, end: start + 8, lines: [{ top, bottom: top + height, pos: start + 1 }], ...extra };
+    };
+
+    it("bricht zwischen zwei Zeilen derselben Tabelle mit einer leeren Zeile um", () => {
+      const rows = Array.from({ length: 10 }, (_, i) => row(20 + i * LINE, LINE, 1));
+      const r = paginate(rows, G);
+      expect(r.pages).toBe(2);
+      expect(r.breaks).toHaveLength(1);
+      expect(r.breaks[0]).toMatchObject({ mode: "row", pos: rows[8].start, page: 1 });
+      // Die neunte Zeile beginnt auf Seite 2 ganz oben: 230 - 180 = 50 px mehr
+      expect(r.breaks[0].height).toBe(230 - (20 + 8 * LINE));
+    });
+
+    it("zerteilt keine Tabellenzeile, auch wenn sie nur halb passt", () => {
+      const rows = [row(20, 150, 1), row(170, 50, 1)];
+      const r = paginate(rows, G);
+      expect(r.pages).toBe(2);
+      expect(r.breaks[0]).toMatchObject({ mode: "row", pos: rows[1].start });
+    });
+
+    it("setzt hinter Text einen Platzhalter in dessen letzte Zeile, auch wenn die Tabelle folgt", () => {
+      const text = block(20, 7);
+      const rows = [row(160, 20, 1), row(180, 20, 1)];
+      const r = paginate([text, ...rows], G);
+      // Die erste Tabellenzeile passt (bis 180), die zweite nicht
+      expect(r.breaks).toHaveLength(1);
+      expect(r.breaks[0].mode).toBe("row");
+    });
+
+    it("gibt einem Block hinter einer Tabelle Abstand nach oben, wenn dort die Seite wechselt", () => {
+      const rows = Array.from({ length: 8 }, (_, i) => row(20 + i * LINE, LINE, 1));
+      const after = block(180, 3);
+      const withStart: BlockBox = { ...after, kind: "text", start: 5000 };
+      const r = paginate([...rows, withStart], G);
+      expect(r.breaks).toHaveLength(1);
+      // Davor steht eine Tabellenzeile, kein Text: der Absatz bekommt Abstand nach oben (nicht in der Zeile davor)
+      expect(r.breaks[0]).toMatchObject({ mode: "margin", pos: 5000 });
+      expect(r.breaks[0].height).toBe(230 - 180);
+    });
+
+    it("beginnt die ganze Tabelle auf der neuen Seite, wenn die erste Zeile nicht mehr passt und Text davor steht", () => {
+      const text = block(20, 7);
+      const rows = [row(160, 30, 1), row(190, 30, 1)];
+      const r = paginate([text, ...rows], G);
+      expect(r.pages).toBe(2);
+      // Davor steht Text: Platzhalter am Ende des Absatzes
+      expect(r.breaks[0]).toMatchObject({ mode: "inline", pos: text.end, side: 1 });
+    });
+
+    it("gibt einer Tabelle Abstand nach oben, wenn ein Bild davor steht", () => {
+      const image: BlockBox = { kind: "object", start: 100, end: 101, lines: [{ top: 20, bottom: 170, pos: 100 }] };
+      const rows = [row(178, 30, 7), row(208, 30, 7)];
+      const r = paginate([image, ...rows], G);
+      expect(r.breaks[0]).toMatchObject({ mode: "margin", pos: 7 });
+    });
+  });
 });

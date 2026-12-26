@@ -21,11 +21,25 @@ export interface LineBox {
   pos: number;
 }
 
-/** Ein Absatz oder eine Überschrift mit seinen Zeilen */
+/**
+ * Was für ein Block es ist:
+ *  - "text": Absatz oder Überschrift, wird zeilenweise umgebrochen;
+ *  - "object": ein Bild; eine einzige Zeile, wird nie geteilt;
+ *  - "row": eine Zeile einer Tabelle (eine einzige Zeile, wird nie geteilt).
+ */
+export type BlockKind = "text" | "object" | "row";
+
+/** Ein Absatz, eine Überschrift, ein Bild oder eine Tabellenzeile mit ihren Zeilen */
 export interface BlockBox {
   /** Dokumentposition ganz am Ende des Inhalts (hinter dem letzten Zeichen) */
   end: number;
   lines: LineBox[];
+  /** Standard: "text" */
+  kind?: BlockKind;
+  /** Dokumentposition vor dem Block (Anfang des Knotens); für alles außer Text nötig */
+  start?: number;
+  /** Tabellenzeilen: Position vor der Tabelle, zu der die Zeile gehört */
+  table?: number;
   /** Bleibt mit dem nächsten Block auf einer Seite (Überschriften) */
   keepNext?: boolean;
   /** Wird nicht über zwei Seiten getrennt (Überschriften) */
@@ -48,6 +62,14 @@ export interface PageGeometry {
  * und so den Rest des Textes auf die nächste Seite schiebt (siehe Pagination.ts).
  */
 export interface PageBreak {
+  /**
+   * Wie der Umbruch im Editor aussieht:
+   *  - "inline": Platzhalter in der Zeile davor (Text); `pos` ist die Stelle im Text, `height` die neue Höhe der Zeile;
+   *  - "margin": zusätzlicher Abstand über dem Block (Bild, Tabelle), wenn davor kein Text steht; `pos` ist der Anfang des
+   *    Knotens, `height` der Abstand;
+   *  - "row": leere Zeile zwischen zwei Tabellenzeilen; `pos` ist der Anfang der folgenden Zeile, `height` ihre Höhe.
+   */
+  mode: "inline" | "margin" | "row";
   pos: number;
   /** Ob der Platzhalter vor (-1) oder hinter (1) Text steht, der genau an `pos` getippt wird */
   side: -1 | 1;
@@ -139,13 +161,24 @@ export function paginate(blocks: BlockBox[], g: PageGeometry): Layout {
     const wanted = pageTop(page + 1) - cur.line.top;
     const extra = Math.max(0, wanted - shift);
     const sameBlock = prev.block === cur.block;
+    const prevBlock = blocks[prev.block];
+    const curBlock = blocks[cur.block];
 
-    breaks.push({
-      pos: sameBlock ? cur.line.pos : blocks[prev.block].end,
-      side: sameBlock ? -1 : 1,
-      height: prev.line.bottom - prev.line.top + extra,
-      page: page + 1,
-    });
+    if (sameBlock || (prevBlock.kind ?? "text") === "text") {
+      breaks.push({
+        mode: "inline",
+        pos: sameBlock ? cur.line.pos : prevBlock.end,
+        side: sameBlock ? -1 : 1,
+        height: prev.line.bottom - prev.line.top + extra,
+        page: page + 1,
+      });
+    } else if (curBlock.kind === "row" && prevBlock.kind === "row" && prevBlock.table === curBlock.table) {
+      // Zwischen zwei Zeilen derselben Tabelle: eine leere Zeile, die den Rest nach unten schiebt
+      breaks.push({ mode: "row", pos: curBlock.start ?? 0, side: -1, height: extra, page: page + 1 });
+    } else {
+      // Davor steht kein Text, in den ein Platzhalter passt: Der Block bekommt oben mehr Abstand
+      breaks.push({ mode: "margin", pos: (curBlock.kind === "row" ? curBlock.table : curBlock.start) ?? 0, side: -1, height: extra, page: page + 1 });
+    }
 
     shift += extra;
     page++;

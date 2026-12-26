@@ -6,6 +6,7 @@ import TextAlign from "@tiptap/extension-text-align";
 import { TextFormat } from "./extensions/TextFormat";
 import { Pagination } from "./extensions/Pagination";
 import { ParagraphMark } from "./extensions/ParagraphMark";
+import { DocTable, DocTableCell, DocTableRow } from "./extensions/Tables";
 import { pageGeometry, type PageSetup } from "./page";
 import "./fonts.css";
 import "./editor.css";
@@ -39,9 +40,12 @@ export function useDocumentEditor({ setup, onPages }: Options): Editor | null {
         horizontalRule: false,
         strike: false,
         link: false,
-        // Word hängt am Ende keinen leeren Absatz an
-        trailingNode: false,
+        // Word hängt am Ende keinen leeren Absatz an; nur hinter einer Tabelle verlangt es einen
+        trailingNode: { notAfter: ["paragraph", "heading", "bulletList", "orderedList", "image"] },
       }),
+      DocTable,
+      DocTableRow,
+      DocTableCell,
       TextStyle,
       TextFormat,
       ParagraphMark,

@@ -50,6 +50,18 @@ export const paginationKey = new PluginKey<PaginationState>("pagination");
 /** Obergrenze für aufeinanderfolgende Neuberechnungen nach einer Änderung (reicht in der Praxis für 1 bis 2) */
 const MAX_RERUNS = 4;
 
+/** Eine leere Zeile zwischen zwei Tabellenzeilen. Aufbau und Stile: siehe `.pgbrk-row` in editor.css */
+function rowBreakDom(height: number): HTMLElement {
+  const tr = document.createElement("tr");
+  tr.className = "pgbrk-row";
+  tr.setAttribute("aria-hidden", "true");
+  const td = document.createElement("td");
+  td.colSpan = 1000;
+  td.style.setProperty("--h", `${height}px`);
+  tr.appendChild(td);
+  return tr;
+}
+
 /** Der Platzhalter. Aufbau und Stile: siehe `.pgbrk` in editor.css */
 function breakDom(height: number): HTMLElement {
   const wrap = document.createElement("span");
@@ -68,7 +80,7 @@ function breakDom(height: number): HTMLElement {
  * der Platzhalter vor den Leerzeichen am Ende der Zeile.
  */
 function anchorPos(doc: PMNode, b: PageBreak): number {
-  if (b.side !== -1) return b.pos;
+  if (b.mode !== "inline" || b.side !== -1) return b.pos;
   const start = doc.resolve(b.pos).start();
   let pos = b.pos;
   while (pos > start && doc.textBetween(pos - 1, pos) === " ") pos--;
@@ -78,15 +90,16 @@ function anchorPos(doc: PMNode, b: PageBreak): number {
 function toDecorations(doc: PMNode, breaks: PageBreak[]): DecorationSet {
   return DecorationSet.create(
     doc,
-    breaks.map((b) =>
-      Decoration.widget(b.pos, () => breakDom(b.height), {
-        side: b.side,
-        // Mit der Höhe im Schlüssel baut ProseMirror den Platzhalter neu, wenn sich die Höhe ändert
-        key: `pgbrk-${b.pos}-${Math.round(b.height * 100)}`,
-        height: b.height,
-        ignoreSelection: true,
-      }),
-    ),
+    breaks.map((b) => {
+      // Mit der Höhe im Schlüssel baut ProseMirror den Platzhalter neu, wenn sich die Höhe ändert
+      const key = `pgbrk-${b.mode}-${b.pos}-${Math.round(b.height * 100)}`;
+      if (b.mode === "margin") {
+        const node = doc.nodeAt(b.pos);
+        return Decoration.node(b.pos, b.pos + (node?.nodeSize ?? 1), { class: "pgbrk-mt", style: `margin-top: ${b.height}px` }, { height: b.height, mode: b.mode });
+      }
+      const make = b.mode === "row" ? rowBreakDom : breakDom;
+      return Decoration.widget(b.pos, () => make(b.height), { side: b.side, key, height: b.height, mode: b.mode, ignoreSelection: true });
+    }),
   );
 }
 

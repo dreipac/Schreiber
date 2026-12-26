@@ -72,7 +72,14 @@ interface Ctx {
   d: D;
   numbering: Docx.INumberingOptions["config"][number][];
   lists: number;
+  /** Wir sind in einer Tabellenzelle: einfacher Zeilenabstand, kein Abstand nach dem Absatz */
+  inCell: boolean;
+  /** Breite des Textes zwischen den Rändern in Twips (für Tabellen ohne Spaltenbreiten) */
+  contentWidth: number;
 }
+
+/** Block des Dokuments: Absatz oder Tabelle */
+type Block = Docx.Paragraph | Docx.Table;
 
 /** Entfernt Steuerzeichen, die in XML nicht erlaubt sind */
 const clean = (text: string) => text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "");
@@ -149,6 +156,8 @@ function paragraphOptions(ctx: Ctx, node: JSONContent): Docx.IParagraphOptions {
   return {
     children: inlineContent(ctx, node),
     alignment: alignmentOf(ctx, node),
+    // In Tabellenzellen wie im Editor: einfacher Zeilenabstand, kein Abstand nach dem Absatz
+    spacing: ctx.inCell ? { after: 0, line: 240, lineRule: ctx.d.LineRuleType.AUTO } : undefined,
     run: mark.font || mark.sizePt ? { font: mark.font ? fontOptions(mark.font) : undefined, size: mark.sizePt ? half(mark.sizePt) : undefined } : undefined,
   };
 }
@@ -197,7 +206,7 @@ interface Nesting {
   ordered: number;
 }
 
-function listBlocks(ctx: Ctx, list: JSONContent, nesting: Nesting, out: Docx.Paragraph[]): void {
+function listBlocks(ctx: Ctx, list: JSONContent, nesting: Nesting, out: Block[]): void {
   const ordered = list.type === "orderedList";
   const depth = nesting.depth;
   const reference = newNumbering(ctx, ordered, depth, ordered ? nesting.ordered : nesting.bullet, ordered ? Number(list.attrs?.start ?? 1) || 1 : 1);
@@ -230,10 +239,104 @@ function listBlocks(ctx: Ctx, list: JSONContent, nesting: Nesting, out: Docx.Par
   }
 }
 
+// --- Tabellen ------------------------------------------------------------------------------------
+
+const px2twips = (px: number) => Math.round(px * 15);
+
+/** Absätze und Listen einer Zelle */
+function cellBlocks(ctx: Ctx, cell: JSONContent): Docx.Paragraph[] {
+  const out: Block[] = [];
+  const before = ctx.inCell;
+  ctx.inCell = true;
+  try {
+    for (const node of cell.content ?? []) {
+      if (node.type === "paragraph") out.push(new ctx.d.Paragraph(paragraphOptions(ctx, node)));
+      else if (node.type === "bulletList" || node.type === "orderedList") listBlocks(ctx, node, { depth: 0, bullet: 0, ordered: 0 }, out);
+      else throw new Error(`Der Inhalt „${node.type}“ in einer Tabellenzelle kann noch nicht nach Word exportiert werden.`);
+    }
+  } finally {
+    ctx.inCell = before;
+  }
+  if (out.length === 0) out.push(new ctx.d.Paragraph({}));
+  return out as Docx.Paragraph[];
+}
+
+/**
+ * Baut eine Tabelle. Spaltenbreiten stehen an den Zellen (colwidth, px je Spalte, bei verbundenen Zellen mehrere); das
+ * Raster der Tabelle ergibt sich aus allen Zeilen, wobei Zellen, die von oben herunterreichen (rowspan), Plätze belegen.
+ */
+function tableBlock(ctx: Ctx, table: JSONContent): Docx.Table {
+  const { d } = ctx;
+  const rows = table.content ?? [];
+  const widths: (number | undefined)[] = [];
+  /** Wie viele Zeilen jede Spalte noch von einer Zelle darüber belegt ist */
+  const covered: number[] = [];
+  const placed: { cell: JSONContent; col: number; span: number }[][] = [];
+
+  for (const row of rows) {
+    if (row.type !== "tableRow") throw new Error(`Der Inhalt „${row.type}“ steht in keiner Tabelle und kann nicht exportiert werden.`);
+    const cells: { cell: JSONContent; col: number; span: number }[] = [];
+    let col = 0;
+    for (const cell of row.content ?? []) {
+      if (cell.type !== "tableCell") throw new Error(`Der Inhalt „${cell.type}“ in einer Tabellenzeile kann noch nicht nach Word exportiert werden.`);
+      while ((covered[col] ?? 0) > 0) col++;
+      const span = Math.max(1, Number(cell.attrs?.colspan ?? 1) || 1);
+      const rowSpan = Math.max(1, Number(cell.attrs?.rowspan ?? 1) || 1);
+      const colwidth = cell.attrs?.colwidth as number[] | null | undefined;
+      for (let i = 0; i < span; i++) {
+        covered[col + i] = rowSpan; // wird unten pro Zeile um 1 verringert
+        const w = colwidth?.[i];
+        if (typeof w === "number" && w > 0 && widths[col + i] === undefined) widths[col + i] = px2twips(w);
+      }
+      cells.push({ cell, col, span });
+      col += span;
+    }
+    placed.push(cells);
+    // Diese Zeile ist vorbei: jede belegte Spalte ist eine Zeile weniger belegt. Die Zellen dieser Zeile hatten ihre
+    // Spalten eben erst auf rowSpan gesetzt, zählen aber schon als diese Zeile.
+    for (let c = 0; c < covered.length; c++) if ((covered[c] ?? 0) > 0) covered[c]--;
+  }
+
+  const columns = Math.max(0, ...placed.map((cells) => cells.reduce((m, c) => Math.max(m, c.col + c.span), 0)));
+  if (columns === 0) throw new Error("Eine Tabelle ohne Zellen kann nicht exportiert werden.");
+  // Spalten ohne Breite teilen sich den Rest der Textbreite
+  const known = widths.reduce<number>((sum, w) => sum + (w ?? 0), 0);
+  const unknown = Array.from({ length: columns }, (_, i) => i).filter((i) => widths[i] === undefined).length;
+  const fill = unknown ? Math.max(360, Math.floor(Math.max(0, ctx.contentWidth - known) / unknown)) : 0;
+  const grid = Array.from({ length: columns }, (_, i) => widths[i] ?? fill);
+  const total = grid.reduce((a, b) => a + b, 0);
+
+  const line = { style: d.BorderStyle.SINGLE, size: 4, color: "auto", space: 0 };
+  return new d.Table({
+    width: { size: total, type: d.WidthType.DXA },
+    columnWidths: grid,
+    layout: d.TableLayoutType.FIXED,
+    margins: { top: 0, bottom: 0, left: 108, right: 108 },
+    borders: { top: line, bottom: line, left: line, right: line, insideHorizontal: line, insideVertical: line },
+    rows: placed.map(
+      (cells) =>
+        new d.TableRow({
+          cantSplit: true,
+          children: cells.map(({ cell, col, span }) => {
+            const fillColor = cell.attrs?.background as string | null | undefined;
+            const rowSpan = Math.max(1, Number(cell.attrs?.rowspan ?? 1) || 1);
+            return new d.TableCell({
+              children: cellBlocks(ctx, cell),
+              width: { size: grid.slice(col, col + span).reduce((a, b) => a + b, 0), type: d.WidthType.DXA },
+              columnSpan: span > 1 ? span : undefined,
+              rowSpan: rowSpan > 1 ? rowSpan : undefined,
+              shading: fillColor ? { type: d.ShadingType.CLEAR, color: "auto", fill: fillColor } : undefined,
+            });
+          }),
+        }),
+    ),
+  });
+}
+
 // --- Dokument ------------------------------------------------------------------------------------
 
-function blocks(ctx: Ctx, doc: JSONContent): Docx.Paragraph[] {
-  const out: Docx.Paragraph[] = [];
+function blocks(ctx: Ctx, doc: JSONContent): Block[] {
+  const out: Block[] = [];
   for (const node of doc.content ?? []) {
     if (node.type === "paragraph") {
       out.push(new ctx.d.Paragraph({ ...paragraphOptions(ctx, node) }));
@@ -244,17 +347,21 @@ function blocks(ctx: Ctx, doc: JSONContent): Docx.Paragraph[] {
       out.push(new ctx.d.Paragraph({ ...paragraphOptions(ctx, node), heading: level === 1 ? H.HEADING_1 : level === 2 ? H.HEADING_2 : H.HEADING_3 }));
     } else if (node.type === "bulletList" || node.type === "orderedList") {
       listBlocks(ctx, node, { depth: 0, bullet: 0, ordered: 0 }, out);
+    } else if (node.type === "table") {
+      // Zwei Tabellen direkt hintereinander würde Word zu einer machen; dazwischen steht ein Absatz
+      if (out[out.length - 1] instanceof ctx.d.Table) out.push(new ctx.d.Paragraph({}));
+      out.push(tableBlock(ctx, node));
     } else throw new Error(`Der Inhalt „${node.type}“ kann noch nicht nach Word exportiert werden.`);
   }
-  // Word verlangt mindestens einen Absatz
-  if (out.length === 0) out.push(new ctx.d.Paragraph({}));
+  // Word verlangt mindestens einen Absatz, und hinter einer Tabelle am Ende des Textes ebenfalls einen
+  if (out.length === 0 || out[out.length - 1] instanceof ctx.d.Table) out.push(new ctx.d.Paragraph({}));
   return out;
 }
 
 /** Baut die Word-Datei und gibt ihre Bytes zurück */
 export async function buildDocx(content: JSONContent, page: PageSetup, options: ExportOptions = {}): Promise<Uint8Array> {
   const d = await import("docx");
-  const ctx: Ctx = { d, numbering: [], lists: 0 };
+  const ctx: Ctx = { d, numbering: [], lists: 0, inCell: false, contentWidth: page.width - page.marginLeft - page.marginRight };
   const children = blocks(ctx, content);
 
   const heading = (level: HeadingLevel) => ({

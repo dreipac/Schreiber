@@ -4,9 +4,6 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { findFont, fontCss, spaceShrinkEm } from "../fonts";
 
-/** Faktor des Zeilenabstands der Vorlage "1,08-fach" (Word: 259/240), siehe --lm in editor.css */
-const LINE_MULTIPLIER = 259 / 240;
-
 /**
  * Schrift und Größe der "Absatzmarke". In Word hat jeder Absatz eine Marke (¶) mit eigener Formatierung, und sie
  * bestimmt die Mindesthöhe der Zeilen mit. Markiert man einen ganzen Absatz und stellt 9 pt ein, gilt das auch für die
@@ -40,7 +37,7 @@ function build(doc: PMNode): DecorationSet {
     if (mark) {
       const font = findFont(mark.fontFamily);
       const css: string[] = [];
-      if (font) css.push(`font-family: ${fontCss(font)}`, `--lhf: ${font.lineFactor}`, `--shrink: ${spaceShrinkEm(font)}`, `line-height: ${+(font.lineFactor * LINE_MULTIPLIER).toFixed(6)}`);
+      if (font) css.push(`font-family: ${fontCss(font)}`, `--lhf: ${font.lineFactor}`, `--shrink: ${spaceShrinkEm(font)}`, `line-height: calc(${font.lineFactor} * var(--lm))`);
       if (mark.fontSize) css.push(`font-size: ${mark.fontSize}pt`);
       if (css.length) decorations.push(Decoration.node(pos, pos + node.nodeSize, { style: css.join("; ") }));
     }
