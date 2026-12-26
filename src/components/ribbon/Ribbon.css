@@ -61,7 +61,8 @@
   padding: 6px 0.6rem 4px;
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
-  background-color: var(--bg-card);
+  /* Ein Stück heller als die Kartenfarbe, damit sie sich vom Hintergrund abhebt */
+  background-color: color-mix(in srgb, var(--bg-card) 92%, var(--text));
   overflow-x: auto;
   overflow-y: hidden;
 }
@@ -297,4 +298,9 @@
   color: var(--text-faint);
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* Hell ist die Kartenfarbe schon reines Weiß; heller geht es nicht, also bleibt sie */
+:root[data-theme="light"] .rb-body {
+  background-color: var(--bg-card);
 }
