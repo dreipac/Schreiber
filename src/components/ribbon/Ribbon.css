@@ -1,22 +1,21 @@
 /* Menüband im Stil des Wissenszentrums: ruhige Flächen, feine Linien, Tokens statt fester Farben */
 .ribbon {
   flex-shrink: 0;
-  background-color: var(--bg-sidebar);
-  border-bottom: 1px solid var(--border);
+  padding: 0 0.75rem 0.7rem;
+  background-color: var(--bg-app);
   user-select: none;
 }
 
-/* ---------- Reiter ---------- */
+/* ---------- Reiter: Text mit einer Linie darunter, die beim aktiven Reiter hell ist ---------- */
 .rb-tabs {
   display: flex;
-  gap: 1.4rem;
-  padding: 0 1rem;
-  border-bottom: 1px solid var(--border-soft);
+  gap: 0.25rem;
+  padding: 0.25rem 0.25rem 0.55rem;
 }
 
 .rb-tab {
   position: relative;
-  padding: 0.45rem 0.05rem;
+  padding: 0.4rem 0.7rem 0.5rem;
   border: none;
   background: transparent;
   color: var(--text-muted);
@@ -26,32 +25,48 @@
   transition: color 0.15s;
 }
 
-.rb-tab:hover,
+.rb-tab::after {
+  content: "";
+  position: absolute;
+  left: 0.7rem;
+  right: 0.7rem;
+  bottom: 0;
+  height: 2px;
+  border-radius: 999px;
+  background-color: var(--border-strong);
+  transition: background-color 0.15s;
+}
+
+.rb-tab:hover {
+  color: var(--text);
+}
+
+.rb-tab:hover::after {
+  background-color: var(--border-strong-hover);
+}
+
 .rb-tab.active {
   color: var(--text);
 }
 
 .rb-tab.active::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 2px;
-  border-radius: 999px;
   background-color: var(--text);
 }
 
-/* ---------- Gruppen ---------- */
+/* ---------- Werkzeugkarte ---------- */
 .rb-body {
   display: flex;
   align-items: stretch;
   height: 88px;
-  padding: 6px 0.5rem 4px;
+  padding: 6px 0.6rem 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background-color: var(--bg-card);
   overflow-x: auto;
   overflow-y: hidden;
 }
 
+/* ---------- Gruppen ---------- */
 .rb-group {
   display: flex;
   flex-direction: column;
