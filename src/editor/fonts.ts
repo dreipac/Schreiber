@@ -11,15 +11,27 @@ export interface DocFont {
   /** Rückfall, falls die Schriftdatei nicht lädt */
   generic: "sans-serif" | "serif" | "monospace";
   lineFactor: number;
+  /** Breite eines Leerzeichens als Vielfaches der Schriftgröße (gemessen an den mitgelieferten Schriften) */
+  spaceEm: number;
 }
 
 export const DOC_FONTS: DocFont[] = [
-  { name: "Calibri", generic: "sans-serif", lineFactor: 1.2207 },
-  { name: "Arial", generic: "sans-serif", lineFactor: 1.1499 },
-  { name: "Times New Roman", generic: "serif", lineFactor: 1.1499 },
-  { name: "Cambria", generic: "serif", lineFactor: 1.1719 },
-  { name: "Courier New", generic: "monospace", lineFactor: 1.1328 },
+  { name: "Calibri", generic: "sans-serif", lineFactor: 1.2207, spaceEm: 0.2261 },
+  { name: "Arial", generic: "sans-serif", lineFactor: 1.1499, spaceEm: 0.2778 },
+  { name: "Times New Roman", generic: "serif", lineFactor: 1.1499, spaceEm: 0.25 },
+  { name: "Cambria", generic: "serif", lineFactor: 1.1719, spaceEm: 0.22 },
+  { name: "Courier New", generic: "monospace", lineFactor: 1.1328, spaceEm: 0.6001 },
 ];
+
+/**
+ * Wie weit Word (ab Version 2013) Leerzeichen in Blocksatz zusammenschieben darf, damit ein weiteres Wort in die Zeile
+ * passt: bis zu 20 % der Leerzeichenbreite. Das ändert, wo Zeilen umbrechen. LibreOffice rechnet im Kompatibilitätsmodus
+ * von Word 15 ebenso (gemessen: größte angenommene Stauchung 19,7 %).
+ */
+export const SPACE_SHRINK = 0.2;
+
+/** Negativer Wortabstand in em, der im Blocksatz dieselbe Umbruchstelle ergibt (siehe editor.css) */
+export const spaceShrinkEm = (font: DocFont) => +(SPACE_SHRINK * font.spaceEm).toFixed(4);
 
 export const DEFAULT_FONT = "Calibri";
 export const DEFAULT_SIZE_PT = 11;

@@ -11,6 +11,6 @@ import { buildDocx } from "./docx";
 it.skipIf(!process.env.COMPARE_OUT)("schreibt fixture.docx für den Vergleich mit LibreOffice", async () => {
   const out = process.env.COMPARE_OUT as string;
   mkdirSync(out, { recursive: true });
-  const content = JSON.parse(readFileSync(join(__dirname, "../../tests/compare/fixture.json"), "utf8"));
+  const content = JSON.parse(readFileSync(process.env.COMPARE_FIXTURE ?? join(__dirname, "../../tests/compare/fixture.json"), "utf8"));
   writeFileSync(join(out, "fixture.docx"), await buildDocx(content, DEFAULT_PAGE_SETUP, { title: "Vergleich" }));
 });

@@ -44,11 +44,28 @@ Eine eigenständige Textverarbeitung für Linux im Design des Wissenszentrums. S
 - **Absatzmarke:** Hat ein Absatz durchgehend eine andere Größe oder Schrift, bekommt auch die Absatzmarke sie (wie in Word beim Markieren eines ganzen Absatzes). Sonst bliebe die Marke bei 11 pt.
 - **Vergleichstest:** `tests/compare/run.sh` (braucht LibreOffice, siehe README).
 
+### Wie genau Editor und Export übereinstimmen
+
+Gemessen mit `tests/compare/run.sh` (LibreOffice 26.8 mit Carlito, Liberation und Caladea; Beispieldokument mit 4 Seiten, 160 Zeilen):
+
+- Seitenzahl, Anzahl der Zeilen und Zeilen je Seite stimmen überein (42 / 44 / 44 / 31).
+- Ohne Blocksatz 157 von 161 Zeilen mit gleichem Umbruch, mit Blocksatz 148 von 160. Alle Abweichungen sind Grenzfälle: eine Zeile, in die ein Wort auf 0,05 px genau passt oder nicht, oder LibreOffice schiebt ein „€“ nicht mehr in die Zeile.
+
+Was dafür im Editor nötig war (alles in `editor.css`, `ParagraphMark.ts`, `Pagination.ts`):
+
+- **`white-space: pre-wrap`** statt `break-spaces` (ProseMirror setzt das). Bei `break-spaces` zählt ein Leerzeichen am Zeilenende zur Breite, und Zeilen brechen ein Wort zu früh um. Word und LibreOffice lassen es überstehen.
+- **Blocksatz wie Word 2013+:** Leerzeichen dürfen bis zu 20 % schmaler werden, bevor eine Zeile umbricht (gemessen: größte angenommene Stauchung 19,7 %). Im Editor ein negativer Wortabstand von 20 % der Leerzeichenbreite je Schrift; der Blocksatz zieht die Zeile wieder auf volle Breite, nur die Umbruchstellen ändern sich. Die letzte Zeile eines Absatzes wird dadurch um bis zu 0,66 px je Leerzeichen enger.
+- **Absatzmarke:** Ist der ganze Text eines Absatzes einheitlich formatiert (z. B. 9 pt), bekommt auch die Grundschrift des Absatzes diese Größe, wie die Absatzmarke in Word. Sonst wären die Zeilen höher als in Word. Der Export schreibt dieselbe Regel in die Datei.
+- **Umbruch-Platzhalter vor dem Leerzeichen** am Zeilenende, damit es überstehen darf.
+- **Zeilenabstand** exakt 259/240.
+
 ### Bekannte Unterschiede Editor und Word
 
-- Im Browser bestimmt die Grundschrift des Absatzes die Mindesthöhe jeder Zeile, in Word nur die Läufe auf der Zeile (und die Absatzmarke in der letzten). Bei ganzen Absätzen in kleiner Schrift (unter 11 pt) wären Zeilen im Editor höher als in Word. Wird als Nächstes im Editor angeglichen.
+- Gemischt formatierte Absätze: Zeilen, die nur aus kleinerer Schrift bestehen, sind im Editor so hoch wie die Grundschrift (11 pt); Word nimmt die Höhe des Textes auf der Zeile.
 - Zeilen, die mit Umschalt+Enter enden, streckt Word im Blocksatz, der Browser nicht.
 - Überschriften nutzen Calibri statt Calibri Light (nicht frei verfügbar), im Editor wie im Export.
+- Cambria und Courier New: Caladea und Liberation Mono haben andere Zeilenhöhen als die Word-Schriften. Editor und Export rechnen mit den Werten der Word-Schriften, LibreOffice mit denen der Ersatzschriften; hier weicht LibreOffice von Word ab, nicht der Editor.
+- Gemessen wurde mit LibreOffice, nicht mit Word. Word selbst konnte ich nicht prüfen.
 
 ### Offen aus Phase 1
 

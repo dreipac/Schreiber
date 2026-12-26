@@ -87,6 +87,8 @@
 .doc {
   /* Zeilenhöhe: Faktor der Schrift (siehe fonts.ts) mal Zeilenabstand der Vorlage */
   --lhf: 1.2207;
+  /* Wie weit Leerzeichen im Blocksatz zusammenrücken dürfen (in em, siehe SPACE_SHRINK in fonts.ts); Calibri */
+  --shrink: 0.0452;
   /* Word speichert "1,08-fach" als 259/240 */
   --lm: calc(259 / 240);
 
@@ -109,9 +111,14 @@
   font-feature-settings: "kern" 0, "liga" 0, "clig" 0;
   text-rendering: auto;
   hyphens: manual;
-  white-space: pre-wrap;
   overflow-wrap: break-word;
   tab-size: 36pt;
+}
+
+/* ProseMirror setzt white-space: break-spaces; dabei zählt ein Leerzeichen am Zeilenende zur Breite und die Zeile bricht
+ * zu früh um. Word und LibreOffice lassen es überstehen (pre-wrap). Der längere Selektor gewinnt gegen ProseMirror. */
+.doc.ProseMirror {
+  white-space: pre-wrap;
 }
 
 /* Alle Zeilen haben die Höhe ihrer Schrift; --lhf kommt aus der Formatierung des Textes (TextFormat.ts) */
@@ -120,6 +127,15 @@
 .doc em,
 .doc u {
   line-height: calc(var(--lhf) * var(--lm));
+}
+
+/* Blocksatz wie in Word: Leerzeichen dürfen bis 20 % schmaler werden, bevor eine Zeile umbricht. Ein negativer Wortabstand
+ * macht den Text vor dem Umbruch entsprechend schmaler; der Blocksatz zieht die Zeile danach wieder auf die volle Breite,
+ * deshalb sehen die Zeilen gleich aus, nur die Umbruchstellen liegen wie in Word. (Nur die letzte Zeile eines Absatzes
+ * wird dadurch etwas enger.) */
+.doc [style*="text-align: justify"],
+.doc [style*="text-align: justify"] span {
+  word-spacing: calc(var(--shrink) * -1em);
 }
 
 /* Absatzformate. Abstände vor und nach einem Absatz addieren sich wie in Word (kein Zusammenfallen wie in HTML). */

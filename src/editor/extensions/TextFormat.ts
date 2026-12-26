@@ -1,5 +1,5 @@
 import { Extension } from "@tiptap/core";
-import { DEFAULT_FONT, MAX_SIZE_PT, MIN_SIZE_PT, clampSize, findFont, fontCss } from "../fonts";
+import { DEFAULT_FONT, MAX_SIZE_PT, MIN_SIZE_PT, clampSize, findFont, fontCss, spaceShrinkEm } from "../fonts";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -32,7 +32,7 @@ export const TextFormat = Extension.create({
             parseHTML: (el) => findFont((el as HTMLElement).style.fontFamily)?.name ?? null,
             renderHTML: (attrs) => {
               const font = findFont(attrs.fontFamily);
-              return font ? { style: `font-family: ${fontCss(font)}; --lhf: ${font.lineFactor}` } : {};
+              return font ? { style: `font-family: ${fontCss(font)}; --lhf: ${font.lineFactor}; --shrink: ${spaceShrinkEm(font)}` } : {};
             },
           },
           fontSize: {

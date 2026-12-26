@@ -61,6 +61,20 @@ function breakDom(height: number): HTMLElement {
   return wrap;
 }
 
+/**
+ * Wo der Platzhalter steht. Ein Umbruch mitten im Absatz liegt hinter einem Leerzeichen (dem Wortabstand am Zeilenende).
+ * Steht der Platzhalter hinter diesem Leerzeichen, ist es kein Leerzeichen am Zeilenende mehr, das überstehen darf, sondern
+ * zählt zur Zeilenbreite; die Zeile davor bricht dann ein Wort früher um und die Rechnung stimmt nicht mehr. Deshalb steht
+ * der Platzhalter vor den Leerzeichen am Ende der Zeile.
+ */
+function anchorPos(doc: PMNode, b: PageBreak): number {
+  if (b.side !== -1) return b.pos;
+  const start = doc.resolve(b.pos).start();
+  let pos = b.pos;
+  while (pos > start && doc.textBetween(pos - 1, pos) === " ") pos--;
+  return pos;
+}
+
 function toDecorations(doc: PMNode, breaks: PageBreak[]): DecorationSet {
   return DecorationSet.create(
     doc,
@@ -132,8 +146,9 @@ export const Pagination = Extension.create<PaginationOptions>({
       if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__layoutMs = { measure: t1 - t0, paginate: performance.now() - t1 };
       options.onLayout({ pages: result.pages });
 
-      if (sameBreaks(currentBreaks(view.state), result.breaks)) return false;
-      view.dispatch(view.state.tr.setMeta(paginationKey, { breaks: result.breaks }).setMeta("addToHistory", false));
+      const breaks = result.breaks.map((b) => ({ ...b, pos: anchorPos(view.state.doc, b) }));
+      if (sameBreaks(currentBreaks(view.state), breaks)) return false;
+      view.dispatch(view.state.tr.setMeta(paginationKey, { breaks }).setMeta("addToHistory", false));
       return true;
     };
 

@@ -5,6 +5,7 @@ import { TextStyle } from "@tiptap/extension-text-style";
 import TextAlign from "@tiptap/extension-text-align";
 import { TextFormat } from "./extensions/TextFormat";
 import { Pagination } from "./extensions/Pagination";
+import { ParagraphMark } from "./extensions/ParagraphMark";
 import { pageGeometry, type PageSetup } from "./page";
 import "./fonts.css";
 import "./editor.css";
@@ -43,6 +44,7 @@ export function useDocumentEditor({ setup, onPages }: Options): Editor | null {
       }),
       TextStyle,
       TextFormat,
+      ParagraphMark,
       TextAlign.configure({ types: ["paragraph", "heading"], alignments: ["left", "center", "right", "justify"] }),
       Pagination.configure({
         getGeometry: () => pageGeometry(setupRef.current),
