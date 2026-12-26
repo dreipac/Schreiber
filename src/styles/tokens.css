@@ -62,7 +62,7 @@
   --accent: #6ba3ff;
 
   /* Titelleiste: ein ruhiges Himmelblau mit heller Schrift */
-  --titlebar-bg: #3472b2;
+  --titlebar-bg: #2b629c;
   --titlebar-text: #ffffff;
   --titlebar-muted: rgba(255, 255, 255, 0.78);
   --titlebar-field: rgba(255, 255, 255, 0.16);
@@ -152,7 +152,7 @@
 
   --accent: #3b72d9;
 
-  --titlebar-bg: #4a8bcf;
+  --titlebar-bg: #3a78b8;
   --positive: #1f9d55;
   --negative: #d64545;
   --warning: #c98a0a;
