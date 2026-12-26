@@ -2,11 +2,19 @@
 
 Textverarbeitung für Linux im Design des Wissenszentrums. Sie sieht aus wie Word, kann nur das, was gebraucht wird, und exportiert `.docx`-Dateien, die in Word gleich aussehen.
 
-**Stack:** Tauri 2 (Rust) · React 19 · TypeScript · Vite (später TipTap für den Editor)
+**Stack:** Tauri 2 (Rust) · React 19 · TypeScript · Vite · TipTap (Editor)
 
 ## Stand
 
-Phase 0 (Grundgerüst): Fenster mit eigener Titelleiste, Farbschema hell und dunkel, leere A4-Seite. Der Plan steht in [docs/PLAN.md](docs/PLAN.md).
+Phase 1 (Schreiben), Phase 2 (Speichern und Export) und Phase 3 (Tabellen, Bilder, Kopf- und Fußzeile) sind gebaut.
+
+Phase 1: A4-Seiten mit echten Umbrüchen, Menüband mit Start und Layout, Absatzformate (Standard, Überschrift 1 bis 3), fett, kursiv, unterstrichen, Schriftart und -größe, Listen mit Ebenen, Ausrichtung, Rückgängig und Wiederholen, Seitenränder (Normal, Schmal, Mäßig, Breit), Statusleiste mit Seite und Wörtern. Der Plan steht in [docs/PLAN.md](docs/PLAN.md).
+
+Phase 2: „Datei“ öffnet wie in Word eine eigene Ansicht über Menüband und Seite (Seitenleiste links, Optionen unten) mit Neu, Öffnen, Speichern, Speichern unter (Strg+N, O, S, Umschalt+S) und Export als Word. Das eigene Format ist `.schreiber` (JSON mit Dokument und Seiteneinrichtung). Ungespeicherte Änderungen zeigt ein Punkt neben dem Namen; beim Verwerfen und beim Schließen fragt die App nach. Der Export nach `.docx` baut Word-Dateien direkt aus dem Dokument (echte Überschriften und Listen, Papier und Ränder in Twips).
+
+Phase 3: Tabellen (Reiter „Einfügen“ mit Größenraster, Reiter „Tabelle“ für Zeilen, Spalten, Zellen und Farben, Seitenumbruch zwischen Zeilen), Bilder (Dialog, Einfügen/Ziehen, Größe, Ausrichtung, Alternativtext) und Kopf-/Fußzeile mit Seitenzahl und Seitenanzahl (Doppelklick in den Seitenrand). Alles wird nach Word exportiert.
+
+Noch nicht dabei: Import von `.docx` (Phase 4), Zoom, Textfarbe, Links, „Erste Seite anders“.
 
 ## Voraussetzungen (Arch Linux)
 
@@ -15,7 +23,7 @@ sudo pacman -S --needed nodejs npm rustup webkit2gtk-4.1 gtk3 libsoup3 base-deve
 rustup default stable
 ```
 
-Für den späteren Vergleichstest (Phase 2) kommen `libreoffice-fresh`, `ttf-carlito` und `ttf-liberation` dazu.
+Für den Vergleichstest mit LibreOffice (siehe unten) kommen `libreoffice-fresh`, `ttf-carlito`, `ttf-liberation`, `ttf-caladea` und `poppler` dazu.
 
 ## Entwickeln
 
@@ -24,7 +32,14 @@ npm install
 npm run tauri dev      # App mit Hot Reload
 npm run dev            # nur das Frontend im Browser
 npm run build          # TypeScript prüfen und Frontend bauen
+npm test               # Tests der Umbruch-Rechnung
 ```
+
+### Vergleichstest mit LibreOffice
+
+`tests/compare/run.sh` baut aus `tests/compare/fixture.json` eine `.docx`, lässt LibreOffice ein PDF daraus machen und vergleicht Seite für Seite und Zeile für Zeile mit dem Editor (Zeilen aus `__compareLines()` im Entwicklungsmodus). Gleiche Zeilenumbrüche heißen: Schriften und Abstände stimmen. Beispiel für das Ergebnis: 4 Seiten in beiden, 148 von 160 Zeilen mit demselben Umbruch (der Rest sind Grenzfälle auf Zehntel-Pixel). LibreOffice ist nicht Word, aber mit den metrikgleichen Schriften die beste Näherung, die es unter Linux gibt.
+
+Im Entwicklungsmodus gibt es in der Browser-Konsole Prüfhelfer: `__fill(24)` und `__fillMixed(40)` füllen das Dokument, `__verify()` zeigt je Seitenumbruch die Abweichung der ersten Zeile in px, `__overflow()` sucht Text in Rand oder Lücke.
 
 ## Aufbau
 
@@ -33,5 +48,13 @@ npm run build          # TypeScript prüfen und Frontend bauen
 | `src/styles/` | Design-Tokens, Grundregeln und Buttons, aus dem Wissenszentrum übernommen |
 | `src/components/ui/` | Gemeinsame Bausteine (Button, Logo, später Modal, Select, Menü) |
 | `src/components/layout/` | Titelleiste mit Fenstersteuerung |
+| `src/components/ribbon/` | Menüband (Start, Layout) und Formatvorlagen |
+| `src/components/statusbar/` | Statusleiste |
+| `src/components/backstage/` | Datei-Ansicht mit Seitenleiste; noch nicht programmierte Funktionen als Platzhalter („Bald“) |
+| `src/document/` | Dateiformat `.schreiber`, Öffnen und Speichern, Zustand des geöffneten Dokuments |
+| `src/export/` | Export nach `.docx` |
+| `tests/compare/` | Vergleichstest Editor gegen LibreOffice |
+| `src/editor/` | Editor (TipTap), Seitenmodell, Schriften, Umbruch-Rechnung |
+| `src/assets/fonts/` | Mitgelieferte Schriften (Carlito, Arimo, Tinos, Cousine, Caladea, OFL) |
 | `src-tauri/` | Rust-Teil: Fenster, später Dateien öffnen und speichern |
 | `branding/` | Logo als SVG und PNG |

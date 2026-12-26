@@ -1,0 +1,369 @@
+/* Datei-Ansicht: legt sich unter der Titelleiste über Menüband und Seite */
+.backstage {
+  position: absolute;
+  top: var(--titlebar-height);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 50;
+  display: flex;
+  background-color: var(--bg-app);
+  user-select: none;
+  animation: bs-in 0.14s ease-out;
+}
+
+@keyframes bs-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- Seitenleiste ---------- */
+.bs-nav {
+  display: flex;
+  flex-direction: column;
+  width: var(--sidebar-width);
+  flex-shrink: 0;
+  padding: 0.85rem 0.75rem 0.75rem;
+  border-right: 1px solid var(--border);
+  background-color: var(--bg-sidebar);
+}
+
+.bs-back,
+.bs-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 0.45rem 0.75rem;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.92rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.bs-back {
+  margin-bottom: 1rem;
+  font-size: 0.85rem;
+}
+
+.bs-back:hover,
+.bs-item:hover {
+  background-color: var(--bg-hover);
+  color: var(--text);
+}
+
+.bs-item.active {
+  background-color: var(--bg-active);
+  color: var(--text);
+}
+
+.bs-item.active::before {
+  content: "";
+  position: absolute;
+  left: -0.75rem;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 999px;
+  background-color: var(--ink);
+}
+
+.bs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+/* Optionen stehen unten, durch eine feine Linie abgesetzt */
+.bs-nav-end {
+  margin-top: auto;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border);
+}
+
+.bs-back:focus-visible,
+.bs-item:focus-visible,
+.bs-option:focus-visible,
+.bs-segment button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+/* ---------- Inhalt ---------- */
+.bs-content {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 2.25rem 3rem 3rem;
+}
+
+.bs-page {
+  max-width: 680px;
+  margin: 0 auto;
+  animation: bs-in 0.18s ease-out;
+}
+
+.bs-title {
+  margin: 0 0 1.25rem;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.bs-heading {
+  margin: 1.25rem 0 0.1rem;
+  padding: 0 0.25rem;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-faint);
+}
+
+.bs-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+/* ---------- Befehlszeilen ---------- */
+.bs-option {
+  display: flex;
+  align-items: center;
+  gap: 0.95rem;
+  width: 100%;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-card);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, transform 0.1s ease;
+}
+
+.bs-option:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background-color: var(--bg-card-hover);
+}
+
+.bs-option:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.bs-option:disabled {
+  cursor: default;
+  background-color: transparent;
+  border-style: dashed;
+}
+
+.bs-option:disabled .bs-option-icon,
+.bs-option:disabled .bs-option-title {
+  color: var(--text-faint);
+}
+
+.bs-option-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-selected);
+  color: var(--text);
+}
+
+.bs-option:disabled .bs-option-icon {
+  background-color: transparent;
+  border: 1px dashed var(--border-strong);
+}
+
+.bs-option-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.bs-option-title {
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.bs-option-sub {
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.bs-kbd {
+  flex-shrink: 0;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-app);
+  color: var(--text-faint);
+  font: inherit;
+  font-size: 0.72rem;
+  line-height: 18px;
+}
+
+.bs-badge {
+  flex-shrink: 0;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  background-color: var(--bg-selected);
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.bs-empty {
+  padding: 1.4rem 1rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  color: var(--text-faint);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+/* ---------- Informationen ---------- */
+.bs-info-head {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-card);
+  color: var(--text-muted);
+}
+
+.bs-info-name {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.bs-info-state {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.bs-facts {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-card);
+  overflow: hidden;
+}
+
+.bs-fact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 0.65rem 1.1rem;
+  font-size: 0.86rem;
+}
+
+.bs-fact + .bs-fact {
+  border-top: 1px solid var(--border-soft);
+}
+
+.bs-fact dt {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.bs-fact dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+  color: var(--text);
+  user-select: text;
+}
+
+.bs-fact.soon dt {
+  color: var(--text-faint);
+}
+
+/* ---------- Optionen ---------- */
+.bs-setting {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-card);
+}
+
+.bs-setting.soon {
+  background-color: transparent;
+  border-style: dashed;
+}
+
+.bs-setting-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.bs-setting-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.bs-setting-sub {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.bs-setting.soon .bs-setting-title,
+.bs-setting-value {
+  color: var(--text-faint);
+}
+
+.bs-setting-value {
+  font-size: 0.84rem;
+}
+
+.bs-segment {
+  display: flex;
+  flex-shrink: 0;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-app);
+}
+
+.bs-segment button {
+  padding: 0.28rem 0.85rem;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.bs-segment button:hover {
+  color: var(--text);
+}
+
+.bs-segment button.active {
+  background-color: var(--bg-selected);
+  color: var(--text);
+}

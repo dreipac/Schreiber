@@ -17,3 +17,6 @@ src-tauri/gen
 
 # Testausgaben (Vergleich Editor und exportierte Datei)
 test-output
+
+# Ausgabe des Vergleichstests (tests/compare)
+tests/compare/editor-lines.json

@@ -1,0 +1,508 @@
+/* Menüband im Stil des Wissenszentrums: ruhige Flächen, feine Linien, Tokens statt fester Farben */
+.ribbon {
+  flex-shrink: 0;
+  padding: 0 0.75rem 0.7rem;
+  background-color: var(--bg-app);
+  user-select: none;
+}
+
+/* ---------- Reiter: Text mit einer Linie darunter, die beim aktiven Reiter hell ist ---------- */
+.rb-tabs {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.25rem 0.25rem 0.55rem;
+}
+
+.rb-tab {
+  position: relative;
+  padding: 0.4rem 0.7rem 0.5rem;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.rb-tab::after {
+  content: "";
+  position: absolute;
+  left: 0.7rem;
+  right: 0.7rem;
+  bottom: 0;
+  height: 2px;
+  border-radius: 999px;
+  background-color: var(--border-strong);
+  transition: background-color 0.15s;
+}
+
+.rb-tab:hover {
+  color: var(--text);
+}
+
+.rb-tab:hover::after {
+  background-color: var(--border-strong-hover);
+}
+
+.rb-tab.active {
+  color: var(--text);
+}
+
+.rb-tab.active::after {
+  background-color: var(--text);
+}
+
+/* ---------- Werkzeugkarte ---------- */
+.rb-body {
+  display: flex;
+  align-items: stretch;
+  height: 88px;
+  padding: 6px 0.6rem 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  /* Ein Stück heller als die Kartenfarbe, damit sie sich vom Hintergrund abhebt */
+  background-color: color-mix(in srgb, var(--bg-card) 96%, var(--text));
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* ---------- Gruppen ---------- */
+.rb-group {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  padding: 0 0.7rem;
+  border-right: 1px solid var(--border-soft);
+}
+
+.rb-group:last-child {
+  border-right: none;
+}
+
+.rb-group-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+
+.rb-group-label {
+  padding-top: 2px;
+  text-align: center;
+  font-size: 0.68rem;
+  line-height: 14px;
+  color: var(--text-faint);
+}
+
+.rb-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* ---------- Knöpfe ---------- */
+.rb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.rb-btn:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  color: var(--text);
+}
+
+.rb-btn.active {
+  background-color: var(--bg-selected);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--text);
+}
+
+.rb-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* Großer Knopf: Symbol über der Beschriftung */
+.rb-big {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  width: 66px;
+  height: 100%;
+  padding: 6px 2px 2px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  line-height: 1.15;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.rb-big:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  color: var(--text);
+}
+
+.rb-big:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* Schrift vergrößern / verkleinern: großes oder kleines A mit Pfeil */
+.rb-aa {
+  gap: 1px;
+  font-weight: 600;
+}
+
+.rb-aa-big {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.rb-aa-small {
+  font-size: 11px;
+  line-height: 1;
+}
+
+.rb-aa-arrow {
+  font-size: 6px;
+  line-height: 1;
+  transform: translateY(-3px);
+}
+
+/* ---------- Schriftart und -größe: Felder so hoch wie die Knöpfe (28 px) ---------- */
+.rb-font {
+  width: 148px;
+}
+
+.rb-margins {
+  width: 130px;
+}
+
+.rb-font .sel-trigger,
+.rb-margins .sel-trigger {
+  height: 28px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.rb-size {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  margin: 0 2px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-sidebar);
+  transition: border-color 0.15s;
+}
+
+.rb-size:hover,
+.rb-size:focus-within {
+  border-color: var(--border-strong-hover);
+}
+
+.rb-size-input {
+  width: 36px;
+  padding: 0.3rem 0 0.3rem 0.5rem;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.85rem;
+  text-align: left;
+}
+
+.rb-size-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  align-self: stretch;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.rb-size-arrow:hover {
+  color: var(--text);
+}
+
+.rb-size-menu {
+  width: 72px;
+  max-height: 288px;
+}
+
+.rb-field-label {
+  min-width: 84px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.rb-static {
+  font-size: 0.8rem;
+  color: var(--text);
+}
+
+/* ---------- Formatvorlagen ---------- */
+.rb-styles {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rb-style {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  width: 84px;
+  height: 56px;
+  padding: 5px 6px 4px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-app);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.rb-style:hover:not(:disabled) {
+  border-color: var(--border-strong-hover);
+}
+
+.rb-style.active {
+  border-color: var(--text-muted);
+  background-color: var(--bg-selected);
+}
+
+.rb-style-sample {
+  overflow: hidden;
+  white-space: nowrap;
+  line-height: 1.15;
+}
+
+/* Vorschau mit den Größen der Vorlagen im Dokument; die Farbe folgt dem Farbschema der App */
+.rb-style-sample.paragraph {
+  font-size: 11pt;
+}
+
+.rb-style-sample.h1 {
+  font-size: 15pt;
+  color: var(--bucket-blue);
+}
+
+.rb-style-sample.h2 {
+  font-size: 12.5pt;
+  color: var(--bucket-blue);
+}
+
+.rb-style-sample.h3 {
+  font-size: 11.5pt;
+  color: var(--bucket-blue);
+}
+
+.rb-style-name {
+  overflow: hidden;
+  font-size: 0.68rem;
+  line-height: 14px;
+  color: var(--text-faint);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Hell ist die Kartenfarbe schon reines Weiß; heller geht es nicht, also bleibt sie */
+:root[data-theme="light"] .rb-body {
+  background-color: var(--bg-card);
+}
+
+.rb-big.open {
+  background-color: var(--bg-hover);
+  color: var(--text);
+}
+
+/* ---------- Schwebende Fläche unter einem Knopf (Tabellengröße) ---------- */
+.rb-pop {
+  position: fixed;
+  z-index: 90;
+  padding: 0.7rem 0.75rem 0.6rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background-color: color-mix(in srgb, var(--bg-card) 95%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--menu-shadow);
+  animation: sel-in 0.14s ease;
+  user-select: none;
+}
+
+.tp-grid {
+  display: grid;
+  gap: 3px;
+}
+
+.tp-cell {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background-color: transparent;
+  cursor: pointer;
+  transition: background-color 0.08s, border-color 0.08s;
+}
+
+.tp-cell.on {
+  border-color: var(--ink);
+  background-color: rgba(var(--wash), 0.16);
+}
+
+.tp-label {
+  margin-top: 0.5rem;
+  font-size: 0.78rem;
+  text-align: center;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Zellenfarben */
+.rb-swatch {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.1s;
+}
+
+.rb-swatch:hover {
+  border-color: var(--ink);
+}
+
+.rb-swatch.none {
+  background: linear-gradient(135deg, transparent 46%, var(--negative) 46% 54%, transparent 54%);
+}
+
+.rb-swatch.on {
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.rb-wide {
+  width: auto;
+  padding: 0 0.55rem 0 0.45rem;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+/* Zahlen- und Textfelder im Menüband (Bildbreite, Alternativtext) */
+.rb-input {
+  width: 64px;
+  height: 28px;
+  padding: 0 0.55rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-sidebar);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.rb-input:hover,
+.rb-input:focus-visible {
+  border-color: var(--border-strong-hover);
+}
+
+.rb-input.rb-alt {
+  width: 220px;
+}
+
+.rb-readout {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Platzhalter für Funktionen, die noch kommen */
+.rb-soon:disabled {
+  opacity: 0.55;
+}
+
+.rb-badge {
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background-color: var(--bg-selected);
+  color: var(--text-muted);
+  font-size: 0.66rem;
+  line-height: 16px;
+}
+
+/* Menü in einer schwebenden Fläche (Seitenzahl) */
+.rb-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 210px;
+  margin: -0.3rem -0.35rem -0.2rem;
+}
+
+.rb-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.42rem 0.6rem;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rb-menu-item > span:first-of-type {
+  flex: 1;
+}
+
+.rb-menu-item:hover:not(:disabled) {
+  background-color: var(--menu-hover);
+  color: var(--text);
+}
+
+.rb-menu-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.rb-menu-hint {
+  font-size: 0.75rem;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.rb-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background-color: var(--border-soft);
+}

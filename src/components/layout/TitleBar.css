@@ -129,3 +129,9 @@
   height: 26px;
   margin-right: 0.5rem;
 }
+
+.titlebar-modified {
+  font-size: 0.6rem;
+  vertical-align: 1px;
+  color: var(--text-faint);
+}

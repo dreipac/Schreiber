@@ -23,11 +23,55 @@ Eine eigenständige Textverarbeitung für Linux im Design des Wissenszentrums. S
 | Phase | Inhalt | Fertig, wenn … |
 |---|---|---|
 | **0 Grundgerüst** | Tauri-Projekt für Linux, Tokens und UI-Bausteine, Fenster mit Titelleiste, leere A4-Seite | App startet nativ und sieht aus wie das Wissenszentrum |
-| **1 Schreiben** | Seiten-Ansicht mit echten Umbrüchen, Absatzformate, fett, kursiv, unterstrichen, Schrift und Größe, Listen, Ausrichtung, Rückgängig | Ein Brief lässt sich komplett schreiben |
-| **2 Speichern und Export** | Eigenes Format, Öffnen und Speichern, Export als `.docx`, Vergleichstest mit LibreOffice | Die Datei sieht in Word und LibreOffice wie im Editor aus |
-| **3 Tabellen und Bilder** | Tabellen, Bilder, Kopf- und Fußzeile, Seitenzahlen | Ein Angebot oder Bericht funktioniert |
+| **1 Schreiben** (gebaut, siehe unten) | Seiten-Ansicht mit echten Umbrüchen, Absatzformate, fett, kursiv, unterstrichen, Schrift und Größe, Listen, Ausrichtung, Rückgängig | Ein Brief lässt sich komplett schreiben |
+| **2 Speichern und Export** (gebaut, mit LibreOffice verglichen) | Eigenes Format, Öffnen und Speichern, Export als `.docx`, Vergleichstest mit LibreOffice | Die Datei sieht in Word und LibreOffice wie im Editor aus |
+| **3 Tabellen und Bilder** (gebaut, siehe unten) | Tabellen, Bilder, Kopf- und Fußzeile, Seitenzahlen | Ein Angebot oder Bericht funktioniert |
 | **4 Import** | `.docx` öffnen und weiterbearbeiten | Eine Word-Datei lässt sich öffnen und wieder exportieren |
 | **Später** | PDF-Export, Vorlagen, Inhaltsverzeichnis, Kommentare, Änderungen nachverfolgen | nur bei Bedarf |
+
+## Phase 1: wie die Seiten funktionieren
+
+- **Ein durchgehender Editor.** Der Text ist ein einziger TipTap-Editor, keine Seiten als einzelne Container. Dadurch bleiben Auswahl, Cursor und Rückgängig über Seitengrenzen hinweg einfach.
+- **Umbruch durch Platzhalter.** An jeder Seitengrenze steht ein unsichtbares Element ohne Breite, das die Zeile davor so hoch macht, dass der Text auf der nächsten Seite oben beginnt. So kann auch mitten in einem Absatz umbrochen werden, und Blocksatz bleibt erhalten.
+- **Rechnung.** `src/editor/pagination/measure.ts` liest aus dem Browser, wo Zeilen umbrechen, und bildet die Zeilenbox wie der Browser (Grundlinie, Grundschrift des Absatzes, gerundete Zeilenhöhen). `layout.ts` verteilt die Zeilen auf Seiten (rein, getestet) mit Witwen-/Waisenregel und „Überschrift nicht allein am Seitenende“. Sie läuft ohne die Platzhalter und wiederholt sich, bis das Ergebnis stabil ist.
+- **Geprüft** im Browser: Abweichung der ersten Zeile je Seite unter 0,05 px, kein Text in Rand oder Lücke, auch nach mehreren hundert zufälligen Bearbeitungen (Einfügen, Löschen, Schrift, Größe, Überschrift, Listen, Rückgängig). Rechenzeit rund 15 ms bei 160 Absätzen.
+- **Einheiten** sind Twips wie in Word (A4 = 11906 × 16838), Schriften tragen die Word-Namen und stehen auf den metrikgleichen Ersatzschriften.
+
+## Phase 2: Speichern und Export
+
+- **Datei:** `.schreiber` ist JSON: `{ format, version, page, content }`. `content` ist das TipTap-Dokument. Gelesen wird streng (klare Fehlermeldung bei fremden, kaputten oder neueren Dateien), geschrieben atomar (Nachbardatei, dann umbenennen).
+- **Export:** `src/export/docx.ts` baut direkt aus dem TipTap-JSON, nicht aus HTML. Die Formatvorlagen (Normal, Überschrift 1 bis 3, Listenabsatz) tragen dieselben Werte wie `editor.css`. Jede Liste bekommt eine eigene Nummerierung (jede beginnt bei 1). Unbekannter Inhalt wird nicht still weggelassen, der Export bricht mit einer Meldung ab.
+- **Absatzmarke:** Hat ein Absatz durchgehend eine andere Größe oder Schrift, bekommt auch die Absatzmarke sie (wie in Word beim Markieren eines ganzen Absatzes). Sonst bliebe die Marke bei 11 pt.
+- **Vergleichstest:** `tests/compare/run.sh` (braucht LibreOffice, siehe README).
+
+### Wie genau Editor und Export übereinstimmen
+
+Gemessen mit `tests/compare/run.sh` (LibreOffice 26.8 mit Carlito, Liberation und Caladea; Beispieldokument mit 4 Seiten, 160 Zeilen):
+
+- Seitenzahl, Anzahl der Zeilen und Zeilen je Seite stimmen überein (42 / 44 / 44 / 31).
+- Ohne Blocksatz 157 von 161 Zeilen mit gleichem Umbruch, mit Blocksatz 148 von 160. Alle Abweichungen sind Grenzfälle: eine Zeile, in die ein Wort auf 0,05 px genau passt oder nicht, oder LibreOffice schiebt ein „€“ nicht mehr in die Zeile.
+
+Was dafür im Editor nötig war (alles in `editor.css`, `ParagraphMark.ts`, `Pagination.ts`):
+
+- **`white-space: pre-wrap`** statt `break-spaces` (ProseMirror setzt das). Bei `break-spaces` zählt ein Leerzeichen am Zeilenende zur Breite, und Zeilen brechen ein Wort zu früh um. Word und LibreOffice lassen es überstehen.
+- **Blocksatz wie Word 2013+:** Leerzeichen dürfen bis zu 20 % schmaler werden, bevor eine Zeile umbricht (gemessen: größte angenommene Stauchung 19,7 %). Im Editor ein negativer Wortabstand von 20 % der Leerzeichenbreite je Schrift; der Blocksatz zieht die Zeile wieder auf volle Breite, nur die Umbruchstellen ändern sich. Die letzte Zeile eines Absatzes wird dadurch um bis zu 0,66 px je Leerzeichen enger.
+- **Absatzmarke:** Ist der ganze Text eines Absatzes einheitlich formatiert (z. B. 9 pt), bekommt auch die Grundschrift des Absatzes diese Größe, wie die Absatzmarke in Word. Sonst wären die Zeilen höher als in Word. Der Export schreibt dieselbe Regel in die Datei.
+- **Umbruch-Platzhalter vor dem Leerzeichen** am Zeilenende, damit es überstehen darf.
+- **Zeilenabstand** exakt 259/240.
+
+### Bekannte Unterschiede Editor und Word
+
+- Gemischt formatierte Absätze: Zeilen, die nur aus kleinerer Schrift bestehen, sind im Editor so hoch wie die Grundschrift (11 pt); Word nimmt die Höhe des Textes auf der Zeile.
+- Zeilen, die mit Umschalt+Enter enden, streckt Word im Blocksatz, der Browser nicht.
+- Überschriften nutzen Calibri statt Calibri Light (nicht frei verfügbar), im Editor wie im Export.
+- Cambria und Courier New: Caladea und Liberation Mono haben andere Zeilenhöhen als die Word-Schriften. Editor und Export rechnen mit den Werten der Word-Schriften, LibreOffice mit denen der Ersatzschriften; hier weicht LibreOffice von Word ab, nicht der Editor.
+- Gemessen wurde mit LibreOffice, nicht mit Word. Word selbst konnte ich nicht prüfen.
+
+### Offen aus Phase 1
+
+- Prüfen im echten Fenster (WebKitGTK). Die Messungen oben stammen aus Chromium.
+- Calibri Light gibt es nicht frei, Überschriften nutzen normales Calibri.
+- Zoom fehlt noch.
 
 ## „Sieht in Word gleich aus“: die drei Hebel
 
@@ -37,9 +81,22 @@ Eine eigenständige Textverarbeitung für Linux im Design des Wissenszentrums. S
 
 ## Offene Entscheidungen
 
-- Eigenes Dateiformat: HTML-Datei, JSON (TipTap-Dokument) oder ZIP mit Bildern?
+- ~~Eigenes Dateiformat~~ entschieden für Phase 2: JSON (`.schreiber`). Bilder liegen in Phase 3 als Base64 in der JSON-Datei (Version bleibt 1; Kopf- und Fußzeile sind optionale Felder `header` und `footer`). Ein ZIP mit `document.json` und den Bildern bleibt möglich, die Versionsnummer erlaubt den Wechsel.
 - Paketierung: AppImage (jetzt eingestellt) oder PKGBUILD für Arch?
 - Fenster ohne Systemleiste: unter KDE und Wayland prüfen, ob Verschieben und Größe ändern sauber laufen.
+
+## Phase 3: Tabellen, Bilder, Kopf- und Fußzeile
+
+- **Tabellen:** Einfügen über Raster (Reiter Einfügen), Reiter „Tabelle“ mit Zeilen/Spalten, Verbinden/Teilen, Zellfarbe. Zellen enthalten Absätze und Listen (keine Überschriften, Bilder, verschachtelten Tabellen). Umbruch zwischen Zeilen (Abstandszeile im Editor), Export mit festem Layout, Spaltenbreiten in Twips, Zeilen `cantSplit`.
+- **Bilder:** eigener Block, Größe per Ziehpunkt oder Breite in cm, Ausrichtung, Alternativtext, Einfügen per Dialog, Einfügen und Ziehen von Bilddateien. Export als `ImageRun`.
+- **Kopf- und Fußzeile:** gleich auf allen Seiten, 1,27 cm vom Papierrand. Doppelklick in den oberen oder unteren Seitenrand (oder Einfügen → Kopfzeile/Fußzeile) bearbeitet sie an Ort und Stelle; Felder „Seitenzahl“ und „Seitenanzahl“ (Word: `PAGE`, `NUMPAGES`). Eine hohe Kopfzeile schiebt den Text nach innen wie in Word (Rand = max(Einstellung, 1,27 cm + Höhe)). Voreinstellungen für Seitenzahlen unter Einfügen → Seitenzahl.
+
+Bekannte Abweichungen:
+
+- LibreOffice rundet Zeilenhöhen auf ganze Twips; Tabellenzeilen sind dort 13,95 pt, im Editor 13,93 pt. In sehr langen Tabellen (100 Zeilen) kann deshalb eine Zeile mehr oder weniger auf einer Seite stehen.
+- Bildzeilen haben im Editor genau die Bildhöhe; ob Word darunter noch den Schriftabstand (Descent) ergänzt, ist nicht gegen Word geprüft.
+- Keine „Erste Seite anders“ und „Gerade/ungerade“ (im Menüband als „Bald“ markiert); Calibri Light fehlt (Carlito hat keinen Schnitt dafür).
+- Kopf- und Fußzeile enthalten nur Absätze mit Text, Schrift, Ausrichtung und Feldern.
 
 ## Funktionsumfang für Phase 1 bis 3 (zur Korrektur)
 

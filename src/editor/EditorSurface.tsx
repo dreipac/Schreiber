@@ -1,0 +1,81 @@
+import { useRef } from "react";
+import { EditorContent, type Editor } from "@tiptap/react";
+import { HeaderFooterLayer } from "./HeaderFooterLayer";
+import type { HeaderFooter, HeaderFooterPart } from "./headerFooter";
+import { PAGE_GAP_PX, pageCssVars, twipsToPx, type PageSetup } from "./page";
+
+interface EditorSurfaceProps {
+  editor: Editor | null;
+  /** Das Papier mit den Rändern, wie sie im Text gelten (eine hohe Kopfzeile schiebt sie schon nach innen) */
+  setup: PageSetup;
+  pages: number;
+  hfEditor: Editor | null;
+  headerFooter: HeaderFooter;
+  /** Welcher Teil gerade bearbeitet wird */
+  editing: { part: HeaderFooterPart; page: number } | null;
+  onEditPart: (part: HeaderFooterPart, page: number) => void;
+  onExitEdit: () => void;
+  onHeights: (heights: { header: number; footer: number }) => void;
+}
+
+/**
+ * Die graue Arbeitsfläche mit den Seiten. Drei Schichten liegen übereinander:
+ *  1. die weißen Seiten (hinten),
+ *  2. der Text (der Editor, ein einziger fortlaufender Text mit Platzhaltern an den Seitenenden),
+ *  3. die Umbruchzonen (vorn): unterer Rand, Lücke und oberer Rand zwischen zwei Seiten. Sie decken ab, was der Text
+ *     dort an Auswahl oder Schreibmarke zeichnet, und lassen Klicks zum Text durch.
+ */
+export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, editing, onEditPart, onExitEdit, onHeights }: EditorSurfaceProps) {
+  const pageH = twipsToPx(setup.height);
+  const stride = pageH + PAGE_GAP_PX;
+  const indices = Array.from({ length: pages }, (_, i) => i);
+  const wrap = useRef<HTMLDivElement>(null);
+
+  /** Ein Doppelklick in den oberen oder unteren Rand öffnet Kopf- bzw. Fußzeile dieser Seite, einer in den Text schließt sie */
+  const onDoubleClick = (e: React.MouseEvent) => {
+    const rect = wrap.current?.getBoundingClientRect();
+    if (!rect) return;
+    const y = e.clientY - rect.top;
+    const page = Math.floor(y / stride);
+    const inPage = y - page * stride;
+    if (page < 0 || page >= pages || inPage > pageH) return;
+    if (inPage < twipsToPx(setup.marginTop)) onEditPart("header", page);
+    else if (inPage >= pageH - twipsToPx(setup.marginBottom)) onEditPart("footer", page);
+    else if (editing) onExitEdit();
+    else return;
+    e.preventDefault();
+  };
+
+  /** Ein Klick außerhalb der Kopf- oder Fußzeile beendet das Bearbeiten (der Doppelklick in den Rand wechselt direkt) */
+  const onMouseDownCapture = (e: React.MouseEvent) => {
+    if (!editing || e.detail > 1) return;
+    if ((e.target as HTMLElement).closest(".hf-part.active")) return;
+    onExitEdit();
+  };
+
+  return (
+    <div className="workspace">
+      <div ref={wrap} className={`pages-wrap${editing ? " hf-editing" : ""}`} style={pageCssVars(setup, pages)} onDoubleClick={onDoubleClick} onMouseDownCapture={onMouseDownCapture}>
+        <div className="pages-bg">
+          {indices.map((i) => (
+            <div key={i} className="page-bg" style={{ top: i * stride }} />
+          ))}
+        </div>
+
+        <EditorContent editor={editor} />
+
+        <div className="pages-fg">
+          {indices.slice(0, -1).map((i) => (
+            <div key={i} className="page-zone" style={{ top: i * stride + pageH - twipsToPx(setup.marginBottom) }}>
+              <div className="zone-end" />
+              <div className="zone-gap" />
+              <div className="zone-start" />
+            </div>
+          ))}
+        </div>
+
+        <HeaderFooterLayer editor={editor} hfEditor={hfEditor} setup={setup} headerFooter={headerFooter} pages={pages} editing={editing} onHeights={onHeights} />
+      </div>
+    </div>
+  );
+}

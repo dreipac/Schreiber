@@ -1,0 +1,708 @@
+{
+ "type": "doc",
+ "content": [
+  {
+   "type": "heading",
+   "attrs": {
+    "level": 1
+   },
+   "content": [
+    {
+     "type": "text",
+     "text": "Angebot für die Einführung der neuen Dokumentenverwaltung"
+    }
+   ]
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Die Zusammenarbeit zwischen den beiden Abteilungen hat sich im vergangenen Quartal deutlich verbessert, weil die Abläufe klarer beschrieben und die Zuständigkeiten eindeutig verteilt wurden. Für die Umsetzung des Projekts benötigen wir zunächst eine genaue Übersicht über alle vorhandenen Unterlagen, damit nichts doppelt erfasst oder versehentlich übersehen wird. Wir bitten Sie, die beigefügten Formulare bis spätestens Ende des Monats ausgefüllt zurückzusenden; bei Rückfragen erreichen Sie uns telefonisch unter der bekannten Nummer."
+    }
+   ]
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Wichtig: ",
+     "marks": [
+      {
+       "type": "bold"
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "text": "Ein wesentlicher Vorteil der neuen Lösung liegt darin, dass Änderungen sofort für alle Beteiligten sichtbar sind und niemand mehr mit veralteten Dateiständen arbeiten muss. Die Kosten für die Einführung belaufen sich auf etwa 12.450 € zuzüglich Mehrwertsteuer; die laufenden Gebühren richten sich nach der Anzahl der Nutzerinnen und Nutzer."
+    },
+    {
+     "type": "text",
+     "text": " Dieser Satz ist kursiv und unterstrichen.",
+     "marks": [
+      {
+       "type": "italic"
+      },
+      {
+       "type": "underline"
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "text": " Gerne stellen wir Ihnen in einem persönlichen Gespräch die Ergebnisse vor und besprechen gemeinsam, welche Schritte als Nächstes sinnvoll sind."
+    }
+   ]
+  },
+  {
+   "type": "heading",
+   "attrs": {
+    "level": 2
+   },
+   "content": [
+    {
+     "type": "text",
+     "text": "1. Ausgangslage"
+    }
+   ]
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Für die Umsetzung des Projekts benötigen wir zunächst eine genaue Übersicht über alle vorhandenen Unterlagen, damit nichts doppelt erfasst oder versehentlich übersehen wird. Wir bitten Sie, die beigefügten Formulare bis spätestens Ende des Monats ausgefüllt zurückzusenden; bei Rückfragen erreichen Sie uns telefonisch unter der bekannten Nummer. Ein wesentlicher Vorteil der neuen Lösung liegt darin, dass Änderungen sofort für alle Beteiligten sichtbar sind und niemand mehr mit veralteten Dateiständen arbeiten muss. Die Kosten für die Einführung belaufen sich auf etwa 12.450 € zuzüglich Mehrwertsteuer; die laufenden Gebühren richten sich nach der Anzahl der Nutzerinnen und Nutzer. Gerne stellen wir Ihnen in einem persönlichen Gespräch die Ergebnisse vor und besprechen gemeinsam, welche Schritte als Nächstes sinnvoll sind."
+    }
+   ],
+   "attrs": {
+    "textAlign": "justify"
+   }
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Wir bitten Sie, die beigefügten Formulare bis spätestens Ende des Monats ausgefüllt zurückzusenden; bei Rückfragen erreichen Sie uns telefonisch unter der bekannten Nummer. Ein wesentlicher Vorteil der neuen Lösung liegt darin, dass Änderungen sofort für alle Beteiligten sichtbar sind und niemand mehr mit veralteten Dateiständen arbeiten muss. Die Kosten für die Einführung belaufen sich auf etwa 12.450 € zuzüglich Mehrwertsteuer; die laufenden Gebühren richten sich nach der Anzahl der Nutzerinnen und Nutzer. Gerne stellen wir Ihnen in einem persönlichen Gespräch die Ergebnisse vor und besprechen gemeinsam, welche Schritte als Nächstes sinnvoll sind."
+    }
+   ],
+   "attrs": {
+    "textAlign": "justify"
+   }
+  },
+  {
+   "type": "heading",
+   "attrs": {
+    "level": 3
+   },
+   "content": [
+    {
+     "type": "text",
+     "text": "1.1 Bisheriger Ablauf"
+    }
+   ]
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Die Kosten für die Einführung belaufen sich auf etwa 12.450 € zuzüglich Mehrwertsteuer; die laufenden Gebühren richten sich nach der Anzahl der Nutzerinnen und Nutzer. Gerne stellen wir Ihnen in einem persönlichen Gespräch die Ergebnisse vor und besprechen gemeinsam, welche Schritte als Nächstes sinnvoll sind. Außerdem möchten wir darauf hinweisen, dass sämtliche Daten ausschließlich auf Servern innerhalb der Schweiz gespeichert und regelmäßig gesichert werden."
+    }
+   ]
+  },
+  {
+   "type": "bulletList",
+   "content": [
+    {
+     "type": "listItem",
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "Die Zusammenarbeit zwischen den beiden Abteilungen hat sich im vergangenen Quartal deutlich verbessert, weil die Abläufe klarer beschrieben und die Zuständigkeiten eindeutig verteilt wurden."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "listItem",
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "Für die Umsetzung des Projekts benötigen wir zunächst eine genaue Übersicht über alle vorhandenen Unterlagen, damit nichts doppelt erfasst oder versehentlich übersehen wird."
+        }
+       ]
+      },
+      {
+       "type": "bulletList",
+       "content": [
+        {
+         "type": "listItem",
+         "content": [
+          {
+           "type": "paragraph",
+           "content": [
+            {
+             "type": "text",
+             "text": "Erster Unterpunkt mit etwas mehr Text, damit er umbricht und die Einrückung sichtbar wird, auch wenn die Zeile lang ist."
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "listItem",
+         "content": [
+          {
+           "type": "paragraph",
+           "content": [
+            {
+             "type": "text",
+             "text": "Zweiter Unterpunkt"
+            }
+           ]
+          },
+          {
+           "type": "bulletList",
+           "content": [
+            {
+             "type": "listItem",
+             "content": [
+              {
+               "type": "paragraph",
+               "content": [
+                {
+                 "type": "text",
+                 "text": "Dritte Ebene"
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "listItem",
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "Kurzer Punkt"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "listItem",
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "Wir bitten Sie, die beigefügten Formulare bis spätestens Ende des Monats ausgefüllt zurückzusenden; bei Rückfragen erreichen Sie uns telefonisch unter der bekannten Nummer."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Außerdem möchten wir darauf hinweisen, dass sämtliche Daten ausschließlich auf Servern innerhalb der Schweiz gespeichert und regelmäßig gesichert werden. Donaudampfschifffahrtsgesellschaftskapitänsmützen sind ein Beispiel für ein sehr langes Wort, das am Zeilenende nicht getrennt wird und deshalb in die nächste Zeile rutscht."
+    }
+   ]
+  },
+  {
+   "type": "heading",
+   "attrs": {
+    "level": 2
+   },
+   "content": [
+    {
+     "type": "text",
+     "text": "2. Vorgehen"
+    }
+   ]
+  },
+  {
+   "type": "orderedList",
+   "attrs": {
+    "start": 1
+   },
+   "content": [
+    {
+     "type": "listItem",
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "Bestandsaufnahme aller Unterlagen"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "listItem",
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "Ein wesentlicher Vorteil der neuen Lösung liegt darin, dass Änderungen sofort für alle Beteiligten sichtbar sind und niemand mehr mit veralteten Dateiständen arbeiten muss."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "listItem",
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "Einrichtung der Arbeitsumgebung"
+        }
+       ]
+      },
+      {
+       "type": "orderedList",
+       "attrs": {
+        "start": 1
+       },
+       "content": [
+        {
+         "type": "listItem",
+         "content": [
+          {
+           "type": "paragraph",
+           "content": [
+            {
+             "type": "text",
+             "text": "Konten anlegen"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "listItem",
+         "content": [
+          {
+           "type": "paragraph",
+           "content": [
+            {
+             "type": "text",
+             "text": "Berechtigungen vergeben, die zu den Aufgaben der Mitarbeitenden passen und regelmäßig geprüft werden"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "listItem",
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "Schulung der Beteiligten"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Die Zusammenarbeit zwischen den beiden Abteilungen hat sich im vergangenen Quartal deutlich verbessert, weil die Abläufe klarer beschrieben und die Zuständigkeiten eindeutig verteilt wurden. Für die Umsetzung des Projekts benötigen wir zunächst eine genaue Übersicht über alle vorhandenen Unterlagen, damit nichts doppelt erfasst oder versehentlich übersehen wird. Wir bitten Sie, die beigefügten Formulare bis spätestens Ende des Monats ausgefüllt zurückzusenden; bei Rückfragen erreichen Sie uns telefonisch unter der bekannten Nummer. Ein wesentlicher Vorteil der neuen Lösung liegt darin, dass Änderungen sofort für alle Beteiligten sichtbar sind und niemand mehr mit veralteten Dateiständen arbeiten muss."
+    }
+   ],
+   "attrs": {
+    "textAlign": "justify"
+   }
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Arial 12 pt: ",
+     "marks": [
+      {
+       "type": "textStyle",
+       "attrs": {
+        "fontFamily": "Arial",
+        "fontSize": 12
+       }
+      },
+      {
+       "type": "bold"
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "text": "Gerne stellen wir Ihnen in einem persönlichen Gespräch die Ergebnisse vor und besprechen gemeinsam, welche Schritte als Nächstes sinnvoll sind. Außerdem möchten wir darauf hinweisen, dass sämtliche Daten ausschließlich auf Servern innerhalb der Schweiz gespeichert und regelmäßig gesichert werden.",
+     "marks": [
+      {
+       "type": "textStyle",
+       "attrs": {
+        "fontFamily": "Arial",
+        "fontSize": 12
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Für die Umsetzung des Projekts benötigen wir zunächst eine genaue Übersicht über alle vorhandenen Unterlagen, damit nichts doppelt erfasst oder versehentlich übersehen wird. Wir bitten Sie, die beigefügten Formulare bis spätestens Ende des Monats ausgefüllt zurückzusenden; bei Rückfragen erreichen Sie uns telefonisch unter der bekannten Nummer. Ein wesentlicher Vorteil der neuen Lösung liegt darin, dass Änderungen sofort für alle Beteiligten sichtbar sind und niemand mehr mit veralteten Dateiständen arbeiten muss.",
+     "marks": [
+      {
+       "type": "textStyle",
+       "attrs": {
+        "fontFamily": "Times New Roman",
+        "fontSize": 12
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Wir bitten Sie, die beigefügten Formulare bis spätestens Ende des Monats ausgefüllt zurückzusenden; bei Rückfragen erreichen Sie uns telefonisch unter der bekannten Nummer. Ein wesentlicher Vorteil der neuen Lösung liegt darin, dass Änderungen sofort für alle Beteiligten sichtbar sind und niemand mehr mit veralteten Dateiständen arbeiten muss.",
+     "marks": [
+      {
+       "type": "textStyle",
+       "attrs": {
+        "fontFamily": "Cambria",
+        "fontSize": 11
+       }
+      }
+     ]
+    }
+   ],
+   "attrs": {
+    "textAlign": "justify"
+   }
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Courier New 10 pt: ",
+     "marks": [
+      {
+       "type": "textStyle",
+       "attrs": {
+        "fontFamily": "Courier New",
+        "fontSize": 10
+       }
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "text": "Die Schrift hat feste Zeichenbreiten, deshalb brechen Zeilen hier an anderen Stellen um als in proportionalen Schriften.",
+     "marks": [
+      {
+       "type": "textStyle",
+       "attrs": {
+        "fontFamily": "Courier New",
+        "fontSize": 10
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Mit kleiner Schrift (9 pt): ",
+     "marks": [
+      {
+       "type": "textStyle",
+       "attrs": {
+        "fontFamily": null,
+        "fontSize": 9
+       }
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "text": "Die Zusammenarbeit zwischen den beiden Abteilungen hat sich im vergangenen Quartal deutlich verbessert, weil die Abläufe klarer beschrieben und die Zuständigkeiten eindeutig verteilt wurden. Für die Umsetzung des Projekts benötigen wir zunächst eine genaue Übersicht über alle vorhandenen Unterlagen, damit nichts doppelt erfasst oder versehentlich übersehen wird. Wir bitten Sie, die beigefügten Formulare bis spätestens Ende des Monats ausgefüllt zurückzusenden; bei Rückfragen erreichen Sie uns telefonisch unter der bekannten Nummer.",
+     "marks": [
+      {
+       "type": "textStyle",
+       "attrs": {
+        "fontFamily": null,
+        "fontSize": 9
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Mit großer Schrift (16 pt) ",
+     "marks": [
+      {
+       "type": "textStyle",
+       "attrs": {
+        "fontFamily": null,
+        "fontSize": 16
+       }
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "text": "mitten in einer normalen Zeile, die danach weitergeht und Donaudampfschifffahrtsgesellschaftskapitänsmützen sind ein Beispiel für ein sehr langes Wort, das am Zeilenende nicht getrennt wird und deshalb in die nächste Zeile rutscht. Die Zusammenarbeit zwischen den beiden Abteilungen hat sich im vergangenen Quartal deutlich verbessert, weil die Abläufe klarer beschrieben und die Zuständigkeiten eindeutig verteilt wurden."
+    }
+   ]
+  },
+  {
+   "type": "heading",
+   "attrs": {
+    "level": 2
+   },
+   "content": [
+    {
+     "type": "text",
+     "text": "3. Kosten und Termine"
+    }
+   ]
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Ein wesentlicher Vorteil der neuen Lösung liegt darin, dass Änderungen sofort für alle Beteiligten sichtbar sind und niemand mehr mit veralteten Dateiständen arbeiten muss. Die Kosten für die Einführung belaufen sich auf etwa 12.450 € zuzüglich Mehrwertsteuer; die laufenden Gebühren richten sich nach der Anzahl der Nutzerinnen und Nutzer. Gerne stellen wir Ihnen in einem persönlichen Gespräch die Ergebnisse vor und besprechen gemeinsam, welche Schritte als Nächstes sinnvoll sind. Außerdem möchten wir darauf hinweisen, dass sämtliche Daten ausschließlich auf Servern innerhalb der Schweiz gespeichert und regelmäßig gesichert werden. Donaudampfschifffahrtsgesellschaftskapitänsmützen sind ein Beispiel für ein sehr langes Wort, das am Zeilenende nicht getrennt wird und deshalb in die nächste Zeile rutscht."
+    }
+   ],
+   "attrs": {
+    "textAlign": "justify"
+   }
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Zentrierter Absatz mit kurzem Text."
+    }
+   ],
+   "attrs": {
+    "textAlign": "center"
+   }
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Rechtsbündiger Absatz mit kurzem Text."
+    }
+   ],
+   "attrs": {
+    "textAlign": "right"
+   }
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Außerdem möchten wir darauf hinweisen, dass sämtliche Daten ausschließlich auf Servern innerhalb der Schweiz gespeichert und regelmäßig gesichert werden. Donaudampfschifffahrtsgesellschaftskapitänsmützen sind ein Beispiel für ein sehr langes Wort, das am Zeilenende nicht getrennt wird und deshalb in die nächste Zeile rutscht. Die Zusammenarbeit zwischen den beiden Abteilungen hat sich im vergangenen Quartal deutlich verbessert, weil die Abläufe klarer beschrieben und die Zuständigkeiten eindeutig verteilt wurden. Für die Umsetzung des Projekts benötigen wir zunächst eine genaue Übersicht über alle vorhandenen Unterlagen, damit nichts doppelt erfasst oder versehentlich übersehen wird."
+    }
+   ]
+  },
+  {
+   "type": "heading",
+   "attrs": {
+    "level": 3
+   },
+   "content": [
+    {
+     "type": "text",
+     "text": "3.1 Zahlungsbedingungen"
+    }
+   ]
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Für die Umsetzung des Projekts benötigen wir zunächst eine genaue Übersicht über alle vorhandenen Unterlagen, damit nichts doppelt erfasst oder versehentlich übersehen wird. Wir bitten Sie, die beigefügten Formulare bis spätestens Ende des Monats ausgefüllt zurückzusenden; bei Rückfragen erreichen Sie uns telefonisch unter der bekannten Nummer. Ein wesentlicher Vorteil der neuen Lösung liegt darin, dass Änderungen sofort für alle Beteiligten sichtbar sind und niemand mehr mit veralteten Dateiständen arbeiten muss. Die Kosten für die Einführung belaufen sich auf etwa 12.450 € zuzüglich Mehrwertsteuer; die laufenden Gebühren richten sich nach der Anzahl der Nutzerinnen und Nutzer. Gerne stellen wir Ihnen in einem persönlichen Gespräch die Ergebnisse vor und besprechen gemeinsam, welche Schritte als Nächstes sinnvoll sind. Außerdem möchten wir darauf hinweisen, dass sämtliche Daten ausschließlich auf Servern innerhalb der Schweiz gespeichert und regelmäßig gesichert werden."
+    }
+   ],
+   "attrs": {
+    "textAlign": "justify"
+   }
+  },
+  {
+   "type": "bulletList",
+   "content": [
+    {
+     "type": "listItem",
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "Zahlung innerhalb von 30 Tagen netto"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "listItem",
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "Skonto von 2 % bei Zahlung innerhalb von 10 Tagen"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "listItem",
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "Die Kosten für die Einführung belaufen sich auf etwa 12.450 € zuzüglich Mehrwertsteuer; die laufenden Gebühren richten sich nach der Anzahl der Nutzerinnen und Nutzer."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Wir bitten Sie, die beigefügten Formulare bis spätestens Ende des Monats ausgefüllt zurückzusenden; bei Rückfragen erreichen Sie uns telefonisch unter der bekannten Nummer. Ein wesentlicher Vorteil der neuen Lösung liegt darin, dass Änderungen sofort für alle Beteiligten sichtbar sind und niemand mehr mit veralteten Dateiständen arbeiten muss. Die Kosten für die Einführung belaufen sich auf etwa 12.450 € zuzüglich Mehrwertsteuer; die laufenden Gebühren richten sich nach der Anzahl der Nutzerinnen und Nutzer. Gerne stellen wir Ihnen in einem persönlichen Gespräch die Ergebnisse vor und besprechen gemeinsam, welche Schritte als Nächstes sinnvoll sind. Außerdem möchten wir darauf hinweisen, dass sämtliche Daten ausschließlich auf Servern innerhalb der Schweiz gespeichert und regelmäßig gesichert werden."
+    }
+   ]
+  },
+  {
+   "type": "heading",
+   "attrs": {
+    "level": 2
+   },
+   "content": [
+    {
+     "type": "text",
+     "text": "4. Schlussbemerkung"
+    }
+   ]
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Die Kosten für die Einführung belaufen sich auf etwa 12.450 € zuzüglich Mehrwertsteuer; die laufenden Gebühren richten sich nach der Anzahl der Nutzerinnen und Nutzer. Gerne stellen wir Ihnen in einem persönlichen Gespräch die Ergebnisse vor und besprechen gemeinsam, welche Schritte als Nächstes sinnvoll sind. Außerdem möchten wir darauf hinweisen, dass sämtliche Daten ausschließlich auf Servern innerhalb der Schweiz gespeichert und regelmäßig gesichert werden. Donaudampfschifffahrtsgesellschaftskapitänsmützen sind ein Beispiel für ein sehr langes Wort, das am Zeilenende nicht getrennt wird und deshalb in die nächste Zeile rutscht. Die Zusammenarbeit zwischen den beiden Abteilungen hat sich im vergangenen Quartal deutlich verbessert, weil die Abläufe klarer beschrieben und die Zuständigkeiten eindeutig verteilt wurden. Für die Umsetzung des Projekts benötigen wir zunächst eine genaue Übersicht über alle vorhandenen Unterlagen, damit nichts doppelt erfasst oder versehentlich übersehen wird."
+    }
+   ],
+   "attrs": {
+    "textAlign": "justify"
+   }
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Die Zusammenarbeit zwischen den beiden Abteilungen hat sich im vergangenen Quartal deutlich verbessert, weil die Abläufe klarer beschrieben und die Zuständigkeiten eindeutig verteilt wurden. Für die Umsetzung des Projekts benötigen wir zunächst eine genaue Übersicht über alle vorhandenen Unterlagen, damit nichts doppelt erfasst oder versehentlich übersehen wird. Wir bitten Sie, die beigefügten Formulare bis spätestens Ende des Monats ausgefüllt zurückzusenden; bei Rückfragen erreichen Sie uns telefonisch unter der bekannten Nummer."
+    }
+   ]
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Mit freundlichen Grüßen"
+    }
+   ]
+  },
+  {
+   "type": "paragraph",
+   "content": [
+    {
+     "type": "text",
+     "text": "Armin Durmisi"
+    }
+   ]
+  }
+ ]
+}

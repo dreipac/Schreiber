@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { EMPTY_HEADER_FOOTER, PAGE_NUMBER_PRESETS } from "../editor/headerFooter";
+import { DEFAULT_PAGE_SETUP } from "../editor/page";
+import { DocumentFormatError, documentNameOf, parseDocument, serializeDocument } from "./format";
+
+const doc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Grüße €" }] }] };
+
+describe("Dateiformat", () => {
+  it("schreibt und liest dasselbe Dokument", () => {
+    const text = serializeDocument({ content: doc, page: DEFAULT_PAGE_SETUP, headerFooter: EMPTY_HEADER_FOOTER });
+    expect(parseDocument(text)).toEqual({ content: doc, page: DEFAULT_PAGE_SETUP, headerFooter: EMPTY_HEADER_FOOTER });
+  });
+
+  it("schreibt und liest Kopf- und Fußzeile; Dateien ohne sie haben keine", () => {
+    const headerFooter = { header: PAGE_NUMBER_PRESETS[3].content, footer: PAGE_NUMBER_PRESETS[2].content };
+    expect(parseDocument(serializeDocument({ content: doc, page: DEFAULT_PAGE_SETUP, headerFooter })).headerFooter).toEqual(headerFooter);
+    const old = JSON.stringify({ format: "schreiber", version: 1, page: DEFAULT_PAGE_SETUP, content: doc });
+    expect(parseDocument(old).headerFooter).toEqual(EMPTY_HEADER_FOOTER);
+    expect(() => parseDocument(JSON.stringify({ format: "schreiber", version: 1, page: DEFAULT_PAGE_SETUP, content: doc, header: { type: "paragraph" } }))).toThrow(/Kopfzeile/);
+  });
+
+  it("lehnt fremde und kaputte Dateien mit verständlicher Meldung ab", () => {
+    expect(() => parseDocument("{ kaputt")).toThrow(DocumentFormatError);
+    expect(() => parseDocument('{"a":1}')).toThrow(/keine Schreiber-Datei/);
+    expect(() => parseDocument("[]")).toThrow(/keine Schreiber-Datei/);
+    expect(() => parseDocument("null")).toThrow(/keine Schreiber-Datei/);
+  });
+
+  it("lehnt neuere Versionen ab", () => {
+    const text = JSON.stringify({ format: "schreiber", version: 99, page: DEFAULT_PAGE_SETUP, content: doc });
+    expect(() => parseDocument(text)).toThrow(/neueren Version/);
+  });
+
+  it("prüft Inhalt und Seiteneinrichtung", () => {
+    const base = { format: "schreiber", version: 1, page: DEFAULT_PAGE_SETUP, content: doc };
+    expect(() => parseDocument(JSON.stringify({ ...base, content: { type: "paragraph" } }))).toThrow(/Text des Dokuments/);
+    expect(() => parseDocument(JSON.stringify({ ...base, page: undefined }))).toThrow(/Seiteneinrichtung/);
+    expect(() => parseDocument(JSON.stringify({ ...base, page: { ...DEFAULT_PAGE_SETUP, width: "A4" } }))).toThrow(/ungültig/);
+    expect(() => parseDocument(JSON.stringify({ ...base, page: { ...DEFAULT_PAGE_SETUP, marginLeft: 9000, marginRight: 9000 } }))).toThrow(/Platz/);
+  });
+
+  it("übernimmt nur bekannte Felder der Seiteneinrichtung", () => {
+    const text = JSON.stringify({ format: "schreiber", version: 1, page: { ...DEFAULT_PAGE_SETUP, extra: 1 }, content: doc });
+    expect(parseDocument(text).page).toEqual(DEFAULT_PAGE_SETUP);
+  });
+
+  it("leitet den Namen aus dem Pfad ab", () => {
+    expect(documentNameOf("/home/a/Brief an Anna.schreiber")).toBe("Brief an Anna");
+    expect(documentNameOf("C:\\Dokumente\\Angebot.DOCX")).toBe("Angebot");
+    expect(documentNameOf("/tmp/.schreiber")).toBe("Unbenanntes Dokument");
+  });
+});

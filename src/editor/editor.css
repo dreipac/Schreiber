@@ -1,0 +1,493 @@
+/*
+ * Die Fläche mit den Seiten und die Typografie des Dokuments.
+ *
+ * Papier und Dokumentfarben sind Teil des Dokuments, nicht der Oberfläche: Sie ändern sich nicht mit dem Farbschema der
+ * App (wie in Word). Die Werte der Formatvorlagen sind die von Word, damit die spätere .docx dieselbe Wirkung hat.
+ *
+ * Maße in pt, wie in Word: 1 pt = 1/72 Zoll = 4/3 px.
+ */
+
+.pages-wrap {
+  /* Papier und Text */
+  --paper: #ffffff;
+  --paper-text: #000000;
+  /* Formatvorlagen */
+  --heading-1: #2f5496;
+  --heading-2: #2f5496;
+  --heading-3: #1f3763;
+
+  position: relative;
+  width: var(--page-w);
+  margin: 0 auto;
+}
+
+/* ---------- Seiten im Hintergrund und Umbruchzonen darüber ---------- */
+.pages-bg,
+.pages-fg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.pages-bg {
+  z-index: 0;
+}
+
+/* Die Zonen liegen über dem Text und decken Auswahl und Schreibmarke im Rand und in der Lücke zu (siehe Pagination.ts) */
+.pages-fg {
+  z-index: 2;
+}
+
+.page-bg {
+  position: absolute;
+  left: 0;
+  width: var(--page-w);
+  height: var(--page-h);
+  background-color: var(--paper);
+  box-shadow: 0 0 0 1px var(--border), var(--shadow-card);
+}
+
+.page-zone {
+  position: absolute;
+  left: 0;
+  width: var(--page-w);
+}
+
+.page-zone > div {
+  box-sizing: border-box;
+}
+
+.zone-end,
+.zone-start {
+  background-color: var(--paper);
+  box-shadow: -1px 0 0 var(--border), 1px 0 0 var(--border);
+}
+
+.zone-end {
+  height: var(--m-bottom);
+  border-bottom: 1px solid var(--border);
+}
+
+.zone-gap {
+  height: var(--page-gap);
+  background-color: var(--bg-sidebar);
+}
+
+.zone-start {
+  height: var(--m-top);
+  border-top: 1px solid var(--border);
+}
+
+/* ---------- Der Text ---------- */
+.pages-wrap > div:not(.pages-bg):not(.pages-fg):not(.pages-hf) {
+  position: relative;
+  z-index: 1;
+}
+
+.doc {
+  /* Zeilenhöhe: Faktor der Schrift (siehe fonts.ts) mal Zeilenabstand der Vorlage */
+  --lhf: 1.2207;
+  /* Wie weit Leerzeichen im Blocksatz zusammenrücken dürfen (in em, siehe SPACE_SHRINK in fonts.ts); Calibri */
+  --shrink: 0.0452;
+  /* Word speichert "1,08-fach" als 259/240 */
+  --lm: calc(259 / 240);
+
+  position: relative;
+  /* So hoch, dass alle Seiten Platz haben, auch die letzte ganz */
+  min-height: calc(var(--pages) * var(--page-h) + (var(--pages) - 1) * var(--page-gap));
+  padding: var(--m-top) var(--m-right) var(--m-bottom) var(--m-left);
+  outline: none;
+  background: transparent;
+  color: var(--paper-text);
+  caret-color: var(--paper-text);
+
+  font-family: "Calibri", sans-serif;
+  font-size: 11pt;
+  font-weight: 400;
+  line-height: calc(var(--lhf) * var(--lm));
+  /* Word wendet standardmäßig weder Kerning noch Ligaturen an; sonst wären die Zeilen anders breit */
+  font-kerning: none;
+  font-variant-ligatures: none;
+  font-feature-settings: "kern" 0, "liga" 0, "clig" 0;
+  text-rendering: auto;
+  hyphens: manual;
+  overflow-wrap: break-word;
+  tab-size: 36pt;
+}
+
+/* ProseMirror setzt white-space: break-spaces; dabei zählt ein Leerzeichen am Zeilenende zur Breite und die Zeile bricht
+ * zu früh um. Word und LibreOffice lassen es überstehen (pre-wrap). Der längere Selektor gewinnt gegen ProseMirror. */
+.doc.ProseMirror {
+  white-space: pre-wrap;
+}
+
+/* Alle Zeilen haben die Höhe ihrer Schrift; --lhf kommt aus der Formatierung des Textes (TextFormat.ts) */
+.doc span,
+.doc strong,
+.doc em,
+.doc u {
+  line-height: calc(var(--lhf) * var(--lm));
+}
+
+/* Blocksatz wie in Word: Leerzeichen dürfen bis 20 % schmaler werden, bevor eine Zeile umbricht. Ein negativer Wortabstand
+ * macht den Text vor dem Umbruch entsprechend schmaler; der Blocksatz zieht die Zeile danach wieder auf die volle Breite,
+ * deshalb sehen die Zeilen gleich aus, nur die Umbruchstellen liegen wie in Word. (Nur die letzte Zeile eines Absatzes
+ * wird dadurch etwas enger.) */
+.doc [style*="text-align: justify"],
+.doc [style*="text-align: justify"] span {
+  word-spacing: calc(var(--shrink) * -1em);
+}
+
+/* Absatzformate. Abstände vor und nach einem Absatz addieren sich wie in Word (kein Zusammenfallen wie in HTML). */
+.doc p,
+.doc h1,
+.doc h2,
+.doc h3 {
+  margin: 0;
+  font-weight: 400;
+}
+
+/* Standard ("Normal"): Calibri 11 pt, 8 pt nach dem Absatz, Zeilenabstand 1,08 */
+.doc p {
+  padding: 0 0 8pt;
+}
+
+.doc h1 {
+  padding: 12pt 0 0;
+  font-size: 16pt;
+  color: var(--heading-1);
+}
+
+.doc h2 {
+  padding: 2pt 0 0;
+  font-size: 13pt;
+  color: var(--heading-2);
+}
+
+.doc h3 {
+  padding: 2pt 0 0;
+  font-size: 12pt;
+  color: var(--heading-3);
+}
+
+.doc strong {
+  font-weight: 700;
+}
+
+/* ---------- Listen ----------
+ * Wie in Word: Der Text beginnt bei 1,27 cm je Ebene, die Aufzählungszeichen stehen 0,63 cm davor. Zwischen
+ * Listenabsätzen ist kein Abstand ("Abstand zwischen Absätzen gleicher Art nicht hinzufügen"); danach gilt der
+ * Abstand des Standards. */
+.doc ul,
+.doc ol {
+  margin: 0;
+  padding: 0 0 0 0.5in;
+  list-style: none;
+}
+
+.doc > ul,
+.doc > ol {
+  padding-bottom: 8pt;
+}
+
+.doc li {
+  position: relative;
+  margin: 0;
+  padding: 0;
+}
+
+.doc li > p {
+  padding: 0;
+}
+
+.doc li::before {
+  position: absolute;
+  top: 0;
+  left: -0.25in;
+  font: inherit;
+  line-height: inherit;
+  white-space: pre;
+}
+
+.doc ul > li::before {
+  content: "\2022";
+}
+
+.doc ul ul > li::before {
+  content: "o";
+  font-family: "Courier New", monospace;
+}
+
+.doc ul ul ul > li::before {
+  content: "\25AA";
+}
+
+.doc ul ul ul ul > li::before {
+  content: "\2022";
+}
+
+.doc ol {
+  counter-reset: item;
+}
+
+.doc ol > li {
+  counter-increment: item;
+}
+
+.doc ol > li::before {
+  content: counter(item, decimal) ".";
+}
+
+.doc ol ol > li::before {
+  content: counter(item, lower-alpha) ".";
+}
+
+.doc ol ol ol > li::before {
+  content: counter(item, lower-roman) ".";
+}
+
+.doc ol ol ol ol > li::before {
+  content: counter(item, decimal) ".";
+}
+
+/* ---------- Platzhalter für Seitenumbrüche (siehe Pagination.ts) ---------- */
+.pgbrk {
+  display: inline;
+  user-select: none;
+  pointer-events: none;
+}
+
+.pgbrk > i {
+  display: inline-block;
+  width: 0;
+  height: var(--h);
+  vertical-align: top;
+}
+
+/* Beim Messen liegt der Text ohne Umbrüche */
+.measuring .pgbrk > i {
+  height: 0 !important;
+}
+
+/* ---------- Tabellen ----------
+ * Wie das Raster "Tabelle (Gitternetz)" in Word: einfacher Rahmen 0,5 pt in Schwarz, links und rechts 0,19 cm Abstand
+ * zum Text, oben und unten keiner. In den Zellen gilt einfacher Zeilenabstand und kein Absatzabstand. Die Spaltenbreiten
+ * kommen aus den Zellen (colwidth, siehe Tables.ts); die Tabelle hat eine feste Breite. */
+.doc .tableWrapper {
+  width: fit-content;
+  margin: 0;
+  /* Der Rahmen unter der letzten Zeile (0,5 pt); er liegt unter den Zeilen und zählt nicht zu ihnen */
+  padding: 0 0 0.667px;
+  background: linear-gradient(#000000, #000000) bottom left / 100% 0.667px no-repeat;
+  overflow: visible;
+}
+
+.doc table {
+  table-layout: fixed;
+  border-collapse: collapse;
+  border-spacing: 0;
+  margin: 0;
+}
+
+/* Maße wie LibreOffice (und Word) sie setzt: jede Zeile ist so hoch wie ihr Inhalt plus der Rahmen oben (0,5 pt); der Text
+ * beginnt 0,19 cm plus eine halbe Rahmenbreite vom Zellrand. Der Rahmen wird als Schatten gezeichnet: Echte Rahmen rundet
+ * der Browser auf ganze Pixel, und dann stimmte die Höhe der Zeilen nicht. */
+.doc td {
+  position: relative;
+  box-sizing: border-box;
+  padding: 0.5pt 5.65pt 0;
+  border: none;
+  /* oben (innen), links (mittig auf der Kante) */
+  box-shadow: inset 0 0.667px 0 0 #000000, inset 0.333px 0 0 0 #000000, -0.333px 0 0 0 #000000;
+  vertical-align: top;
+  /* Einfacher Zeilenabstand: die Zeilenhöhe erbt als Zahl vom Dokument, deshalb hier neu setzen */
+  --lm: 1;
+  line-height: calc(var(--lhf) * var(--lm));
+}
+
+/* Rechts an der letzten Zelle jeder Zeile; der Rahmen unter der letzten Zeile gehört zur Tabelle (oben) */
+.doc td:last-child {
+  box-shadow: inset 0 0.667px 0 0 #000000, inset 0.333px 0 0 0 #000000, -0.333px 0 0 0 #000000, inset -0.333px 0 0 0 #000000, 0.333px 0 0 0 #000000;
+}
+
+.doc td > p,
+.doc td li > p {
+  padding: 0;
+}
+
+.doc td > ul,
+.doc td > ol {
+  padding-bottom: 0;
+}
+
+/* Markierte Zellen und der Griff zum Verbreitern der Spalten */
+.doc .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background-color: rgba(100, 108, 255, 0.28);
+  pointer-events: none;
+}
+
+.doc .column-resize-handle {
+  position: absolute;
+  top: 0;
+  right: -2px;
+  bottom: 0;
+  z-index: 3;
+  width: 4px;
+  background-color: var(--accent);
+  pointer-events: none;
+}
+
+.pages-wrap.resize-cursor,
+.doc.resize-cursor {
+  cursor: col-resize;
+}
+
+/* Seitenumbruch in einer Tabelle (siehe Pagination.ts): eine leere Zeile, die den Rest nach unten schiebt, oder mehr
+ * Abstand über dem Block, wenn davor kein Text steht */
+.doc tr.pgbrk-row > td {
+  height: var(--h);
+  padding: 0;
+  border: none;
+  pointer-events: none;
+}
+
+.measuring tr.pgbrk-row {
+  display: none;
+}
+
+.measuring .pgbrk-mt {
+  margin-top: 0 !important;
+}
+
+/* ---------- Bilder ----------
+ * Ein Bild steht allein in einem Absatz (einfacher Zeilenabstand) mit dem Abstand nach dem Absatz der Vorlage Standard.
+ * Die Zeile ist so hoch wie das Bild plus der Unterlänge der Schrift unter der Grundlinie (siehe --img-descent). */
+.doc .img-block {
+  display: flex;
+  justify-content: flex-start;
+  padding: 0 0 8pt;
+  line-height: 0;
+}
+
+.doc .img-block[data-align="center"] {
+  justify-content: center;
+}
+
+.doc .img-block[data-align="right"] {
+  justify-content: flex-end;
+}
+
+.doc .img-box {
+  position: relative;
+  display: block;
+  margin-bottom: var(--img-descent, 0px);
+}
+
+.doc .img-box img {
+  display: block;
+  max-width: none;
+  user-select: none;
+}
+
+.doc .img-box.selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+.doc .img-handle {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  display: none;
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--paper);
+  border-radius: 2px;
+  background-color: var(--accent);
+  cursor: nwse-resize;
+}
+
+.doc .img-box.selected .img-handle {
+  display: block;
+}
+
+/* ---------- Kopf- und Fußzeile ----------
+ * Eine Schicht über Text und Randzonen. Die Zeile steht 1,27 cm vom Papierrand (Kopfzeile oben, Fußzeile unten); die
+ * Absätze haben einfachen Zeilenabstand und keinen Abstand danach (Vorlage "Kopfzeile" bzw. "Fußzeile" in Word). */
+.pages-wrap > .pages-hf {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.hf-page {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+
+.hf-part {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.hf-part.active {
+  pointer-events: auto;
+  outline: 1px dashed var(--accent);
+  outline-offset: 3px;
+}
+
+.hf-tag {
+  position: absolute;
+  left: 0;
+  padding: 0 0.45rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--accent);
+  color: white;
+  font-family: system-ui, sans-serif;
+  font-size: 0.68rem;
+  line-height: 17px;
+  transform: translateY(-100%);
+  top: -4px;
+  user-select: none;
+}
+
+.hf-part.footer .hf-tag {
+  top: auto;
+  bottom: auto;
+  transform: none;
+  margin-top: 0;
+  top: 100%;
+  margin-top: 4px;
+}
+
+.doc.hf-text {
+  min-height: 0;
+  padding: 0;
+  /* Einfacher Zeilenabstand; die Zeilenhöhe erbt als Zahl, deshalb hier neu setzen */
+  --lm: 1;
+  line-height: calc(var(--lhf) * var(--lm));
+}
+
+.doc.hf-text p {
+  padding: 0;
+}
+
+.hf-text .hf-field {
+  user-select: none;
+}
+
+.hf-part.active .hf-text .hf-field {
+  border-radius: 3px;
+  background-color: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+/* Während Kopf- oder Fußzeile bearbeitet wird, tritt der Text zurück */
+.pages-wrap.hf-editing > div > .doc:not(.hf-text) {
+  opacity: 0.4;
+}

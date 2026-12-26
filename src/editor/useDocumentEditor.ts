@@ -1,0 +1,91 @@
+import { useEffect, useRef } from "react";
+import { useEditor, type Editor } from "@tiptap/react";
+import StarterKit from "@tiptap/starter-kit";
+import { TextStyle } from "@tiptap/extension-text-style";
+import TextAlign from "@tiptap/extension-text-align";
+import { TextFormat } from "./extensions/TextFormat";
+import { Pagination } from "./extensions/Pagination";
+import { ParagraphMark } from "./extensions/ParagraphMark";
+import { DocImage } from "./extensions/Images";
+import { PageCount, PageNumber } from "./extensions/PageFields";
+import { DocTable, DocTableCell, DocTableRow } from "./extensions/Tables";
+import { pageGeometry, twipsToPx, type PageSetup } from "./page";
+import "./fonts.css";
+import "./editor.css";
+
+interface Options {
+  setup: PageSetup;
+  /** Wird nach jeder Umbruchrechnung mit der Seitenzahl aufgerufen */
+  onPages: (pages: number) => void;
+  /** Meldet einen Fehler beim Einfügen (z. B. ein Bild, das nicht gelesen werden kann) */
+  onError?: (message: string) => void;
+}
+
+/**
+ * Der Editor des Dokuments. Funktionsumfang von Phase 1: Absatz und Überschrift 1 bis 3, fett, kursiv, unterstrichen,
+ * Schriftart und -größe, Aufzählung und Nummerierung (auch verschachtelt), Ausrichtung, Rückgängig/Wiederholen.
+ * Alles andere aus StarterKit ist abgeschaltet; es gibt es in Word-Dateien nur mit eigener Entsprechung und kommt
+ * erst, wenn der Export es kann.
+ */
+export function useDocumentEditor({ setup, onPages, onError }: Options): Editor | null {
+  // Die Erweiterungen werden einmal gebaut; sie lesen aktuelle Werte über diese Referenzen
+  const setupRef = useRef(setup);
+  setupRef.current = setup;
+  const onPagesRef = useRef(onPages);
+  onPagesRef.current = onPages;
+
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
+
+  const editor = useEditor({
+    extensions: [
+      StarterKit.configure({
+        heading: { levels: [1, 2, 3] },
+        blockquote: false,
+        code: false,
+        codeBlock: false,
+        horizontalRule: false,
+        strike: false,
+        link: false,
+        // Word hängt am Ende keinen leeren Absatz an; nur hinter einer Tabelle verlangt es einen
+        trailingNode: { notAfter: ["paragraph", "heading", "bulletList", "orderedList", "image"] },
+      }),
+      DocTable,
+      DocTableRow,
+      DocTableCell,
+      // Die Felder gehören in Kopf- und Fußzeile; im Schema des Textes stehen sie, damit deren Inhalt sich hier darstellen lässt
+      PageNumber,
+      PageCount,
+      DocImage.configure({
+        getMaxWidth: () => twipsToPx(setupRef.current.width - setupRef.current.marginLeft - setupRef.current.marginRight),
+        onError: (message) => onErrorRef.current?.(message),
+      }),
+      TextStyle,
+      TextFormat,
+      ParagraphMark,
+      TextAlign.configure({ types: ["paragraph", "heading", "image"], alignments: ["left", "center", "right", "justify"] }),
+      Pagination.configure({
+        getGeometry: () => pageGeometry(setupRef.current),
+        onLayout: ({ pages }) => onPagesRef.current(pages),
+      }),
+    ],
+    content: "<p></p>",
+    autofocus: "start",
+    editorProps: {
+      attributes: { class: "doc", lang: "de", spellcheck: "true" },
+    },
+  });
+
+  // Zum Testen im Browser (nur im Entwicklungsmodus): window.__editor
+  useEffect(() => {
+    if (!import.meta.env.DEV || !editor) return;
+    void import("./devtools").then((m) => m.installDevtools(editor, () => setupRef.current));
+  }, [editor]);
+
+  // Andere Ränder oder Papier: Seiten neu rechnen
+  useEffect(() => {
+    editor?.commands.refreshPagination();
+  }, [editor, setup]);
+
+  return editor;
+}

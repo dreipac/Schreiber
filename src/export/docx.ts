@@ -1,0 +1,502 @@
+import type { JSONContent } from "@tiptap/react";
+import type * as Docx from "docx";
+import { DEFAULT_FONT, DEFAULT_SIZE_PT, findFont } from "../editor/fonts";
+import { EMPTY_HEADER_FOOTER, HEADER_DISTANCE_TWIPS, hasContent, type HeaderFooter } from "../editor/headerFooter";
+import type { PageSetup } from "../editor/page";
+
+/**
+ * Export als Word-Datei (.docx), direkt aus dem Dokument des Editors (TipTap-JSON, nicht aus HTML).
+ *
+ * Ziel: Die Datei sieht in Word so aus wie die Seite im Editor. Dafür sind die Formatvorlagen hier dieselben wie in
+ * editor.css (Normal: Calibri 11 pt, 8 pt nach dem Absatz, Zeilenabstand 1,08; Überschriften mit Farben und Abständen;
+ * Listen mit 1,27 cm Einzug je Ebene), Maße in Twips wie im Seitenmodell, und der Zeilenabstand ist die Zahl, die auch der
+ * Editor rechnet. Die Bibliothek wird erst beim Export geladen.
+ */
+
+type D = typeof Docx;
+
+export interface ExportOptions {
+  /** Titel in den Dokumenteigenschaften */
+  title?: string;
+  /** Kopf- und Fußzeile (Standard: keine) */
+  headerFooter?: HeaderFooter;
+}
+
+// --- Formatvorlagen, spiegeln editor.css -------------------------------------------------------
+
+/** Halbe Punkte: Word speichert Schriftgrößen so */
+const half = (pt: number) => Math.round(pt * 2);
+
+const NORMAL = { sizePt: DEFAULT_SIZE_PT, afterTwips: 160 };
+/** 1,08-facher Zeilenabstand in 240stel Zeilen */
+const LINE_SPACING = 259;
+const LIST_INDENT = 720;
+const LIST_HANGING = 360;
+
+const HEADINGS = {
+  1: { sizePt: 16, color: "2F5496", beforeTwips: 240 },
+  2: { sizePt: 13, color: "2F5496", beforeTwips: 40 },
+  3: { sizePt: 12, color: "1F3763", beforeTwips: 40 },
+} as const;
+
+type HeadingLevel = keyof typeof HEADINGS;
+
+// --- Aufzählungen --------------------------------------------------------------------------------
+
+interface BulletGlyph {
+  text: string;
+  font: string;
+}
+
+/** Die Zeichen, die Word für Aufzählungen schreibt (Symbol und Wingdings liegen in Private-Use-Zeichen) */
+const BULLETS: BulletGlyph[] = [
+  { text: "\uF0B7", font: "Symbol" },
+  { text: "o", font: "Courier New" },
+  { text: "\uF0A7", font: "Wingdings" },
+];
+
+/** Wie der Editor: ab der vierten Ebene wiederholt sich die erste (siehe editor.css) */
+const glyphIndex = (sameKindDepth: number) => (sameKindDepth > 2 ? 0 : sameKindDepth);
+const NUMBER_FORMATS = ["decimal", "lowerLetter", "lowerRoman"] as const;
+
+// --- Lesen des Dokuments -----------------------------------------------------------------------
+
+interface Fmt {
+  bold?: boolean;
+  italics?: boolean;
+  underline?: boolean;
+  font?: string;
+  sizePt?: number;
+}
+
+type Align = "left" | "center" | "right" | "justify";
+
+interface Ctx {
+  d: D;
+  numbering: Docx.INumberingOptions["config"][number][];
+  lists: number;
+  /** Einfacher Zeilenabstand, kein Abstand nach dem Absatz (in Tabellenzellen sowie in Kopf- und Fußzeilen) */
+  inCell: boolean;
+  /** Breite des Textes zwischen den Rändern in Twips (für Tabellen ohne Spaltenbreiten) */
+  contentWidth: number;
+}
+
+/** Block des Dokuments: Absatz oder Tabelle */
+type Block = Docx.Paragraph | Docx.Table;
+
+/** Bilder, die Word aus einer Data-URL lesen kann: Typ in der .docx und Typ in der Data-URL */
+const IMAGE_TYPES: Record<string, "png" | "jpg" | "gif" | "bmp"> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/bmp": "bmp" };
+
+/** Zerlegt eine Data-URL in Typ und Bytes */
+function decodeDataUrl(src: string): { type: "png" | "jpg" | "gif" | "bmp"; data: Uint8Array } {
+  const match = /^data:([^;,]+);base64,(.*)$/s.exec(src);
+  const type = match ? IMAGE_TYPES[match[1]] : undefined;
+  if (!match || !type) throw new Error("Ein Bild liegt in einem Format vor, das Word nicht kennt (erlaubt: PNG, JPEG, GIF, BMP).");
+  const binary = atob(match[2]);
+  const data = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) data[i] = binary.charCodeAt(i);
+  return { type, data };
+}
+
+/** Entfernt Steuerzeichen, die in XML nicht erlaubt sind */
+const clean = (text: string) => text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "");
+
+function fmtOf(node: JSONContent): Fmt {
+  const fmt: Fmt = {};
+  for (const mark of node.marks ?? []) {
+    if (mark.type === "bold") fmt.bold = true;
+    else if (mark.type === "italic") fmt.italics = true;
+    else if (mark.type === "underline") fmt.underline = true;
+    else if (mark.type === "textStyle") {
+      const family = findFont(mark.attrs?.fontFamily as string | null | undefined);
+      if (family) fmt.font = family.name;
+      const size = mark.attrs?.fontSize;
+      if (typeof size === "number" && size > 0) fmt.sizePt = size;
+    } else throw new Error(`Die Formatierung „${mark.type}“ kann noch nicht nach Word exportiert werden.`);
+  }
+  return fmt;
+}
+
+function fontOptions(name: string): Docx.IFontAttributesProperties {
+  return { ascii: name, hAnsi: name, cs: name, eastAsia: name };
+}
+
+function textRun(ctx: Ctx, node: JSONContent): Docx.TextRun {
+  const f = fmtOf(node);
+  return new ctx.d.TextRun({
+    text: clean(node.text ?? ""),
+    bold: f.bold,
+    italics: f.italics,
+    underline: f.underline ? { type: ctx.d.UnderlineType.SINGLE } : undefined,
+    font: f.font ? fontOptions(f.font) : undefined,
+    size: f.sizePt ? half(f.sizePt) : undefined,
+  });
+}
+
+/**
+ * Die Absatzmarke bekommt Schrift und Größe des Textes, wenn alle Läufe dieselben haben. So verhält sich Word, wenn man
+ * einen ganzen Absatz markiert und umstellt; sonst bliebe die Marke bei 11 pt und machte die letzte Zeile höher.
+ */
+function markFormat(nodes: JSONContent[]): Pick<Fmt, "font" | "sizePt"> {
+  const texts = nodes.filter((n) => n.type === "text");
+  if (texts.length === 0) return {};
+  const first = fmtOf(texts[0]);
+  const same = texts.every((t) => {
+    const f = fmtOf(t);
+    return f.font === first.font && f.sizePt === first.sizePt;
+  });
+  return same ? { font: first.font, sizePt: first.sizePt } : {};
+}
+
+/** Seitenzahl und Seitenanzahl: Felder (PAGE und NUMPAGES), die Word beim Öffnen selbst ausrechnet */
+function fieldRun(ctx: Ctx, node: JSONContent): Docx.TextRun {
+  const f = fmtOf(node);
+  const { PageNumber } = ctx.d;
+  return new ctx.d.TextRun({
+    children: [node.type === "pageNumber" ? PageNumber.CURRENT : PageNumber.TOTAL_PAGES],
+    bold: f.bold,
+    italics: f.italics,
+    underline: f.underline ? { type: ctx.d.UnderlineType.SINGLE } : undefined,
+    font: f.font ? fontOptions(f.font) : undefined,
+    size: f.sizePt ? half(f.sizePt) : undefined,
+  });
+}
+
+function inlineContent(ctx: Ctx, node: JSONContent): Docx.TextRun[] {
+  const out: Docx.TextRun[] = [];
+  for (const child of node.content ?? []) {
+    if (child.type === "text") {
+      if (child.text) out.push(textRun(ctx, child));
+    } else if (child.type === "hardBreak") out.push(new ctx.d.TextRun({ break: 1 }));
+    else if (child.type === "pageNumber" || child.type === "pageCount") out.push(fieldRun(ctx, child));
+    else throw new Error(`Der Inhalt „${child.type}“ kann noch nicht nach Word exportiert werden.`);
+  }
+  return out;
+}
+
+function alignmentOf(ctx: Ctx, node: JSONContent): Docx.IParagraphOptions["alignment"] {
+  const a = node.attrs?.textAlign as Align | null | undefined;
+  const { AlignmentType: A } = ctx.d;
+  if (a === "center") return A.CENTER;
+  if (a === "right") return A.RIGHT;
+  if (a === "justify") return A.BOTH;
+  return undefined;
+}
+
+function paragraphOptions(ctx: Ctx, node: JSONContent): Docx.IParagraphOptions {
+  const mark = markFormat(node.content ?? []);
+  return {
+    children: inlineContent(ctx, node),
+    alignment: alignmentOf(ctx, node),
+    // In Tabellenzellen wie im Editor: einfacher Zeilenabstand, kein Abstand nach dem Absatz
+    spacing: ctx.inCell ? { after: 0, line: 240, lineRule: ctx.d.LineRuleType.AUTO } : undefined,
+    run: mark.font || mark.sizePt ? { font: mark.font ? fontOptions(mark.font) : undefined, size: mark.sizePt ? half(mark.sizePt) : undefined } : undefined,
+  };
+}
+
+// --- Listen ------------------------------------------------------------------------------------
+
+/** Legt für eine Liste eine eigene Nummerierung an, damit jede Liste wieder bei 1 beginnt */
+function newNumbering(ctx: Ctx, ordered: boolean, depth: number, sameKindDepth: number, start: number): string {
+  const { d } = ctx;
+  const reference = `liste-${++ctx.lists}`;
+  const levels: Docx.ILevelsOptions[] = [];
+  for (let level = 0; level <= 8; level++) {
+    // Ebenen unter und über der eigenen werden nie benutzt (jede Liste hat ihre eigene Nummerierung); sie zeigen, wie die
+    // Zeichen weiterliefen, falls jemand in Word eine Ebene tiefer geht
+    const kindDepth = Math.max(0, sameKindDepth + (level - depth));
+    const indent = { left: LIST_INDENT * (level + 1), hanging: LIST_HANGING };
+    if (ordered) {
+      const format = NUMBER_FORMATS[glyphIndex(kindDepth)];
+      levels.push({
+        level,
+        format: format === "decimal" ? d.LevelFormat.DECIMAL : format === "lowerLetter" ? d.LevelFormat.LOWER_LETTER : d.LevelFormat.LOWER_ROMAN,
+        text: `%${level + 1}.`,
+        alignment: d.AlignmentType.LEFT,
+        start: level === depth ? start : 1,
+        style: { paragraph: { indent } },
+      });
+    } else {
+      const glyph = BULLETS[glyphIndex(kindDepth)];
+      levels.push({
+        level,
+        format: d.LevelFormat.BULLET,
+        text: glyph.text,
+        alignment: d.AlignmentType.LEFT,
+        style: { run: { font: fontOptions(glyph.font) }, paragraph: { indent } },
+      });
+    }
+  }
+  ctx.numbering.push({ reference, levels });
+  return reference;
+}
+
+/** Zähler: wie viele Listen jeder Art über dieser Liste liegen */
+interface Nesting {
+  depth: number;
+  bullet: number;
+  ordered: number;
+}
+
+function listBlocks(ctx: Ctx, list: JSONContent, nesting: Nesting, out: Block[]): void {
+  const ordered = list.type === "orderedList";
+  const depth = nesting.depth;
+  const reference = newNumbering(ctx, ordered, depth, ordered ? nesting.ordered : nesting.bullet, ordered ? Number(list.attrs?.start ?? 1) || 1 : 1);
+  const inner: Nesting = {
+    depth: depth + 1,
+    bullet: nesting.bullet + (ordered ? 0 : 1),
+    ordered: nesting.ordered + (ordered ? 1 : 0),
+  };
+  if (depth > 8) throw new Error("Listen können in Word höchstens neun Ebenen tief sein.");
+
+  for (const item of list.content ?? []) {
+    if (item.type !== "listItem") throw new Error(`Der Inhalt „${item.type}“ steht in keiner Liste und kann nicht exportiert werden.`);
+    let numbered = false;
+    for (const child of item.content ?? []) {
+      if (child.type === "paragraph") {
+        out.push(
+          new ctx.d.Paragraph({
+            ...paragraphOptions(ctx, child),
+            style: "ListParagraph",
+            // Nur der erste Absatz eines Eintrags trägt das Zeichen; weitere stehen eingerückt darunter
+            numbering: numbered ? undefined : { reference, level: depth },
+            indent: numbered ? { left: LIST_INDENT * (depth + 1) } : undefined,
+          }),
+        );
+        numbered = true;
+      } else if (child.type === "bulletList" || child.type === "orderedList") {
+        listBlocks(ctx, child, inner, out);
+      } else throw new Error(`Der Inhalt „${child.type}“ in einer Liste kann noch nicht nach Word exportiert werden.`);
+    }
+  }
+}
+
+// --- Bilder --------------------------------------------------------------------------------------
+
+/**
+ * Ein Bild steht in Word in einem eigenen Absatz mit einfachem Zeilenabstand (der Zeilenabstand 1,08 würde die Zeile
+ * mit dem Bild entsprechend höher machen). Die Größe geht in px bei 96 dpi hinein, die Bibliothek rechnet sie in EMU um.
+ */
+function imageParagraph(ctx: Ctx, node: JSONContent): Docx.Paragraph {
+  const { src, alt, width, height } = node.attrs ?? {};
+  if (typeof src !== "string") throw new Error("Ein Bild hat keine Bilddaten.");
+  const w = Number(width);
+  const h = Number(height);
+  if (!(w > 0 && h > 0)) throw new Error("Ein Bild hat keine Größe.");
+  const { type, data } = decodeDataUrl(src);
+  return new ctx.d.Paragraph({
+    alignment: alignmentOf(ctx, node),
+    spacing: { line: 240, lineRule: ctx.d.LineRuleType.AUTO },
+    children: [
+      new ctx.d.ImageRun({
+        type,
+        data,
+        transformation: { width: w, height: h },
+        altText: { name: typeof alt === "string" && alt ? alt : "Bild", description: typeof alt === "string" ? alt : "", title: "" },
+      }),
+    ],
+  });
+}
+
+// --- Tabellen ------------------------------------------------------------------------------------
+
+const px2twips = (px: number) => Math.round(px * 15);
+
+/** Absätze und Listen einer Zelle */
+function cellBlocks(ctx: Ctx, cell: JSONContent): Docx.Paragraph[] {
+  const out: Block[] = [];
+  const before = ctx.inCell;
+  ctx.inCell = true;
+  try {
+    for (const node of cell.content ?? []) {
+      if (node.type === "paragraph") out.push(new ctx.d.Paragraph(paragraphOptions(ctx, node)));
+      else if (node.type === "bulletList" || node.type === "orderedList") listBlocks(ctx, node, { depth: 0, bullet: 0, ordered: 0 }, out);
+      else throw new Error(`Der Inhalt „${node.type}“ in einer Tabellenzelle kann noch nicht nach Word exportiert werden.`);
+    }
+  } finally {
+    ctx.inCell = before;
+  }
+  if (out.length === 0) out.push(new ctx.d.Paragraph({}));
+  return out as Docx.Paragraph[];
+}
+
+/**
+ * Baut eine Tabelle. Spaltenbreiten stehen an den Zellen (colwidth, px je Spalte, bei verbundenen Zellen mehrere); das
+ * Raster der Tabelle ergibt sich aus allen Zeilen, wobei Zellen, die von oben herunterreichen (rowspan), Plätze belegen.
+ */
+function tableBlock(ctx: Ctx, table: JSONContent): Docx.Table {
+  const { d } = ctx;
+  const rows = table.content ?? [];
+  const widths: (number | undefined)[] = [];
+  /** Wie viele Zeilen jede Spalte noch von einer Zelle darüber belegt ist */
+  const covered: number[] = [];
+  const placed: { cell: JSONContent; col: number; span: number }[][] = [];
+
+  for (const row of rows) {
+    if (row.type !== "tableRow") throw new Error(`Der Inhalt „${row.type}“ steht in keiner Tabelle und kann nicht exportiert werden.`);
+    const cells: { cell: JSONContent; col: number; span: number }[] = [];
+    let col = 0;
+    for (const cell of row.content ?? []) {
+      if (cell.type !== "tableCell") throw new Error(`Der Inhalt „${cell.type}“ in einer Tabellenzeile kann noch nicht nach Word exportiert werden.`);
+      while ((covered[col] ?? 0) > 0) col++;
+      const span = Math.max(1, Number(cell.attrs?.colspan ?? 1) || 1);
+      const rowSpan = Math.max(1, Number(cell.attrs?.rowspan ?? 1) || 1);
+      const colwidth = cell.attrs?.colwidth as number[] | null | undefined;
+      for (let i = 0; i < span; i++) {
+        covered[col + i] = rowSpan; // wird unten pro Zeile um 1 verringert
+        const w = colwidth?.[i];
+        if (typeof w === "number" && w > 0 && widths[col + i] === undefined) widths[col + i] = px2twips(w);
+      }
+      cells.push({ cell, col, span });
+      col += span;
+    }
+    placed.push(cells);
+    // Diese Zeile ist vorbei: jede belegte Spalte ist eine Zeile weniger belegt. Die Zellen dieser Zeile hatten ihre
+    // Spalten eben erst auf rowSpan gesetzt, zählen aber schon als diese Zeile.
+    for (let c = 0; c < covered.length; c++) if ((covered[c] ?? 0) > 0) covered[c]--;
+  }
+
+  const columns = Math.max(0, ...placed.map((cells) => cells.reduce((m, c) => Math.max(m, c.col + c.span), 0)));
+  if (columns === 0) throw new Error("Eine Tabelle ohne Zellen kann nicht exportiert werden.");
+  // Spalten ohne Breite teilen sich den Rest der Textbreite
+  const known = widths.reduce<number>((sum, w) => sum + (w ?? 0), 0);
+  const unknown = Array.from({ length: columns }, (_, i) => i).filter((i) => widths[i] === undefined).length;
+  const fill = unknown ? Math.max(360, Math.floor(Math.max(0, ctx.contentWidth - known) / unknown)) : 0;
+  const grid = Array.from({ length: columns }, (_, i) => widths[i] ?? fill);
+  const total = grid.reduce((a, b) => a + b, 0);
+
+  const line = { style: d.BorderStyle.SINGLE, size: 4, color: "auto", space: 0 };
+  return new d.Table({
+    width: { size: total, type: d.WidthType.DXA },
+    columnWidths: grid,
+    layout: d.TableLayoutType.FIXED,
+    margins: { top: 0, bottom: 0, left: 108, right: 108 },
+    borders: { top: line, bottom: line, left: line, right: line, insideHorizontal: line, insideVertical: line },
+    rows: placed.map(
+      (cells) =>
+        new d.TableRow({
+          cantSplit: true,
+          children: cells.map(({ cell, col, span }) => {
+            const fillColor = cell.attrs?.background as string | null | undefined;
+            const rowSpan = Math.max(1, Number(cell.attrs?.rowspan ?? 1) || 1);
+            return new d.TableCell({
+              children: cellBlocks(ctx, cell),
+              width: { size: grid.slice(col, col + span).reduce((a, b) => a + b, 0), type: d.WidthType.DXA },
+              columnSpan: span > 1 ? span : undefined,
+              rowSpan: rowSpan > 1 ? rowSpan : undefined,
+              shading: fillColor ? { type: d.ShadingType.CLEAR, color: "auto", fill: fillColor } : undefined,
+            });
+          }),
+        }),
+    ),
+  });
+}
+
+// --- Dokument ------------------------------------------------------------------------------------
+
+function blocks(ctx: Ctx, doc: JSONContent): Block[] {
+  const out: Block[] = [];
+  for (const node of doc.content ?? []) {
+    if (node.type === "paragraph") {
+      out.push(new ctx.d.Paragraph({ ...paragraphOptions(ctx, node) }));
+    } else if (node.type === "heading") {
+      const level = Number(node.attrs?.level) as HeadingLevel;
+      if (!(level in HEADINGS)) throw new Error(`Überschriften der Ebene ${node.attrs?.level} gibt es nicht.`);
+      const H = ctx.d.HeadingLevel;
+      out.push(new ctx.d.Paragraph({ ...paragraphOptions(ctx, node), heading: level === 1 ? H.HEADING_1 : level === 2 ? H.HEADING_2 : H.HEADING_3 }));
+    } else if (node.type === "bulletList" || node.type === "orderedList") {
+      listBlocks(ctx, node, { depth: 0, bullet: 0, ordered: 0 }, out);
+    } else if (node.type === "image") {
+      out.push(imageParagraph(ctx, node));
+    } else if (node.type === "table") {
+      // Zwei Tabellen direkt hintereinander würde Word zu einer machen; dazwischen steht ein Absatz
+      if (out[out.length - 1] instanceof ctx.d.Table) out.push(new ctx.d.Paragraph({}));
+      out.push(tableBlock(ctx, node));
+    } else throw new Error(`Der Inhalt „${node.type}“ kann noch nicht nach Word exportiert werden.`);
+  }
+  // Word verlangt mindestens einen Absatz, und hinter einer Tabelle am Ende des Textes ebenfalls einen
+  if (out.length === 0 || out[out.length - 1] instanceof ctx.d.Table) out.push(new ctx.d.Paragraph({}));
+  return out;
+}
+
+// --- Kopf- und Fußzeile -------------------------------------------------------------------------
+
+/** Absätze einer Kopf- oder Fußzeile: Vorlage "Header"/"Footer" (einfacher Zeilenabstand, kein Abstand danach) */
+function headerFooterParagraphs(ctx: Ctx, part: JSONContent, style: "Header" | "Footer"): Docx.Paragraph[] {
+  const before = ctx.inCell;
+  ctx.inCell = true;
+  try {
+    return (part.content ?? []).map((node) => {
+      if (node.type !== "paragraph") throw new Error(`Der Inhalt „${node.type}“ in Kopf- oder Fußzeile kann noch nicht nach Word exportiert werden.`);
+      return new ctx.d.Paragraph({ ...paragraphOptions(ctx, node), style });
+    });
+  } finally {
+    ctx.inCell = before;
+  }
+}
+
+/** Baut die Word-Datei und gibt ihre Bytes zurück */
+export async function buildDocx(content: JSONContent, page: PageSetup, options: ExportOptions = {}): Promise<Uint8Array> {
+  const d = await import("docx");
+  const ctx: Ctx = { d, numbering: [], lists: 0, inCell: false, contentWidth: page.width - page.marginLeft - page.marginRight };
+  const children = blocks(ctx, content);
+  const hf = options.headerFooter ?? EMPTY_HEADER_FOOTER;
+  const header = hasContent(hf.header) && hf.header ? new d.Header({ children: headerFooterParagraphs(ctx, hf.header, "Header") }) : undefined;
+  const footer = hasContent(hf.footer) && hf.footer ? new d.Footer({ children: headerFooterParagraphs(ctx, hf.footer, "Footer") }) : undefined;
+
+  const heading = (level: HeadingLevel) => ({
+    run: { font: fontOptions(DEFAULT_FONT), size: half(HEADINGS[level].sizePt), color: HEADINGS[level].color },
+    paragraph: {
+      keepNext: true,
+      keepLines: true,
+      spacing: { before: HEADINGS[level].beforeTwips, after: 0, line: LINE_SPACING, lineRule: d.LineRuleType.AUTO },
+      outlineLevel: level - 1,
+    },
+  });
+
+  const doc = new d.Document({
+    creator: "Schreiber",
+    title: options.title,
+    lastModifiedBy: "Schreiber",
+    // Word 2013 und neuer: gleiche Zeilen- und Abstandsregeln wie ein in Word 365 angelegtes Dokument
+    compatibility: { version: 15 },
+    styles: {
+      default: {
+        document: {
+          run: { font: fontOptions(DEFAULT_FONT), size: half(NORMAL.sizePt), language: { value: "de-DE", eastAsia: "en-US", bidirectional: "ar-SA" } },
+          paragraph: { spacing: { after: NORMAL.afterTwips, line: LINE_SPACING, lineRule: d.LineRuleType.AUTO } },
+        },
+        heading1: heading(1),
+        heading2: heading(2),
+        heading3: heading(3),
+        // Wie in Word: kein Abstand zwischen Einträgen einer Liste, nach der Liste der normale Abstand
+        listParagraph: { paragraph: { contextualSpacing: true, indent: { left: LIST_INDENT } } },
+      },
+      // Die Vorlagen von Word für Kopf- und Fußzeile: Absätze ohne Abstand, einfacher Zeilenabstand
+      paragraphStyles: ["Header", "Footer"].map((id) => ({
+        id,
+        name: id.toLowerCase(),
+        basedOn: "Normal",
+        next: "Normal",
+        quickFormat: false,
+        paragraph: { spacing: { after: 0, line: 240, lineRule: d.LineRuleType.AUTO } },
+      })),
+    },
+    numbering: { config: ctx.numbering },
+    sections: [
+      {
+        properties: {
+          page: {
+            size: { width: page.width, height: page.height },
+            margin: { top: page.marginTop, right: page.marginRight, bottom: page.marginBottom, left: page.marginLeft, header: HEADER_DISTANCE_TWIPS, footer: HEADER_DISTANCE_TWIPS, gutter: 0 },
+          },
+        },
+        headers: header ? { default: header } : undefined,
+        footers: footer ? { default: footer } : undefined,
+        children,
+      },
+    ],
+  });
+
+  return d.Packer.pack(doc, "uint8array");
+}
