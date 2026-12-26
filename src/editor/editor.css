@@ -274,8 +274,11 @@
  * zum Text, oben und unten keiner. In den Zellen gilt einfacher Zeilenabstand und kein Absatzabstand. Die Spaltenbreiten
  * kommen aus den Zellen (colwidth, siehe Tables.ts); die Tabelle hat eine feste Breite. */
 .doc .tableWrapper {
+  width: fit-content;
   margin: 0;
-  padding: 0;
+  /* Der Rahmen unter der letzten Zeile (0,5 pt); er liegt unter den Zeilen und zählt nicht zu ihnen */
+  padding: 0 0 0.667px;
+  background: linear-gradient(#000000, #000000) bottom left / 100% 0.667px no-repeat;
   overflow: visible;
 }
 
@@ -286,18 +289,25 @@
   margin: 0;
 }
 
+/* Maße wie LibreOffice (und Word) sie setzt: jede Zeile ist so hoch wie ihr Inhalt plus der Rahmen oben (0,5 pt); der Text
+ * beginnt 0,19 cm plus eine halbe Rahmenbreite vom Zellrand. Der Rahmen wird als Schatten gezeichnet: Echte Rahmen rundet
+ * der Browser auf ganze Pixel, und dann stimmte die Höhe der Zeilen nicht. */
 .doc td {
   position: relative;
   box-sizing: border-box;
-  padding: 0 5.4pt;
-  /* Der Rahmen (0,5 pt) wird als Schatten gezeichnet: Echte Rahmen rundet der Browser auf ganze Pixel, und dann stimmte
-   * die Höhe der Zeilen nicht mit Word überein */
+  padding: 0.5pt 5.65pt 0;
   border: none;
-  box-shadow: inset 0 0 0 0.333px #000000, 0 0 0 0.333px #000000;
+  /* oben (innen), links (mittig auf der Kante) */
+  box-shadow: inset 0 0.667px 0 0 #000000, inset 0.333px 0 0 0 #000000, -0.333px 0 0 0 #000000;
   vertical-align: top;
   /* Einfacher Zeilenabstand: die Zeilenhöhe erbt als Zahl vom Dokument, deshalb hier neu setzen */
   --lm: 1;
   line-height: calc(var(--lhf) * var(--lm));
+}
+
+/* Rechts an der letzten Zelle jeder Zeile; der Rahmen unter der letzten Zeile gehört zur Tabelle (oben) */
+.doc td:last-child {
+  box-shadow: inset 0 0.667px 0 0 #000000, inset 0.333px 0 0 0 #000000, -0.333px 0 0 0 #000000, inset -0.333px 0 0 0 #000000, 0.333px 0 0 0 #000000;
 }
 
 .doc td > p,
