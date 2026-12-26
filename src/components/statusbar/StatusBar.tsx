@@ -6,6 +6,8 @@ interface StatusBarProps {
   editor: Editor | null;
   setup: PageSetup;
   pages: number;
+  /** Kurze Rückmeldung, z. B. "Gespeichert" */
+  message?: string | null;
 }
 
 interface Stats {
@@ -32,7 +34,7 @@ function pageOfCaret(editor: Editor, setup: PageSetup, pages: number): number {
 }
 
 /** Die Leiste unten: Seite x von y, Wörter, Papierformat */
-export function StatusBar({ editor, setup, pages }: StatusBarProps) {
+export function StatusBar({ editor, setup, pages, message }: StatusBarProps) {
   const stats = useEditorState({
     editor,
     selector: ({ editor }): Stats => {
@@ -50,6 +52,11 @@ export function StatusBar({ editor, setup, pages }: StatusBarProps) {
         Seite {stats.page} von {pages}
       </span>
       <span>{stats.words === 1 ? "1 Wort" : `${stats.words} Wörter`}</span>
+      {message && (
+        <span className="statusbar-message" role="status">
+          {message}
+        </span>
+      )}
       <span className="statusbar-end">A4</span>
     </footer>
   );

@@ -16,3 +16,7 @@
 .statusbar-end {
   margin-left: auto;
 }
+
+.statusbar-message {
+  color: var(--text);
+}

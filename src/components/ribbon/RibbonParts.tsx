@@ -46,3 +46,28 @@ export function RibbonButton({ icon: Icon, label, shortcut, active, disabled, on
     </button>
   );
 }
+
+interface BigButtonProps {
+  icon: LucideIcon;
+  label: string;
+  shortcut?: string;
+  disabled?: boolean;
+  onClick: () => void;
+}
+
+/** Großer Knopf mit Beschriftung unter dem Symbol, für Befehle wie Öffnen und Speichern */
+export function RibbonBigButton({ icon: Icon, label, shortcut, disabled, onClick }: BigButtonProps) {
+  return (
+    <button
+      type="button"
+      className="rb-big"
+      title={shortcut ? `${label} (${shortcut})` : label}
+      disabled={disabled}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+    >
+      <Icon size={20} strokeWidth={1.7} />
+      <span>{label}</span>
+    </button>
+  );
+}

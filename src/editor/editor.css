@@ -87,7 +87,8 @@
 .doc {
   /* Zeilenhöhe: Faktor der Schrift (siehe fonts.ts) mal Zeilenabstand der Vorlage */
   --lhf: 1.2207;
-  --lm: 1.08;
+  /* Word speichert "1,08-fach" als 259/240 */
+  --lm: calc(259 / 240);
 
   position: relative;
   /* So hoch, dass alle Seiten Platz haben, auch die letzte ganz */

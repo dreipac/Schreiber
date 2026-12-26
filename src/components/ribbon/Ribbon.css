@@ -134,6 +134,37 @@
   cursor: default;
 }
 
+/* Großer Knopf: Symbol über der Beschriftung */
+.rb-big {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  width: 66px;
+  height: 100%;
+  padding: 6px 2px 2px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  line-height: 1.15;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.rb-big:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  color: var(--text);
+}
+
+.rb-big:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 /* Schrift vergrößern / verkleinern: großes oder kleines A mit Pfeil */
 .rb-aa {
   gap: 1px;

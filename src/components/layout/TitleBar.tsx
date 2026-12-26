@@ -7,13 +7,15 @@ import "./TitleBar.css";
 interface TitleBarProps {
   /** Name des geöffneten Dokuments, mittig in der Leiste */
   title?: string;
+  /** Das Dokument hat ungespeicherte Änderungen */
+  modified?: boolean;
 }
 
 // Im Browser (npm run dev) gibt es kein Tauri-Fenster; die Knöpfe tun dort nichts
 const inTauri = "__TAURI_INTERNALS__" in window;
 const win = () => (inTauri ? getCurrentWindow() : null);
 
-export function TitleBar({ title }: TitleBarProps) {
+export function TitleBar({ title, modified }: TitleBarProps) {
   const { theme, setTheme } = useAppTheme();
   const dark = theme === "dark";
   return (
@@ -28,6 +30,11 @@ export function TitleBar({ title }: TitleBarProps) {
       {title && (
         <span className="titlebar-doc" data-tauri-drag-region>
           {title}
+          {modified && (
+            <span className="titlebar-modified" title="Ungespeicherte Änderungen" aria-label="Ungespeicherte Änderungen">
+              {" ●"}
+            </span>
+          )}
         </span>
       )}
 

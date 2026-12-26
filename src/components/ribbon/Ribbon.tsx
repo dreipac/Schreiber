@@ -1,13 +1,15 @@
 import { useState } from "react";
 import type { Editor } from "@tiptap/react";
 import type { PageSetup } from "../../editor/page";
+import { FileTab, type FileActions } from "./FileTab";
 import { LayoutTab } from "./LayoutTab";
 import { StartTab } from "./StartTab";
 import "./Ribbon.css";
 
-type TabId = "start" | "layout";
+type TabId = "file" | "start" | "layout";
 
 const TABS: { id: TabId; label: string }[] = [
+  { id: "file", label: "Datei" },
   { id: "start", label: "Start" },
   { id: "layout", label: "Layout" },
 ];
@@ -16,10 +18,11 @@ interface RibbonProps {
   editor: Editor | null;
   setup: PageSetup;
   onSetup: (setup: PageSetup) => void;
+  file: FileActions;
 }
 
 /** Das Menüband: Reiter oben, darunter die Gruppen des gewählten Reiters */
-export function Ribbon({ editor, setup, onSetup }: RibbonProps) {
+export function Ribbon({ editor, setup, onSetup, file }: RibbonProps) {
   const [tab, setTab] = useState<TabId>("start");
 
   return (
@@ -39,7 +42,13 @@ export function Ribbon({ editor, setup, onSetup }: RibbonProps) {
         ))}
       </div>
       <div className="rb-body" role="tabpanel">
-        {tab === "start" ? <StartTab editor={editor} /> : <LayoutTab setup={setup} onSetup={onSetup} />}
+        {tab === "file" ? (
+          <FileTab actions={file} />
+        ) : tab === "start" ? (
+          <StartTab editor={editor} />
+        ) : (
+          <LayoutTab setup={setup} onSetup={onSetup} />
+        )}
       </div>
     </div>
   );
