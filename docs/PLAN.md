@@ -24,7 +24,7 @@ Eine eigenständige Textverarbeitung für Linux im Design des Wissenszentrums. S
 |---|---|---|
 | **0 Grundgerüst** | Tauri-Projekt für Linux, Tokens und UI-Bausteine, Fenster mit Titelleiste, leere A4-Seite | App startet nativ und sieht aus wie das Wissenszentrum |
 | **1 Schreiben** (gebaut, siehe unten) | Seiten-Ansicht mit echten Umbrüchen, Absatzformate, fett, kursiv, unterstrichen, Schrift und Größe, Listen, Ausrichtung, Rückgängig | Ein Brief lässt sich komplett schreiben |
-| **2 Speichern und Export** | Eigenes Format, Öffnen und Speichern, Export als `.docx`, Vergleichstest mit LibreOffice | Die Datei sieht in Word und LibreOffice wie im Editor aus |
+| **2 Speichern und Export** (gebaut, Vergleichstest offen) | Eigenes Format, Öffnen und Speichern, Export als `.docx`, Vergleichstest mit LibreOffice | Die Datei sieht in Word und LibreOffice wie im Editor aus |
 | **3 Tabellen und Bilder** | Tabellen, Bilder, Kopf- und Fußzeile, Seitenzahlen | Ein Angebot oder Bericht funktioniert |
 | **4 Import** | `.docx` öffnen und weiterbearbeiten | Eine Word-Datei lässt sich öffnen und wieder exportieren |
 | **Später** | PDF-Export, Vorlagen, Inhaltsverzeichnis, Kommentare, Änderungen nachverfolgen | nur bei Bedarf |
@@ -36,6 +36,19 @@ Eine eigenständige Textverarbeitung für Linux im Design des Wissenszentrums. S
 - **Rechnung.** `src/editor/pagination/measure.ts` liest aus dem Browser, wo Zeilen umbrechen, und bildet die Zeilenbox wie der Browser (Grundlinie, Grundschrift des Absatzes, gerundete Zeilenhöhen). `layout.ts` verteilt die Zeilen auf Seiten (rein, getestet) mit Witwen-/Waisenregel und „Überschrift nicht allein am Seitenende“. Sie läuft ohne die Platzhalter und wiederholt sich, bis das Ergebnis stabil ist.
 - **Geprüft** im Browser: Abweichung der ersten Zeile je Seite unter 0,05 px, kein Text in Rand oder Lücke, auch nach mehreren hundert zufälligen Bearbeitungen (Einfügen, Löschen, Schrift, Größe, Überschrift, Listen, Rückgängig). Rechenzeit rund 15 ms bei 160 Absätzen.
 - **Einheiten** sind Twips wie in Word (A4 = 11906 × 16838), Schriften tragen die Word-Namen und stehen auf den metrikgleichen Ersatzschriften.
+
+## Phase 2: Speichern und Export
+
+- **Datei:** `.schreiber` ist JSON: `{ format, version, page, content }`. `content` ist das TipTap-Dokument. Gelesen wird streng (klare Fehlermeldung bei fremden, kaputten oder neueren Dateien), geschrieben atomar (Nachbardatei, dann umbenennen).
+- **Export:** `src/export/docx.ts` baut direkt aus dem TipTap-JSON, nicht aus HTML. Die Formatvorlagen (Normal, Überschrift 1 bis 3, Listenabsatz) tragen dieselben Werte wie `editor.css`. Jede Liste bekommt eine eigene Nummerierung (jede beginnt bei 1). Unbekannter Inhalt wird nicht still weggelassen, der Export bricht mit einer Meldung ab.
+- **Absatzmarke:** Hat ein Absatz durchgehend eine andere Größe oder Schrift, bekommt auch die Absatzmarke sie (wie in Word beim Markieren eines ganzen Absatzes). Sonst bliebe die Marke bei 11 pt.
+- **Vergleichstest:** `tests/compare/run.sh` (braucht LibreOffice, siehe README).
+
+### Bekannte Unterschiede Editor und Word
+
+- Im Browser bestimmt die Grundschrift des Absatzes die Mindesthöhe jeder Zeile, in Word nur die Läufe auf der Zeile (und die Absatzmarke in der letzten). Bei ganzen Absätzen in kleiner Schrift (unter 11 pt) wären Zeilen im Editor höher als in Word. Wird als Nächstes im Editor angeglichen.
+- Zeilen, die mit Umschalt+Enter enden, streckt Word im Blocksatz, der Browser nicht.
+- Überschriften nutzen Calibri statt Calibri Light (nicht frei verfügbar), im Editor wie im Export.
 
 ### Offen aus Phase 1
 
@@ -51,7 +64,7 @@ Eine eigenständige Textverarbeitung für Linux im Design des Wissenszentrums. S
 
 ## Offene Entscheidungen
 
-- Eigenes Dateiformat: HTML-Datei, JSON (TipTap-Dokument) oder ZIP mit Bildern?
+- ~~Eigenes Dateiformat~~ entschieden für Phase 2: JSON (`.schreiber`). Mit Bildern (Phase 3) wird es voraussichtlich ein ZIP mit `document.json` und den Bildern; die Versionsnummer in der Datei erlaubt den Wechsel.
 - Paketierung: AppImage (jetzt eingestellt) oder PKGBUILD für Arch?
 - Fenster ohne Systemleiste: unter KDE und Wayland prüfen, ob Verschieben und Größe ändern sauber laufen.
 

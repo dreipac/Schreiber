@@ -1,11 +1,14 @@
 import type { Editor } from "@tiptap/react";
 import { PAGE_GAP_PX, twipsToPx, type PageSetup } from "./page";
+import { measureBlocks } from "./pagination/measure";
 
 /**
  * Prüfhelfer für den Entwicklungsmodus (nur dort geladen, siehe useDocumentEditor.ts). In der Konsole des Browsers:
  *
  *   __fill(24)    füllt das Dokument mit einer Überschrift und 24 Absätzen Blindtext
  *   __fillMixed(40) füllt mit Überschriften, Fett, Schrift- und Größenwechsel in der Zeile und Listen
+ *   __lines()     liefert jede Zeile des Dokuments mit Seite und Text (für den Vergleich mit LibreOffice, siehe tests/compare)
+ *   __compareLines()  lädt tests/compare/fixture.json, rechnet die Seiten und lädt editor-lines.json herunter
  *   __verify()    misst, wie genau die erste Zeile jeder Seite am oberen Rand sitzt (Abweichung in px je Umbruch)
  *   __overflow()  sucht Text, der in Rand oder Lücke ragt
  */
@@ -32,6 +35,37 @@ export function installDevtools(editor: Editor, getSetup: () => PageSetup) {
       html += `<ul><li><p>${l}</p></li><li><p>Kurzer Punkt</p></li></ul>`;
     }
     editor.commands.setContent(html);
+  };
+
+  w.__lines = () => {
+    const view = editor.view;
+    const setup = getSetup();
+    const stride = twipsToPx(setup.height) + PAGE_GAP_PX;
+    const out: { page: number; text: string }[] = [];
+    for (const block of measureBlocks(view)) {
+      block.lines.forEach((line, i) => {
+        const to = block.lines[i + 1]?.pos ?? block.end;
+        const text = view.state.doc.textBetween(line.pos, to, " ", " ").replace(/\s+/g, " ").trim();
+        if (text) out.push({ page: Math.floor((line.top + 1) / stride) + 1, text });
+      });
+    }
+    return out;
+  };
+
+  w.__compareLines = async () => {
+    const fixture = (await import("../../tests/compare/fixture.json")).default;
+    editor.commands.setContent(fixture as never);
+    // Schriften und Umbruchrechnung abwarten
+    await document.fonts.ready;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const lines = (w.__lines as () => unknown)();
+    const url = URL.createObjectURL(new Blob([JSON.stringify(lines)], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "editor-lines.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return lines;
   };
 
   w.__verify = () => {

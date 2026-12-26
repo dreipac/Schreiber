@@ -6,9 +6,13 @@ Textverarbeitung für Linux im Design des Wissenszentrums. Sie sieht aus wie Wor
 
 ## Stand
 
-Phase 1 (Schreiben) ist gebaut: A4-Seiten mit echten Umbrüchen, Menüband mit Start und Layout, Absatzformate (Standard, Überschrift 1 bis 3), fett, kursiv, unterstrichen, Schriftart und -größe, Listen mit Ebenen, Ausrichtung, Rückgängig und Wiederholen, Seitenränder (Normal, Schmal, Mäßig, Breit), Statusleiste mit Seite und Wörtern. Der Plan steht in [docs/PLAN.md](docs/PLAN.md).
+Phase 1 (Schreiben) und Phase 2 (Speichern und Export) sind gebaut.
 
-Noch nicht dabei: Speichern und Öffnen, Export als `.docx` (Phase 2), Tabellen, Bilder, Kopf- und Fußzeile (Phase 3), Zoom, Textfarbe, Links.
+Phase 1: A4-Seiten mit echten Umbrüchen, Menüband mit Start und Layout, Absatzformate (Standard, Überschrift 1 bis 3), fett, kursiv, unterstrichen, Schriftart und -größe, Listen mit Ebenen, Ausrichtung, Rückgängig und Wiederholen, Seitenränder (Normal, Schmal, Mäßig, Breit), Statusleiste mit Seite und Wörtern. Der Plan steht in [docs/PLAN.md](docs/PLAN.md).
+
+Phase 2: Reiter „Datei“ mit Neu, Öffnen, Speichern, Speichern unter (Strg+N, O, S, Umschalt+S) und Export als Word. Das eigene Format ist `.schreiber` (JSON mit Dokument und Seiteneinrichtung). Ungespeicherte Änderungen zeigt ein Punkt neben dem Namen; beim Verwerfen und beim Schließen fragt die App nach. Der Export nach `.docx` baut Word-Dateien direkt aus dem Dokument (echte Überschriften und Listen, Papier und Ränder in Twips).
+
+Noch nicht dabei: Import von `.docx` (Phase 4), Tabellen, Bilder, Kopf- und Fußzeile (Phase 3), Zoom, Textfarbe, Links.
 
 ## Voraussetzungen (Arch Linux)
 
@@ -17,7 +21,7 @@ sudo pacman -S --needed nodejs npm rustup webkit2gtk-4.1 gtk3 libsoup3 base-deve
 rustup default stable
 ```
 
-Für den späteren Vergleichstest (Phase 2) kommen `libreoffice-fresh`, `ttf-carlito` und `ttf-liberation` dazu.
+Für den Vergleichstest mit LibreOffice (siehe unten) kommen `libreoffice-fresh`, `ttf-carlito`, `ttf-liberation`, `ttf-caladea` und `poppler` dazu.
 
 ## Entwickeln
 
@@ -28,6 +32,10 @@ npm run dev            # nur das Frontend im Browser
 npm run build          # TypeScript prüfen und Frontend bauen
 npm test               # Tests der Umbruch-Rechnung
 ```
+
+### Vergleichstest mit LibreOffice
+
+`tests/compare/run.sh` baut aus `tests/compare/fixture.json` eine `.docx`, lässt LibreOffice ein PDF daraus machen und vergleicht Seite für Seite und Zeile für Zeile mit dem Editor (Zeilen aus `__compareLines()` im Entwicklungsmodus). Gleiche Zeilenumbrüche heißen: Schriften und Abstände stimmen. LibreOffice ist nicht Word, aber mit den metrikgleichen Schriften die beste Näherung, die es unter Linux gibt.
 
 Im Entwicklungsmodus gibt es in der Browser-Konsole Prüfhelfer: `__fill(24)` und `__fillMixed(40)` füllen das Dokument, `__verify()` zeigt je Seitenumbruch die Abweichung der ersten Zeile in px, `__overflow()` sucht Text in Rand oder Lücke.
 
@@ -40,6 +48,9 @@ Im Entwicklungsmodus gibt es in der Browser-Konsole Prüfhelfer: `__fill(24)` un
 | `src/components/layout/` | Titelleiste mit Fenstersteuerung |
 | `src/components/ribbon/` | Menüband (Start, Layout) und Formatvorlagen |
 | `src/components/statusbar/` | Statusleiste |
+| `src/document/` | Dateiformat `.schreiber`, Öffnen und Speichern, Zustand des geöffneten Dokuments |
+| `src/export/` | Export nach `.docx` |
+| `tests/compare/` | Vergleichstest Editor gegen LibreOffice |
 | `src/editor/` | Editor (TipTap), Seitenmodell, Schriften, Umbruch-Rechnung |
 | `src/assets/fonts/` | Mitgelieferte Schriften (Carlito, Arimo, Tinos, Cousine, Caladea, OFL) |
 | `src-tauri/` | Rust-Teil: Fenster, später Dateien öffnen und speichern |
