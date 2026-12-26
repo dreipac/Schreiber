@@ -1,6 +1,7 @@
 import type { JSONContent } from "@tiptap/react";
 import type * as Docx from "docx";
 import { DEFAULT_FONT, DEFAULT_SIZE_PT, findFont } from "../editor/fonts";
+import { EMPTY_HEADER_FOOTER, HEADER_DISTANCE_TWIPS, hasContent, type HeaderFooter } from "../editor/headerFooter";
 import type { PageSetup } from "../editor/page";
 
 /**
@@ -17,6 +18,8 @@ type D = typeof Docx;
 export interface ExportOptions {
   /** Titel in den Dokumenteigenschaften */
   title?: string;
+  /** Kopf- und Fußzeile (Standard: keine) */
+  headerFooter?: HeaderFooter;
 }
 
 // --- Formatvorlagen, spiegeln editor.css -------------------------------------------------------
@@ -72,7 +75,7 @@ interface Ctx {
   d: D;
   numbering: Docx.INumberingOptions["config"][number][];
   lists: number;
-  /** Wir sind in einer Tabellenzelle: einfacher Zeilenabstand, kein Abstand nach dem Absatz */
+  /** Einfacher Zeilenabstand, kein Abstand nach dem Absatz (in Tabellenzellen sowie in Kopf- und Fußzeilen) */
   inCell: boolean;
   /** Breite des Textes zwischen den Rändern in Twips (für Tabellen ohne Spaltenbreiten) */
   contentWidth: number;
@@ -145,12 +148,27 @@ function markFormat(nodes: JSONContent[]): Pick<Fmt, "font" | "sizePt"> {
   return same ? { font: first.font, sizePt: first.sizePt } : {};
 }
 
+/** Seitenzahl und Seitenanzahl: Felder (PAGE und NUMPAGES), die Word beim Öffnen selbst ausrechnet */
+function fieldRun(ctx: Ctx, node: JSONContent): Docx.TextRun {
+  const f = fmtOf(node);
+  const { PageNumber } = ctx.d;
+  return new ctx.d.TextRun({
+    children: [node.type === "pageNumber" ? PageNumber.CURRENT : PageNumber.TOTAL_PAGES],
+    bold: f.bold,
+    italics: f.italics,
+    underline: f.underline ? { type: ctx.d.UnderlineType.SINGLE } : undefined,
+    font: f.font ? fontOptions(f.font) : undefined,
+    size: f.sizePt ? half(f.sizePt) : undefined,
+  });
+}
+
 function inlineContent(ctx: Ctx, node: JSONContent): Docx.TextRun[] {
   const out: Docx.TextRun[] = [];
   for (const child of node.content ?? []) {
     if (child.type === "text") {
       if (child.text) out.push(textRun(ctx, child));
     } else if (child.type === "hardBreak") out.push(new ctx.d.TextRun({ break: 1 }));
+    else if (child.type === "pageNumber" || child.type === "pageCount") out.push(fieldRun(ctx, child));
     else throw new Error(`Der Inhalt „${child.type}“ kann noch nicht nach Word exportiert werden.`);
   }
   return out;
@@ -401,11 +419,30 @@ function blocks(ctx: Ctx, doc: JSONContent): Block[] {
   return out;
 }
 
+// --- Kopf- und Fußzeile -------------------------------------------------------------------------
+
+/** Absätze einer Kopf- oder Fußzeile: Vorlage "Header"/"Footer" (einfacher Zeilenabstand, kein Abstand danach) */
+function headerFooterParagraphs(ctx: Ctx, part: JSONContent, style: "Header" | "Footer"): Docx.Paragraph[] {
+  const before = ctx.inCell;
+  ctx.inCell = true;
+  try {
+    return (part.content ?? []).map((node) => {
+      if (node.type !== "paragraph") throw new Error(`Der Inhalt „${node.type}“ in Kopf- oder Fußzeile kann noch nicht nach Word exportiert werden.`);
+      return new ctx.d.Paragraph({ ...paragraphOptions(ctx, node), style });
+    });
+  } finally {
+    ctx.inCell = before;
+  }
+}
+
 /** Baut die Word-Datei und gibt ihre Bytes zurück */
 export async function buildDocx(content: JSONContent, page: PageSetup, options: ExportOptions = {}): Promise<Uint8Array> {
   const d = await import("docx");
   const ctx: Ctx = { d, numbering: [], lists: 0, inCell: false, contentWidth: page.width - page.marginLeft - page.marginRight };
   const children = blocks(ctx, content);
+  const hf = options.headerFooter ?? EMPTY_HEADER_FOOTER;
+  const header = hasContent(hf.header) && hf.header ? new d.Header({ children: headerFooterParagraphs(ctx, hf.header, "Header") }) : undefined;
+  const footer = hasContent(hf.footer) && hf.footer ? new d.Footer({ children: headerFooterParagraphs(ctx, hf.footer, "Footer") }) : undefined;
 
   const heading = (level: HeadingLevel) => ({
     run: { font: fontOptions(DEFAULT_FONT), size: half(HEADINGS[level].sizePt), color: HEADINGS[level].color },
@@ -435,6 +472,15 @@ export async function buildDocx(content: JSONContent, page: PageSetup, options: 
         // Wie in Word: kein Abstand zwischen Einträgen einer Liste, nach der Liste der normale Abstand
         listParagraph: { paragraph: { contextualSpacing: true, indent: { left: LIST_INDENT } } },
       },
+      // Die Vorlagen von Word für Kopf- und Fußzeile: Absätze ohne Abstand, einfacher Zeilenabstand
+      paragraphStyles: ["Header", "Footer"].map((id) => ({
+        id,
+        name: id.toLowerCase(),
+        basedOn: "Normal",
+        next: "Normal",
+        quickFormat: false,
+        paragraph: { spacing: { after: 0, line: 240, lineRule: d.LineRuleType.AUTO } },
+      })),
     },
     numbering: { config: ctx.numbering },
     sections: [
@@ -442,9 +488,11 @@ export async function buildDocx(content: JSONContent, page: PageSetup, options: 
         properties: {
           page: {
             size: { width: page.width, height: page.height },
-            margin: { top: page.marginTop, right: page.marginRight, bottom: page.marginBottom, left: page.marginLeft, header: 720, footer: 720, gutter: 0 },
+            margin: { top: page.marginTop, right: page.marginRight, bottom: page.marginBottom, left: page.marginLeft, header: HEADER_DISTANCE_TWIPS, footer: HEADER_DISTANCE_TWIPS, gutter: 0 },
           },
         },
+        headers: header ? { default: header } : undefined,
+        footers: footer ? { default: footer } : undefined,
         children,
       },
     ],

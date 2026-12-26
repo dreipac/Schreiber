@@ -1,6 +1,7 @@
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import type { JSONContent } from "@tiptap/react";
+import type { HeaderFooter } from "../editor/headerFooter";
 import { DEFAULT_PAGE_SETUP } from "../editor/page";
 import { buildDocx } from "./docx";
 
@@ -240,6 +241,47 @@ describe("Word-Export", () => {
       await expect(buildDocx(doc(image({ src: "data:image/webp;base64,AAAA" })), DEFAULT_PAGE_SETUP)).rejects.toThrow(/Format/);
       await expect(buildDocx(doc(image({ src: null })), DEFAULT_PAGE_SETUP)).rejects.toThrow(/Bilddaten/);
       await expect(buildDocx(doc(image({ width: 0 })), DEFAULT_PAGE_SETUP)).rejects.toThrow(/Größe/);
+    });
+  });
+
+  describe("Kopf- und Fußzeile", () => {
+    const withHf = async (headerFooter: HeaderFooter) => {
+      const bytes = await buildDocx(doc(p("x")), DEFAULT_PAGE_SETUP, { headerFooter });
+      const zip = await JSZip.loadAsync(bytes);
+      const names = Object.keys(zip.files);
+      const read = async (re: RegExp) => {
+        const name = names.find((n) => re.test(n));
+        return name ? await zip.file(name)!.async("string") : "";
+      };
+      return { names, header: await read(/word\/header\d*\.xml$/), footer: await read(/word\/footer\d*\.xml$/), document: await read(/word\/document\.xml$/), styles: await read(/word\/styles\.xml$/) };
+    };
+    const footer = { type: "doc", content: [{ type: "paragraph", attrs: { textAlign: "center" }, content: [{ type: "text", text: "Seite " }, { type: "pageNumber" }, { type: "text", text: " von " }, { type: "pageCount" }] }] };
+
+    it("schreibt ohne Kopf- und Fußzeile keine Teile", async () => {
+      const r = await withHf({ header: null, footer: null });
+      expect(r.header).toBe("");
+      expect(r.footer).toBe("");
+    });
+
+    it("schreibt Seitenzahl und Seitenanzahl als Felder und die Vorlage Footer", async () => {
+      const r = await withHf({ header: null, footer });
+      expect(r.footer).toContain("PAGE");
+      expect(r.footer).toContain("NUMPAGES");
+      expect(r.footer).toContain('<w:pStyle w:val="Footer"/>');
+      expect(r.footer).toContain('<w:jc w:val="center"/>');
+      expect(r.footer).toContain("Seite ");
+      expect(r.document).toMatch(/<w:footerReference[^>]*w:type="default"/);
+      expect(r.styles).toMatch(/w:styleId="Footer"[\s\S]*?w:after="0"/);
+    });
+
+    it("lässt eine Zeile ohne Text und Felder weg", async () => {
+      const r = await withHf({ header: { type: "doc", content: [{ type: "paragraph" }] }, footer: null });
+      expect(r.header).toBe("");
+    });
+
+    it("hält Kopf- und Fußzeile 1,27 cm vom Rand", async () => {
+      const r = await withHf({ header: footer, footer });
+      expect(r.document).toMatch(/w:header="720"[^>]*w:footer="720"|w:footer="720"[^>]*w:header="720"/);
     });
   });
 

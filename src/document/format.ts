@@ -1,4 +1,5 @@
 import type { JSONContent } from "@tiptap/react";
+import type { HeaderFooter } from "../editor/headerFooter";
 import type { PageSetup } from "../editor/page";
 
 /**
@@ -13,13 +14,23 @@ export const FILE_VERSION = 1;
 export interface DocumentData {
   content: JSONContent;
   page: PageSetup;
+  /** Kopf- und Fußzeile; Dateien ohne sie (ältere) haben keine */
+  headerFooter: HeaderFooter;
 }
 
 /** Fehler beim Lesen einer Datei; die Meldung ist für Anwender gedacht */
 export class DocumentFormatError extends Error {}
 
-export function serializeDocument({ content, page }: DocumentData): string {
-  return JSON.stringify({ format: FILE_FORMAT, version: FILE_VERSION, page, content }, null, 1) + "\n";
+export function serializeDocument({ content, page, headerFooter }: DocumentData): string {
+  return JSON.stringify({ format: FILE_FORMAT, version: FILE_VERSION, page, header: headerFooter.header, footer: headerFooter.footer, content }, null, 1) + "\n";
+}
+
+/** Kopf- oder Fußzeile aus der Datei: fehlt sie, gibt es keine; sonst muss es ein Dokument aus Absätzen sein */
+function checkPart(part: unknown, label: string): JSONContent | null {
+  if (part === undefined || part === null) return null;
+  const doc = part as JSONContent;
+  if (typeof part !== "object" || doc.type !== "doc" || !Array.isArray(doc.content)) throw new DocumentFormatError(`Die ${label} in der Datei ist ungültig.`);
+  return doc;
 }
 
 const PAGE_KEYS: (keyof PageSetup)[] = ["width", "height", "marginTop", "marginRight", "marginBottom", "marginLeft"];
@@ -60,7 +71,7 @@ export function parseDocument(text: string): DocumentData {
   if (!content || content.type !== "doc" || !Array.isArray(content.content)) {
     throw new DocumentFormatError("In der Datei fehlt der Text des Dokuments.");
   }
-  return { content, page: checkPage(file.page) };
+  return { content, page: checkPage(file.page), headerFooter: { header: checkPart(file.header, "Kopfzeile"), footer: checkPart(file.footer, "Fußzeile") } };
 }
 
 /** Dateiname ohne Ordner und ohne bekannte Endung, z. B. "/home/a/Brief.schreiber" → "Brief" */

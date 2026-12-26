@@ -79,7 +79,7 @@
 }
 
 /* ---------- Der Text ---------- */
-.pages-wrap > div:not(.pages-bg):not(.pages-fg) {
+.pages-wrap > div:not(.pages-bg):not(.pages-fg):not(.pages-hf) {
   position: relative;
   z-index: 1;
 }
@@ -413,4 +413,81 @@
 
 .doc .img-box.selected .img-handle {
   display: block;
+}
+
+/* ---------- Kopf- und Fußzeile ----------
+ * Eine Schicht über Text und Randzonen. Die Zeile steht 1,27 cm vom Papierrand (Kopfzeile oben, Fußzeile unten); die
+ * Absätze haben einfachen Zeilenabstand und keinen Abstand danach (Vorlage "Kopfzeile" bzw. "Fußzeile" in Word). */
+.pages-wrap > .pages-hf {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.hf-page {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+
+.hf-part {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.hf-part.active {
+  pointer-events: auto;
+  outline: 1px dashed var(--accent);
+  outline-offset: 3px;
+}
+
+.hf-tag {
+  position: absolute;
+  left: 0;
+  padding: 0 0.45rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--accent);
+  color: white;
+  font-family: system-ui, sans-serif;
+  font-size: 0.68rem;
+  line-height: 17px;
+  transform: translateY(-100%);
+  top: -4px;
+  user-select: none;
+}
+
+.hf-part.footer .hf-tag {
+  top: auto;
+  bottom: auto;
+  transform: none;
+  margin-top: 0;
+  top: 100%;
+  margin-top: 4px;
+}
+
+.doc.hf-text {
+  min-height: 0;
+  padding: 0;
+  /* Einfacher Zeilenabstand; die Zeilenhöhe erbt als Zahl, deshalb hier neu setzen */
+  --lm: 1;
+  line-height: calc(var(--lhf) * var(--lm));
+}
+
+.doc.hf-text p {
+  padding: 0;
+}
+
+.hf-text .hf-field {
+  user-select: none;
+}
+
+.hf-part.active .hf-text .hf-field {
+  border-radius: 3px;
+  background-color: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+/* Während Kopf- oder Fußzeile bearbeitet wird, tritt der Text zurück */
+.pages-wrap.hf-editing > div > .doc:not(.hf-text) {
+  opacity: 0.4;
 }

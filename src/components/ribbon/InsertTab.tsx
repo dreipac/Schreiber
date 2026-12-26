@@ -1,9 +1,11 @@
 import { useRef, useState } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
-import { ImagePlus, Table } from "lucide-react";
+import { Hash, ImagePlus, PanelBottom, PanelTop, Table, Trash2 } from "lucide-react";
 import { ImageError, insertImage, loadImageFile } from "../../editor/extensions/Images";
 import { insertTable } from "../../editor/extensions/Tables";
 import { twipsToPx, type PageSetup } from "../../editor/page";
+import { PAGE_NUMBER_PRESETS } from "../../editor/headerFooter";
+import type { HeaderFooterActions } from "./HeaderFooterTab";
 import { RibbonBigButton, RibbonBigDropdown, RibbonGroup } from "./RibbonParts";
 
 const GRID_COLS = 8;
@@ -36,8 +38,8 @@ function TableSizePicker({ onPick }: { onPick: (rows: number, cols: number) => v
   );
 }
 
-/** Reiter "Einfügen": Tabelle und Bild */
-export function InsertTab({ editor, setup, onError }: { editor: Editor | null; setup: PageSetup; onError: (message: string) => void }) {
+/** Reiter "Einfügen": Tabelle, Bild, Kopf- und Fußzeile, Seitenzahl */
+export function InsertTab({ editor, setup, onError, hf }: { editor: Editor | null; setup: PageSetup; onError: (message: string) => void; hf: HeaderFooterActions }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const inTable = useEditorState({ editor, selector: ({ editor }) => editor?.isActive("table") ?? false }) ?? false;
   const contentWidth = twipsToPx(setup.width - setup.marginLeft - setup.marginRight);
@@ -82,6 +84,39 @@ export function InsertTab({ editor, setup, onError }: { editor: Editor | null; s
             void pickImage(file);
           }}
         />
+      </div>
+    </RibbonGroup>
+    <RibbonGroup label="Kopf- und Fußzeile">
+      <div className="rb-row rb-row-big">
+        <RibbonBigButton icon={PanelTop} label="Kopfzeile" disabled={!editor} onClick={() => hf.edit("header")} />
+        <RibbonBigButton icon={PanelBottom} label="Fußzeile" disabled={!editor} onClick={() => hf.edit("footer")} />
+        <RibbonBigDropdown icon={Hash} label="Seitenzahl" disabled={!editor}>
+          {(close) => (
+            <div className="rb-menu">
+              {PAGE_NUMBER_PRESETS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="rb-menu-item"
+                  onClick={() => {
+                    close();
+                    hf.applyPreset(p.id);
+                  }}
+                >
+                  <span>{p.label}</span>
+                  <span className="rb-menu-hint">{p.sample}</span>
+                </button>
+              ))}
+              <div className="rb-menu-sep" />
+              <button type="button" className="rb-menu-item" disabled={!hf.hasHeader} onClick={() => { close(); hf.remove("header"); }}>
+                <Trash2 size={14} /> <span>Kopfzeile entfernen</span>
+              </button>
+              <button type="button" className="rb-menu-item" disabled={!hf.hasFooter} onClick={() => { close(); hf.remove("footer"); }}>
+                <Trash2 size={14} /> <span>Fußzeile entfernen</span>
+              </button>
+            </div>
+          )}
+        </RibbonBigDropdown>
       </div>
     </RibbonGroup>
     </>

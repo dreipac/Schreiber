@@ -7,6 +7,7 @@ import { TextFormat } from "./extensions/TextFormat";
 import { Pagination } from "./extensions/Pagination";
 import { ParagraphMark } from "./extensions/ParagraphMark";
 import { DocImage } from "./extensions/Images";
+import { PageCount, PageNumber } from "./extensions/PageFields";
 import { DocTable, DocTableCell, DocTableRow } from "./extensions/Tables";
 import { pageGeometry, twipsToPx, type PageSetup } from "./page";
 import "./fonts.css";
@@ -52,6 +53,9 @@ export function useDocumentEditor({ setup, onPages, onError }: Options): Editor 
       DocTable,
       DocTableRow,
       DocTableCell,
+      // Die Felder gehören in Kopf- und Fußzeile; im Schema des Textes stehen sie, damit deren Inhalt sich hier darstellen lässt
+      PageNumber,
+      PageCount,
       DocImage.configure({
         getMaxWidth: () => twipsToPx(setupRef.current.width - setupRef.current.marginLeft - setupRef.current.marginRight),
         onError: (message) => onErrorRef.current?.(message),

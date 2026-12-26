@@ -29,18 +29,23 @@ export function uniformMark(block: PMNode): { fontFamily: string | null; fontSiz
   return mark.fontFamily || mark.fontSize ? mark : null;
 }
 
+/** Der Stil (CSS) für die Grundschrift eines Absatzes mit einheitlich formatiertem Text, oder null */
+export function paragraphMarkStyle(block: PMNode): string | null {
+  const mark = uniformMark(block);
+  if (!mark) return null;
+  const font = findFont(mark.fontFamily);
+  const css: string[] = [];
+  if (font) css.push(`font-family: ${fontCss(font)}`, `--lhf: ${font.lineFactor}`, `--shrink: ${spaceShrinkEm(font)}`, `line-height: calc(${font.lineFactor} * var(--lm))`);
+  if (mark.fontSize) css.push(`font-size: ${mark.fontSize}pt`);
+  return css.length ? css.join("; ") : null;
+}
+
 function build(doc: PMNode): DecorationSet {
   const decorations: Decoration[] = [];
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return true;
-    const mark = uniformMark(node);
-    if (mark) {
-      const font = findFont(mark.fontFamily);
-      const css: string[] = [];
-      if (font) css.push(`font-family: ${fontCss(font)}`, `--lhf: ${font.lineFactor}`, `--shrink: ${spaceShrinkEm(font)}`, `line-height: calc(${font.lineFactor} * var(--lm))`);
-      if (mark.fontSize) css.push(`font-size: ${mark.fontSize}pt`);
-      if (css.length) decorations.push(Decoration.node(pos, pos + node.nodeSize, { style: css.join("; ") }));
-    }
+    const style = paragraphMarkStyle(node);
+    if (style) decorations.push(Decoration.node(pos, pos + node.nodeSize, { style }));
     return false;
   });
   return DecorationSet.create(doc, decorations);

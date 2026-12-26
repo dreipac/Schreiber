@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { EMPTY_DOCUMENT, loadDocument } from "../editor/loadDocument";
+import { EMPTY_HEADER_FOOTER, type HeaderFooter } from "../editor/headerFooter";
 import { DEFAULT_PAGE_SETUP, type PageSetup } from "../editor/page";
 import { askSavePath, encodeText, inTauri, openTextFile, writeFileBytes } from "./files";
 import { DocumentFormatError, FILE_EXTENSION, documentNameOf, parseDocument, serializeDocument } from "./format";
@@ -18,6 +19,8 @@ interface Options {
   editor: Editor | null;
   setup: PageSetup;
   setSetup: (setup: PageSetup) => void;
+  headerFooter: HeaderFooter;
+  setHeaderFooter: (headerFooter: HeaderFooter) => void;
 }
 
 const samePage = (a: PageSetup, b: PageSetup) =>
@@ -32,20 +35,24 @@ function withExtension(path: string, ext: string): string {
  * Das geöffnete Dokument: Name, Pfad, ungespeicherte Änderungen, und die Befehle Neu, Öffnen, Speichern, Speichern unter
  * und Export als Word. Wer ungespeicherte Änderungen verwerfen würde, wird vorher gefragt.
  */
-export function useDocumentFile({ editor, setup, setSetup }: Options) {
+export function useDocumentFile({ editor, setup, setSetup, headerFooter, setHeaderFooter }: Options) {
   const [path, setPath] = useState<string | null>(null);
   const [name, setName] = useState(UNTITLED);
   const [docDirty, setDocDirty] = useState(false);
   const [savedSetup, setSavedSetup] = useState<PageSetup>(DEFAULT_PAGE_SETUP);
+  const [savedHf, setSavedHf] = useState<string>(() => JSON.stringify(EMPTY_HEADER_FOOTER));
   const [question, setQuestion] = useState<Question | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const busy = useRef(false);
 
-  const dirty = docDirty || !samePage(setup, savedSetup);
+  const hfJson = JSON.stringify(headerFooter);
+  const dirty = docDirty || !samePage(setup, savedSetup) || hfJson !== savedHf;
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
   const setupRef = useRef(setup);
   setupRef.current = setup;
+  const hfRef = useRef(headerFooter);
+  hfRef.current = headerFooter;
 
   // Jede Änderung am Text macht das Dokument "ungespeichert"
   useEffect(() => {
@@ -87,7 +94,7 @@ export function useDocumentFile({ editor, setup, setSetup }: Options) {
     async (target: string): Promise<boolean> => {
       if (!editor) return false;
       try {
-        const text = serializeDocument({ content: editor.getJSON(), page: setupRef.current });
+        const text = serializeDocument({ content: editor.getJSON(), page: setupRef.current, headerFooter: hfRef.current });
         await writeFileBytes(target, encodeText(text));
       } catch (e) {
         await fail("Speichern nicht möglich", e);
@@ -97,6 +104,7 @@ export function useDocumentFile({ editor, setup, setSetup }: Options) {
       setName(documentNameOf(target));
       setDocDirty(false);
       setSavedSetup(setupRef.current);
+      setSavedHf(JSON.stringify(hfRef.current));
       notify(`Gespeichert: ${documentNameOf(target)}`);
       return true;
     },
@@ -128,14 +136,16 @@ export function useDocumentFile({ editor, setup, setSetup }: Options) {
   }, [ask, name, save]);
 
   const reset = useCallback(
-    (nextPath: string | null, nextName: string, nextSetup: PageSetup) => {
+    (nextPath: string | null, nextName: string, nextSetup: PageSetup, nextHf: HeaderFooter) => {
       setPath(nextPath);
       setName(nextName);
       setSetup(nextSetup);
       setSavedSetup(nextSetup);
+      setHeaderFooter(nextHf);
+      setSavedHf(JSON.stringify(nextHf));
       setDocDirty(false);
     },
-    [setSetup],
+    [setSetup, setHeaderFooter],
   );
 
   const newDocument = useCallback(async () => {
@@ -144,7 +154,7 @@ export function useDocumentFile({ editor, setup, setSetup }: Options) {
     try {
       if (!(await confirmLeave())) return;
       loadDocument(editor, EMPTY_DOCUMENT);
-      reset(null, UNTITLED, DEFAULT_PAGE_SETUP);
+      reset(null, UNTITLED, DEFAULT_PAGE_SETUP, EMPTY_HEADER_FOOTER);
       editor.commands.focus("start");
     } finally {
       busy.current = false;
@@ -167,7 +177,7 @@ export function useDocumentFile({ editor, setup, setSetup }: Options) {
       try {
         const data = parseDocument(opened.text);
         loadDocument(editor, data.content);
-        reset(opened.path, documentNameOf(opened.path), data.page);
+        reset(opened.path, documentNameOf(opened.path), data.page, data.headerFooter);
         editor.commands.focus("start");
       } catch (e) {
         await fail("Die Datei lässt sich nicht öffnen", e instanceof DocumentFormatError ? e : new Error("Der Inhalt der Datei passt nicht zum Aufbau von Schreiber-Dokumenten."));
@@ -186,7 +196,7 @@ export function useDocumentFile({ editor, setup, setSetup }: Options) {
       notify("Word-Datei wird erstellt …");
       try {
         const { buildDocx } = await import("../export/docx");
-        const bytes = await buildDocx(editor.getJSON(), setupRef.current, { title: name });
+        const bytes = await buildDocx(editor.getJSON(), setupRef.current, { title: name, headerFooter: hfRef.current });
         await writeFileBytes(target, bytes);
       } catch (e) {
         setStatus(null);

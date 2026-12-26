@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { TitleBar } from "./components/layout/TitleBar";
 import { Backstage } from "./components/backstage/Backstage";
@@ -7,8 +7,10 @@ import { StatusBar } from "./components/statusbar/StatusBar";
 import { ConfirmDialog } from "./components/ui/ConfirmDialog";
 import { useDocumentFile } from "./document/useDocumentFile";
 import { EditorSurface } from "./editor/EditorSurface";
+import { EMPTY_HEADER_FOOTER, HEADER_DISTANCE_TWIPS, PAGE_NUMBER_PRESETS, hasContent, type HeaderFooter, type HeaderFooterPart } from "./editor/headerFooter";
 import { DEFAULT_PAGE_SETUP, type PageSetup } from "./editor/page";
 import { useDocumentEditor } from "./editor/useDocumentEditor";
+import { useHeaderFooterEditor } from "./editor/useHeaderFooterEditor";
 import "./App.css";
 
 /** Ist das Fenster maximiert? Dann gibt es keine runden Ecken und keinen Rand. */
@@ -29,11 +31,60 @@ export default function App() {
   const maximized = useMaximized();
   const [setup, setSetup] = useState<PageSetup>(DEFAULT_PAGE_SETUP);
   const [pages, setPages] = useState(1);
+  const [headerFooter, setHeaderFooter] = useState<HeaderFooter>(EMPTY_HEADER_FOOTER);
+  const [hfEdit, setHfEdit] = useState<{ part: HeaderFooterPart; page: number } | null>(null);
+  const [heights, setHeights] = useState({ header: 0, footer: 0 });
+
+  // Eine hohe Kopf- oder Fußzeile schiebt den Text nach innen, wie in Word: Der Text beginnt erst unter der Kopfzeile
+  const layoutSetup = useMemo<PageSetup>(() => {
+    const top = heights.header > 0 ? HEADER_DISTANCE_TWIPS + Math.ceil(heights.header * 15) : 0;
+    const bottom = heights.footer > 0 ? HEADER_DISTANCE_TWIPS + Math.ceil(heights.footer * 15) : 0;
+    return { ...setup, marginTop: Math.max(setup.marginTop, top), marginBottom: Math.max(setup.marginBottom, bottom) };
+  }, [setup, heights]);
+  const onHeights = useCallback((h: { header: number; footer: number }) => setHeights((old) => (Math.abs(old.header - h.header) < 0.01 && Math.abs(old.footer - h.footer) < 0.01 ? old : h)), []);
+
   // Fehler beim Einfügen (z. B. ein Bild, das sich nicht lesen lässt) zeigt dieselbe Meldung wie die Dateibefehle
   const reportError = useRef<(message: string) => void>(() => undefined);
-  const editor = useDocumentEditor({ setup, onPages: setPages, onError: (message) => reportError.current(message) });
-  const doc = useDocumentFile({ editor, setup, setSetup });
+  const editor = useDocumentEditor({ setup: layoutSetup, onPages: setPages, onError: (message) => reportError.current(message) });
+  const doc = useDocumentFile({ editor, setup, setSetup, headerFooter, setHeaderFooter });
   reportError.current = (message) => void doc.fail("Bild einfügen", message);
+
+  const exitEdit = useCallback(() => {
+    setHfEdit(null);
+    // Ein Teil ohne Inhalt gilt als nicht vorhanden (und schiebt den Text nicht)
+    setHeaderFooter((hf) => ({ header: hasContent(hf.header) ? hf.header : null, footer: hasContent(hf.footer) ? hf.footer : null }));
+    editor?.commands.focus();
+  }, [editor]);
+  const hfEditor = useHeaderFooterEditor({
+    editing: hfEdit,
+    content: hfEdit ? headerFooter[hfEdit.part] : null,
+    pages,
+    onChange: (part, content) => setHeaderFooter((hf) => ({ ...hf, [part]: content })),
+    onExit: exitEdit,
+  });
+
+  // Der Text ist gesperrt, solange Kopf- oder Fußzeile bearbeitet wird
+  useEffect(() => {
+    editor?.setEditable(hfEdit === null, false);
+  }, [editor, hfEdit]);
+
+  const hfActions = useMemo(
+    () => ({
+      editing: hfEdit,
+      hasHeader: hasContent(headerFooter.header),
+      hasFooter: hasContent(headerFooter.footer),
+      edit: (part: HeaderFooterPart) => setHfEdit({ part, page: 0 }),
+      close: exitEdit,
+      remove: (part: HeaderFooterPart) => setHeaderFooter((hf) => ({ ...hf, [part]: null })),
+      applyPreset: (id: string) => {
+        const preset = PAGE_NUMBER_PRESETS.find((p) => p.id === id);
+        if (!preset) return;
+        setHfEdit(null);
+        setHeaderFooter((hf) => ({ ...hf, [preset.part]: preset.content }));
+      },
+    }),
+    [hfEdit, headerFooter, exitEdit],
+  );
   const [fileOpen, setFileOpen] = useState(false);
   const appRef = useRef<HTMLDivElement>(null);
   const closeFile = useCallback(() => setFileOpen(false), []);
@@ -48,8 +99,26 @@ export default function App() {
   return (
     <div ref={appRef} className={`app${maximized ? " maximized" : ""}`}>
       <TitleBar title={doc.name} modified={doc.dirty} />
-      <Ribbon editor={editor} setup={setup} onSetup={setSetup} onOpenFile={() => setFileOpen(true)} onError={(message) => reportError.current(message)} />
-      <EditorSurface editor={editor} setup={setup} pages={pages} />
+      <Ribbon
+        editor={hfEdit ? hfEditor : editor}
+        setup={setup}
+        onSetup={setSetup}
+        onOpenFile={() => setFileOpen(true)}
+        onError={(message) => reportError.current(message)}
+        headerFooter={hfActions}
+        hfEditor={hfEditor}
+      />
+      <EditorSurface
+        editor={editor}
+        setup={layoutSetup}
+        pages={pages}
+        hfEditor={hfEditor}
+        headerFooter={headerFooter}
+        editing={hfEdit}
+        onEditPart={(part, page) => setHfEdit({ part, page })}
+        onExitEdit={exitEdit}
+        onHeights={onHeights}
+      />
       <StatusBar editor={editor} setup={setup} pages={pages} message={doc.status} />
       {fileOpen && <Backstage doc={doc} setup={setup} pages={pages} onClose={closeFile} />}
       {doc.question && <ConfirmDialog title={doc.question.title} message={doc.question.message} choices={doc.question.choices} onChoose={doc.answer} />}

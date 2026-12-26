@@ -25,7 +25,7 @@ Eine eigenständige Textverarbeitung für Linux im Design des Wissenszentrums. S
 | **0 Grundgerüst** | Tauri-Projekt für Linux, Tokens und UI-Bausteine, Fenster mit Titelleiste, leere A4-Seite | App startet nativ und sieht aus wie das Wissenszentrum |
 | **1 Schreiben** (gebaut, siehe unten) | Seiten-Ansicht mit echten Umbrüchen, Absatzformate, fett, kursiv, unterstrichen, Schrift und Größe, Listen, Ausrichtung, Rückgängig | Ein Brief lässt sich komplett schreiben |
 | **2 Speichern und Export** (gebaut, mit LibreOffice verglichen) | Eigenes Format, Öffnen und Speichern, Export als `.docx`, Vergleichstest mit LibreOffice | Die Datei sieht in Word und LibreOffice wie im Editor aus |
-| **3 Tabellen und Bilder** | Tabellen, Bilder, Kopf- und Fußzeile, Seitenzahlen | Ein Angebot oder Bericht funktioniert |
+| **3 Tabellen und Bilder** (gebaut, siehe unten) | Tabellen, Bilder, Kopf- und Fußzeile, Seitenzahlen | Ein Angebot oder Bericht funktioniert |
 | **4 Import** | `.docx` öffnen und weiterbearbeiten | Eine Word-Datei lässt sich öffnen und wieder exportieren |
 | **Später** | PDF-Export, Vorlagen, Inhaltsverzeichnis, Kommentare, Änderungen nachverfolgen | nur bei Bedarf |
 
@@ -81,9 +81,22 @@ Was dafür im Editor nötig war (alles in `editor.css`, `ParagraphMark.ts`, `Pag
 
 ## Offene Entscheidungen
 
-- ~~Eigenes Dateiformat~~ entschieden für Phase 2: JSON (`.schreiber`). Mit Bildern (Phase 3) wird es voraussichtlich ein ZIP mit `document.json` und den Bildern; die Versionsnummer in der Datei erlaubt den Wechsel.
+- ~~Eigenes Dateiformat~~ entschieden für Phase 2: JSON (`.schreiber`). Bilder liegen in Phase 3 als Base64 in der JSON-Datei (Version bleibt 1; Kopf- und Fußzeile sind optionale Felder `header` und `footer`). Ein ZIP mit `document.json` und den Bildern bleibt möglich, die Versionsnummer erlaubt den Wechsel.
 - Paketierung: AppImage (jetzt eingestellt) oder PKGBUILD für Arch?
 - Fenster ohne Systemleiste: unter KDE und Wayland prüfen, ob Verschieben und Größe ändern sauber laufen.
+
+## Phase 3: Tabellen, Bilder, Kopf- und Fußzeile
+
+- **Tabellen:** Einfügen über Raster (Reiter Einfügen), Reiter „Tabelle“ mit Zeilen/Spalten, Verbinden/Teilen, Zellfarbe. Zellen enthalten Absätze und Listen (keine Überschriften, Bilder, verschachtelten Tabellen). Umbruch zwischen Zeilen (Abstandszeile im Editor), Export mit festem Layout, Spaltenbreiten in Twips, Zeilen `cantSplit`.
+- **Bilder:** eigener Block, Größe per Ziehpunkt oder Breite in cm, Ausrichtung, Alternativtext, Einfügen per Dialog, Einfügen und Ziehen von Bilddateien. Export als `ImageRun`.
+- **Kopf- und Fußzeile:** gleich auf allen Seiten, 1,27 cm vom Papierrand. Doppelklick in den oberen oder unteren Seitenrand (oder Einfügen → Kopfzeile/Fußzeile) bearbeitet sie an Ort und Stelle; Felder „Seitenzahl“ und „Seitenanzahl“ (Word: `PAGE`, `NUMPAGES`). Eine hohe Kopfzeile schiebt den Text nach innen wie in Word (Rand = max(Einstellung, 1,27 cm + Höhe)). Voreinstellungen für Seitenzahlen unter Einfügen → Seitenzahl.
+
+Bekannte Abweichungen:
+
+- LibreOffice rundet Zeilenhöhen auf ganze Twips; Tabellenzeilen sind dort 13,95 pt, im Editor 13,93 pt. In sehr langen Tabellen (100 Zeilen) kann deshalb eine Zeile mehr oder weniger auf einer Seite stehen.
+- Bildzeilen haben im Editor genau die Bildhöhe; ob Word darunter noch den Schriftabstand (Descent) ergänzt, ist nicht gegen Word geprüft.
+- Keine „Erste Seite anders“ und „Gerade/ungerade“ (im Menüband als „Bald“ markiert); Calibri Light fehlt (Carlito hat keinen Schnitt dafür).
+- Kopf- und Fußzeile enthalten nur Absätze mit Text, Schrift, Ausrichtung und Feldern.
 
 ## Funktionsumfang für Phase 1 bis 3 (zur Korrektur)
 
