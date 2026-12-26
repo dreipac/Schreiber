@@ -24,7 +24,7 @@ Eine eigenständige Textverarbeitung für Linux im Design des Wissenszentrums. S
 |---|---|---|
 | **0 Grundgerüst** | Tauri-Projekt für Linux, Tokens und UI-Bausteine, Fenster mit Titelleiste, leere A4-Seite | App startet nativ und sieht aus wie das Wissenszentrum |
 | **1 Schreiben** (gebaut, siehe unten) | Seiten-Ansicht mit echten Umbrüchen, Absatzformate, fett, kursiv, unterstrichen, Schrift und Größe, Listen, Ausrichtung, Rückgängig | Ein Brief lässt sich komplett schreiben |
-| **2 Speichern und Export** (gebaut, Vergleichstest offen) | Eigenes Format, Öffnen und Speichern, Export als `.docx`, Vergleichstest mit LibreOffice | Die Datei sieht in Word und LibreOffice wie im Editor aus |
+| **2 Speichern und Export** (gebaut, mit LibreOffice verglichen) | Eigenes Format, Öffnen und Speichern, Export als `.docx`, Vergleichstest mit LibreOffice | Die Datei sieht in Word und LibreOffice wie im Editor aus |
 | **3 Tabellen und Bilder** | Tabellen, Bilder, Kopf- und Fußzeile, Seitenzahlen | Ein Angebot oder Bericht funktioniert |
 | **4 Import** | `.docx` öffnen und weiterbearbeiten | Eine Word-Datei lässt sich öffnen und wieder exportieren |
 | **Später** | PDF-Export, Vorlagen, Inhaltsverzeichnis, Kommentare, Änderungen nachverfolgen | nur bei Bedarf |
