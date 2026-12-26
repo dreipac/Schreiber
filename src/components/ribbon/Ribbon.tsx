@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import type { PageSetup } from "../../editor/page";
+import { ImageTab } from "./ImageTab";
 import { InsertTab } from "./InsertTab";
 import { LayoutTab } from "./LayoutTab";
 import { StartTab } from "./StartTab";
 import { TableTab } from "./TableTab";
 import "./Ribbon.css";
 
-type TabId = "start" | "insert" | "layout" | "table";
+type TabId = "start" | "insert" | "layout" | "table" | "image";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "start", label: "Start" },
@@ -16,6 +17,7 @@ const TABS: { id: TabId; label: string }[] = [
 ];
 
 const TABLE_TAB = { id: "table" as const, label: "Tabelle" };
+const IMAGE_TAB = { id: "image" as const, label: "Bild" };
 
 interface RibbonProps {
   editor: Editor | null;
@@ -23,18 +25,22 @@ interface RibbonProps {
   onSetup: (setup: PageSetup) => void;
   /** "Datei" öffnet die Datei-Ansicht, die sich über das Menüband legt */
   onOpenFile: () => void;
+  /** Meldet einen Fehler (z. B. ein Bild, das sich nicht einfügen lässt) */
+  onError: (message: string) => void;
 }
 
 /** Das Menüband: Reiter oben, darunter die Gruppen des gewählten Reiters */
-export function Ribbon({ editor, setup, onSetup, onOpenFile }: RibbonProps) {
+export function Ribbon({ editor, setup, onSetup, onOpenFile, onError }: RibbonProps) {
   const [tab, setTab] = useState<TabId>("start");
   // Der Reiter "Tabelle" gehört zur Tabelle und ist nur da, solange die Schreibmarke in einer steht
   const inTable = useEditorState({ editor, selector: ({ editor }) => editor?.isActive("table") ?? false }) ?? false;
-  const shown = tab === "table" && !inTable ? "start" : tab;
-  const tabs = inTable ? [...TABS, TABLE_TAB] : TABS;
+  const imageSelected = useEditorState({ editor, selector: ({ editor }) => editor?.isActive("image") ?? false }) ?? false;
+  const gone = (tab === "table" && !inTable) || (tab === "image" && !imageSelected);
+  const shown = gone ? "start" : tab;
+  const tabs = [...TABS, ...(inTable ? [TABLE_TAB] : []), ...(imageSelected ? [IMAGE_TAB] : [])];
   useEffect(() => {
-    if (tab === "table" && !inTable) setTab("start");
-  }, [tab, inTable]);
+    if (gone) setTab("start");
+  }, [gone]);
 
   return (
     <div className="ribbon">
@@ -59,9 +65,11 @@ export function Ribbon({ editor, setup, onSetup, onOpenFile }: RibbonProps) {
         {shown === "start" ? (
           <StartTab editor={editor} />
         ) : shown === "insert" ? (
-          <InsertTab editor={editor} setup={setup} />
+          <InsertTab editor={editor} setup={setup} onError={onError} />
         ) : shown === "table" ? (
           <TableTab editor={editor} />
+        ) : shown === "image" ? (
+          <ImageTab editor={editor} setup={setup} />
         ) : (
           <LayoutTab setup={setup} onSetup={onSetup} />
         )}

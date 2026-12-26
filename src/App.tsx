@@ -29,8 +29,11 @@ export default function App() {
   const maximized = useMaximized();
   const [setup, setSetup] = useState<PageSetup>(DEFAULT_PAGE_SETUP);
   const [pages, setPages] = useState(1);
-  const editor = useDocumentEditor({ setup, onPages: setPages });
+  // Fehler beim Einfügen (z. B. ein Bild, das sich nicht lesen lässt) zeigt dieselbe Meldung wie die Dateibefehle
+  const reportError = useRef<(message: string) => void>(() => undefined);
+  const editor = useDocumentEditor({ setup, onPages: setPages, onError: (message) => reportError.current(message) });
   const doc = useDocumentFile({ editor, setup, setSetup });
+  reportError.current = (message) => void doc.fail("Bild einfügen", message);
   const [fileOpen, setFileOpen] = useState(false);
   const appRef = useRef<HTMLDivElement>(null);
   const closeFile = useCallback(() => setFileOpen(false), []);
@@ -45,7 +48,7 @@ export default function App() {
   return (
     <div ref={appRef} className={`app${maximized ? " maximized" : ""}`}>
       <TitleBar title={doc.name} modified={doc.dirty} />
-      <Ribbon editor={editor} setup={setup} onSetup={setSetup} onOpenFile={() => setFileOpen(true)} />
+      <Ribbon editor={editor} setup={setup} onSetup={setSetup} onOpenFile={() => setFileOpen(true)} onError={(message) => reportError.current(message)} />
       <EditorSurface editor={editor} setup={setup} pages={pages} />
       <StatusBar editor={editor} setup={setup} pages={pages} message={doc.status} />
       {fileOpen && <Backstage doc={doc} setup={setup} pages={pages} onClose={closeFile} />}

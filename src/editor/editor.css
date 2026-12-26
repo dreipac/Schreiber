@@ -362,3 +362,55 @@
 .measuring .pgbrk-mt {
   margin-top: 0 !important;
 }
+
+/* ---------- Bilder ----------
+ * Ein Bild steht allein in einem Absatz (einfacher Zeilenabstand) mit dem Abstand nach dem Absatz der Vorlage Standard.
+ * Die Zeile ist so hoch wie das Bild plus der Unterlänge der Schrift unter der Grundlinie (siehe --img-descent). */
+.doc .img-block {
+  display: flex;
+  justify-content: flex-start;
+  padding: 0 0 8pt;
+  line-height: 0;
+}
+
+.doc .img-block[data-align="center"] {
+  justify-content: center;
+}
+
+.doc .img-block[data-align="right"] {
+  justify-content: flex-end;
+}
+
+.doc .img-box {
+  position: relative;
+  display: block;
+  margin-bottom: var(--img-descent, 0px);
+}
+
+.doc .img-box img {
+  display: block;
+  max-width: none;
+  user-select: none;
+}
+
+.doc .img-box.selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+.doc .img-handle {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  display: none;
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--paper);
+  border-radius: 2px;
+  background-color: var(--accent);
+  cursor: nwse-resize;
+}
+
+.doc .img-box.selected .img-handle {
+  display: block;
+}

@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
-import { Table } from "lucide-react";
+import { ImagePlus, Table } from "lucide-react";
+import { ImageError, insertImage, loadImageFile } from "../../editor/extensions/Images";
 import { insertTable } from "../../editor/extensions/Tables";
 import { twipsToPx, type PageSetup } from "../../editor/page";
-import { RibbonBigDropdown, RibbonGroup } from "./RibbonParts";
+import { RibbonBigButton, RibbonBigDropdown, RibbonGroup } from "./RibbonParts";
 
 const GRID_COLS = 8;
 const GRID_ROWS = 6;
@@ -35,12 +36,23 @@ function TableSizePicker({ onPick }: { onPick: (rows: number, cols: number) => v
   );
 }
 
-/** Reiter "Einfügen": Tabelle (Bilder sowie Kopf- und Fußzeile folgen in den nächsten Schritten) */
-export function InsertTab({ editor, setup }: { editor: Editor | null; setup: PageSetup }) {
+/** Reiter "Einfügen": Tabelle und Bild */
+export function InsertTab({ editor, setup, onError }: { editor: Editor | null; setup: PageSetup; onError: (message: string) => void }) {
+  const fileInput = useRef<HTMLInputElement>(null);
   const inTable = useEditorState({ editor, selector: ({ editor }) => editor?.isActive("table") ?? false }) ?? false;
   const contentWidth = twipsToPx(setup.width - setup.marginLeft - setup.marginRight);
 
+  const pickImage = async (file: File | undefined) => {
+    if (!file || !editor) return;
+    try {
+      insertImage(editor, await loadImageFile(file), contentWidth);
+    } catch (e) {
+      onError(e instanceof ImageError ? e.message : "Das Bild konnte nicht eingefügt werden.");
+    }
+  };
+
   return (
+    <>
     <RibbonGroup label="Tabellen">
       <div className="rb-row rb-row-big">
         {/* Tabellen lassen sich nicht ineinander schachteln (wie in den Zellen von Word-Dateien, die wir schreiben) */}
@@ -56,5 +68,22 @@ export function InsertTab({ editor, setup }: { editor: Editor | null; setup: Pag
         </RibbonBigDropdown>
       </div>
     </RibbonGroup>
+    <RibbonGroup label="Illustrationen">
+      <div className="rb-row rb-row-big">
+        <RibbonBigButton icon={ImagePlus} label="Bild" disabled={!editor} onClick={() => fileInput.current?.click()} />
+        <input
+          ref={fileInput}
+          type="file"
+          accept="image/png,image/jpeg,image/gif,image/bmp,image/webp,image/svg+xml"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            void pickImage(file);
+          }}
+        />
+      </div>
+    </RibbonGroup>
+    </>
   );
 }

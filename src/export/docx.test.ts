@@ -216,6 +216,33 @@ describe("Word-Export", () => {
     });
   });
 
+  describe("Bilder", () => {
+    // 1 × 1 Pixel, PNG
+    const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==";
+    const image = (attrs: Record<string, unknown> = {}): JSONContent => ({ type: "image", attrs: { src: PNG, alt: "Logo", width: 200, height: 100, ...attrs } });
+
+    it("legt das Bild in die Datei und gibt ihm die Größe in EMU (1 px = 9525 EMU)", async () => {
+      const f = await files(doc(p("a"), image(), p("b")));
+      expect(Object.keys(f.zip.files).some((n) => n.startsWith("word/media/"))).toBe(true);
+      expect(f.document).toContain('<wp:extent cx="1905000" cy="952500"/>');
+      expect(f.document).toContain('descr="Logo"');
+    });
+
+    it("setzt das Bild in einen eigenen Absatz mit einfachem Zeilenabstand und der gewählten Ausrichtung", async () => {
+      const f = await files(doc(image({ textAlign: "center" })));
+      const para = /<w:p>[\s\S]*?<\/w:p>/.exec(f.document)?.[0] ?? "";
+      expect(para).toContain('<w:jc w:val="center"/>');
+      expect(para).toMatch(/w:line="240"/);
+      expect(para).toContain("<w:drawing>");
+    });
+
+    it("lehnt Formate ab, die Word nicht kennt, statt das Bild wegzulassen", async () => {
+      await expect(buildDocx(doc(image({ src: "data:image/webp;base64,AAAA" })), DEFAULT_PAGE_SETUP)).rejects.toThrow(/Format/);
+      await expect(buildDocx(doc(image({ src: null })), DEFAULT_PAGE_SETUP)).rejects.toThrow(/Bilddaten/);
+      await expect(buildDocx(doc(image({ width: 0 })), DEFAULT_PAGE_SETUP)).rejects.toThrow(/Größe/);
+    });
+  });
+
   it("schreibt die Dokumenteigenschaften", async () => {
     const f = await files(doc(p("x")));
     const core = (await f.zip.file("docProps/core.xml")?.async("string")) ?? "";

@@ -415,3 +415,31 @@
   font-size: 0.78rem;
   white-space: nowrap;
 }
+
+/* Zahlen- und Textfelder im Menüband (Bildbreite, Alternativtext) */
+.rb-input {
+  width: 64px;
+  height: 28px;
+  padding: 0 0.55rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-sidebar);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.rb-input:hover,
+.rb-input:focus-visible {
+  border-color: var(--border-strong-hover);
+}
+
+.rb-input.rb-alt {
+  width: 220px;
+}
+
+.rb-readout {
+  font-variant-numeric: tabular-nums;
+}

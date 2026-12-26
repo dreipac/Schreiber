@@ -236,5 +236,5 @@ export function useDocumentFile({ editor, setup, setSetup }: Options) {
     return () => void unlisten.then((off) => off());
   }, []);
 
-  return { name, path, dirty, status, question, answer, newDocument, openDocument, save, saveAs, exportWord };
+  return { name, path, dirty, status, question, answer, newDocument, openDocument, save, saveAs, exportWord, fail };
 }

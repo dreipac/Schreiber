@@ -81,6 +81,20 @@ interface Ctx {
 /** Block des Dokuments: Absatz oder Tabelle */
 type Block = Docx.Paragraph | Docx.Table;
 
+/** Bilder, die Word aus einer Data-URL lesen kann: Typ in der .docx und Typ in der Data-URL */
+const IMAGE_TYPES: Record<string, "png" | "jpg" | "gif" | "bmp"> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/bmp": "bmp" };
+
+/** Zerlegt eine Data-URL in Typ und Bytes */
+function decodeDataUrl(src: string): { type: "png" | "jpg" | "gif" | "bmp"; data: Uint8Array } {
+  const match = /^data:([^;,]+);base64,(.*)$/s.exec(src);
+  const type = match ? IMAGE_TYPES[match[1]] : undefined;
+  if (!match || !type) throw new Error("Ein Bild liegt in einem Format vor, das Word nicht kennt (erlaubt: PNG, JPEG, GIF, BMP).");
+  const binary = atob(match[2]);
+  const data = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) data[i] = binary.charCodeAt(i);
+  return { type, data };
+}
+
 /** Entfernt Steuerzeichen, die in XML nicht erlaubt sind */
 const clean = (text: string) => text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "");
 
@@ -239,6 +253,33 @@ function listBlocks(ctx: Ctx, list: JSONContent, nesting: Nesting, out: Block[])
   }
 }
 
+// --- Bilder --------------------------------------------------------------------------------------
+
+/**
+ * Ein Bild steht in Word in einem eigenen Absatz mit einfachem Zeilenabstand (der Zeilenabstand 1,08 würde die Zeile
+ * mit dem Bild entsprechend höher machen). Die Größe geht in px bei 96 dpi hinein, die Bibliothek rechnet sie in EMU um.
+ */
+function imageParagraph(ctx: Ctx, node: JSONContent): Docx.Paragraph {
+  const { src, alt, width, height } = node.attrs ?? {};
+  if (typeof src !== "string") throw new Error("Ein Bild hat keine Bilddaten.");
+  const w = Number(width);
+  const h = Number(height);
+  if (!(w > 0 && h > 0)) throw new Error("Ein Bild hat keine Größe.");
+  const { type, data } = decodeDataUrl(src);
+  return new ctx.d.Paragraph({
+    alignment: alignmentOf(ctx, node),
+    spacing: { line: 240, lineRule: ctx.d.LineRuleType.AUTO },
+    children: [
+      new ctx.d.ImageRun({
+        type,
+        data,
+        transformation: { width: w, height: h },
+        altText: { name: typeof alt === "string" && alt ? alt : "Bild", description: typeof alt === "string" ? alt : "", title: "" },
+      }),
+    ],
+  });
+}
+
 // --- Tabellen ------------------------------------------------------------------------------------
 
 const px2twips = (px: number) => Math.round(px * 15);
@@ -347,6 +388,8 @@ function blocks(ctx: Ctx, doc: JSONContent): Block[] {
       out.push(new ctx.d.Paragraph({ ...paragraphOptions(ctx, node), heading: level === 1 ? H.HEADING_1 : level === 2 ? H.HEADING_2 : H.HEADING_3 }));
     } else if (node.type === "bulletList" || node.type === "orderedList") {
       listBlocks(ctx, node, { depth: 0, bullet: 0, ordered: 0 }, out);
+    } else if (node.type === "image") {
+      out.push(imageParagraph(ctx, node));
     } else if (node.type === "table") {
       // Zwei Tabellen direkt hintereinander würde Word zu einer machen; dazwischen steht ein Absatz
       if (out[out.length - 1] instanceof ctx.d.Table) out.push(new ctx.d.Paragraph({}));
