@@ -62,7 +62,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   /* Ein Stück heller als die Kartenfarbe, damit sie sich vom Hintergrund abhebt */
-  background-color: color-mix(in srgb, var(--bg-card) 92%, var(--text));
+  background-color: color-mix(in srgb, var(--bg-card) 96%, var(--text));
   overflow-x: auto;
   overflow-y: hidden;
 }
