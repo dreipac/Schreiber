@@ -10,7 +10,7 @@ Phase 1 (Schreiben) und Phase 2 (Speichern und Export) sind gebaut.
 
 Phase 1: A4-Seiten mit echten Umbrüchen, Menüband mit Start und Layout, Absatzformate (Standard, Überschrift 1 bis 3), fett, kursiv, unterstrichen, Schriftart und -größe, Listen mit Ebenen, Ausrichtung, Rückgängig und Wiederholen, Seitenränder (Normal, Schmal, Mäßig, Breit), Statusleiste mit Seite und Wörtern. Der Plan steht in [docs/PLAN.md](docs/PLAN.md).
 
-Phase 2: Reiter „Datei“ mit Neu, Öffnen, Speichern, Speichern unter (Strg+N, O, S, Umschalt+S) und Export als Word. Das eigene Format ist `.schreiber` (JSON mit Dokument und Seiteneinrichtung). Ungespeicherte Änderungen zeigt ein Punkt neben dem Namen; beim Verwerfen und beim Schließen fragt die App nach. Der Export nach `.docx` baut Word-Dateien direkt aus dem Dokument (echte Überschriften und Listen, Papier und Ränder in Twips).
+Phase 2: „Datei“ öffnet wie in Word eine eigene Ansicht über Menüband und Seite (Seitenleiste links, Optionen unten) mit Neu, Öffnen, Speichern, Speichern unter (Strg+N, O, S, Umschalt+S) und Export als Word. Das eigene Format ist `.schreiber` (JSON mit Dokument und Seiteneinrichtung). Ungespeicherte Änderungen zeigt ein Punkt neben dem Namen; beim Verwerfen und beim Schließen fragt die App nach. Der Export nach `.docx` baut Word-Dateien direkt aus dem Dokument (echte Überschriften und Listen, Papier und Ränder in Twips).
 
 Noch nicht dabei: Import von `.docx` (Phase 4), Tabellen, Bilder, Kopf- und Fußzeile (Phase 3), Zoom, Textfarbe, Links.
 
@@ -48,6 +48,7 @@ Im Entwicklungsmodus gibt es in der Browser-Konsole Prüfhelfer: `__fill(24)` un
 | `src/components/layout/` | Titelleiste mit Fenstersteuerung |
 | `src/components/ribbon/` | Menüband (Start, Layout) und Formatvorlagen |
 | `src/components/statusbar/` | Statusleiste |
+| `src/components/backstage/` | Datei-Ansicht mit Seitenleiste; noch nicht programmierte Funktionen als Platzhalter („Bald“) |
 | `src/document/` | Dateiformat `.schreiber`, Öffnen und Speichern, Zustand des geöffneten Dokuments |
 | `src/export/` | Export nach `.docx` |
 | `tests/compare/` | Vergleichstest Editor gegen LibreOffice |

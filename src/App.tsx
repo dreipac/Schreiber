@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { TitleBar } from "./components/layout/TitleBar";
+import { Backstage } from "./components/backstage/Backstage";
 import { Ribbon } from "./components/ribbon/Ribbon";
 import { StatusBar } from "./components/statusbar/StatusBar";
 import { ConfirmDialog } from "./components/ui/ConfirmDialog";
@@ -30,13 +31,24 @@ export default function App() {
   const [pages, setPages] = useState(1);
   const editor = useDocumentEditor({ setup, onPages: setPages });
   const doc = useDocumentFile({ editor, setup, setSetup });
+  const [fileOpen, setFileOpen] = useState(false);
+  const appRef = useRef<HTMLDivElement>(null);
+  const closeFile = useCallback(() => setFileOpen(false), []);
+
+  // Solange die Datei-Ansicht offen ist, bleibt der Rest für Tastatur und Maus unerreichbar
+  useEffect(() => {
+    const rest = Array.from(appRef.current?.children ?? []).filter((el) => !el.matches("header, .backstage"));
+    rest.forEach((el) => el.toggleAttribute("inert", fileOpen));
+    return () => rest.forEach((el) => el.removeAttribute("inert"));
+  }, [fileOpen]);
 
   return (
-    <div className={`app${maximized ? " maximized" : ""}`}>
+    <div ref={appRef} className={`app${maximized ? " maximized" : ""}`}>
       <TitleBar title={doc.name} modified={doc.dirty} />
-      <Ribbon editor={editor} setup={setup} onSetup={setSetup} file={doc} />
+      <Ribbon editor={editor} setup={setup} onSetup={setSetup} onOpenFile={() => setFileOpen(true)} />
       <EditorSurface editor={editor} setup={setup} pages={pages} />
       <StatusBar editor={editor} setup={setup} pages={pages} message={doc.status} />
+      {fileOpen && <Backstage doc={doc} setup={setup} pages={pages} onClose={closeFile} />}
       {doc.question && <ConfirmDialog title={doc.question.title} message={doc.question.message} choices={doc.question.choices} onChoose={doc.answer} />}
     </div>
   );
