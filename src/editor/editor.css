@@ -326,7 +326,7 @@
   position: absolute;
   inset: 0;
   z-index: 2;
-  background-color: rgba(100, 108, 255, 0.28);
+  background-color: color-mix(in srgb, var(--accent) 28%, transparent);
   pointer-events: none;
 }
 

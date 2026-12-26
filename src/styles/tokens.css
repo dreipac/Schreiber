@@ -1,4 +1,4 @@
-/* Übernommen aus dem Wissenszentrum (src/styles/tokens.css). Werte hier nur ändern, wenn sie dort auch geändert werden. */
+/* Übernommen aus dem Wissenszentrum (src/styles/tokens.css). Eigene Abweichung in Schreiber: der Akzent ist ein ruhiges Blau (dort Indigo), dazu die Farben der Titelleiste. */
 /*
  * Globale Design-Tokens. Alle Farben der App laufen über diese Variablen – nie Hex-Werte direkt in Komponenten
  * verwenden. Es gibt zwei Schemas mit denselben Namen: Dunkel (Standard) und Hell. Das helle gilt für die ganze App,
@@ -59,7 +59,15 @@
   --text-faint: #6b6b6b;
 
   /* Akzent & Status */
-  --accent: #646cff;
+  --accent: #6ba3ff;
+
+  /* Titelleiste: ein ruhiges Pastellblau mit dunkler Schrift */
+  --titlebar-bg: #a9c4ec;
+  --titlebar-text: #1c2a42;
+  --titlebar-muted: #44597d;
+  --titlebar-field: rgba(255, 255, 255, 0.5);
+  --titlebar-field-hover: rgba(255, 255, 255, 0.72);
+  --titlebar-wash: 28, 42, 66;
   --positive: #4ade80;
   --negative: #ff6b6b;
   --warning: #fbbf24;
@@ -142,7 +150,11 @@
   --text-muted: #6a6a64;
   --text-faint: #96968e;
 
-  --accent: #4f56e6;
+  --accent: #3b72d9;
+
+  --titlebar-bg: #cfe0f6;
+  --titlebar-field: rgba(255, 255, 255, 0.6);
+  --titlebar-field-hover: rgba(255, 255, 255, 0.85);
   --positive: #1f9d55;
   --negative: #d64545;
   --warning: #c98a0a;

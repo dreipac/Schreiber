@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import type { PageSetup } from "../../editor/page";
 import { HeaderFooterTab, type HeaderFooterActions } from "./HeaderFooterTab";
@@ -54,9 +54,35 @@ export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFoot
     if (gone) setTab("start");
   }, [gone]);
 
+  // Der Balken unter dem aktiven Reiter: Lage und Breite des Reiter-Textes, mit Übergang beim Wechsel
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const [bar, setBar] = useState<{ x: number; w: number } | null>(null);
+  const [barReady, setBarReady] = useState(false);
+  const tabKey = tabs.map((t) => t.id).join();
+  useLayoutEffect(() => {
+    const root = tabsRef.current;
+    if (!root) return;
+    const measure = () => {
+      const el = root.querySelector<HTMLElement>(".rb-tab.active");
+      if (!el) return setBar(null);
+      const pad = parseFloat(getComputedStyle(el).paddingLeft) || 0;
+      setBar({ x: el.offsetLeft + pad, w: el.offsetWidth - 2 * pad });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [shown, tabKey]);
+  useEffect(() => {
+    if (bar && !barReady) {
+      const frame = requestAnimationFrame(() => setBarReady(true));
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [bar, barReady]);
+
   return (
     <div className="ribbon">
-      <div className="rb-tabs" role="tablist" aria-label="Menüband">
+      <div ref={tabsRef} className="rb-tabs" role="tablist" aria-label="Menüband">
         <button type="button" role="tab" aria-selected={false} className="rb-tab" aria-haspopup="dialog" onClick={onOpenFile}>
           Datei
         </button>
@@ -72,6 +98,7 @@ export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFoot
             {t.label}
           </button>
         ))}
+        {bar && <span className={`rb-indicator${barReady ? " ready" : ""}`} style={{ width: bar.w, transform: `translateX(${bar.x}px)` }} aria-hidden="true" />}
       </div>
       <div className="rb-body" role="tabpanel">
         {shown === "start" ? (

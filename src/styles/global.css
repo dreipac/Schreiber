@@ -42,7 +42,7 @@ button {
 }
 
 ::selection {
-  background-color: rgba(100, 108, 255, 0.35);
+  background-color: color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 ::-webkit-scrollbar {

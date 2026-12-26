@@ -5,8 +5,8 @@
   justify-content: space-between;
   height: var(--titlebar-height);
   flex-shrink: 0;
-  background-color: var(--bg-sidebar);
-  border-bottom: 1px solid var(--border);
+  background-color: var(--titlebar-bg);
+  color: var(--titlebar-text);
   user-select: none;
 }
 
@@ -31,11 +31,6 @@
   user-select: none;
 }
 
-.brand-name {
-  font-size: 0.82rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-}
 
 .titlebar-search {
   position: absolute;
@@ -47,18 +42,24 @@
   width: 380px;
   height: 24px;
   padding: 0 0.6rem;
-  border: 1px solid var(--border-soft);
+  border: 1px solid rgba(var(--titlebar-wash), 0.12);
   border-radius: var(--radius-md);
-  background-color: var(--bg-app);
-  color: var(--text-faint);
+  background-color: var(--titlebar-field);
+  color: var(--titlebar-muted);
   font-size: 0.78rem;
   cursor: pointer;
   transition: border-color 0.15s, color 0.15s;
 }
 
 .titlebar-search:hover {
-  border-color: var(--border-strong-hover);
-  color: var(--text-muted);
+  border-color: rgba(var(--titlebar-wash), 0.25);
+  background-color: var(--titlebar-field-hover);
+  color: var(--titlebar-text);
+}
+
+.titlebar-search .kbd {
+  border-color: rgba(var(--titlebar-wash), 0.2);
+  color: var(--titlebar-muted);
 }
 
 .titlebar-search span:nth-child(2) {
@@ -96,14 +97,14 @@
   height: 100%;
   border: none;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--titlebar-muted);
   cursor: pointer;
   transition: background-color 0.12s, color 0.12s;
 }
 
 .window-control:hover {
-  background-color: rgba(var(--wash), 0.08);
-  color: var(--text);
+  background-color: rgba(var(--titlebar-wash), 0.12);
+  color: var(--titlebar-text);
 }
 
 .window-control.close:hover {
@@ -111,27 +112,35 @@
   color: #ffffff;
 }
 
-/* Schreiber: Dokumentname mittig, Umschalter fürs Farbschema */
+/* Schreiber: Logo und Dateiname links, Umschalter fürs Farbschema */
+.titlebar-brand {
+  min-width: 0;
+  max-width: 28%;
+}
+
 .titlebar-doc {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  max-width: 40%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.8rem;
-  color: var(--text-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
 }
 
 .titlebar-theme {
   width: 26px;
   height: 26px;
   margin-right: 0.5rem;
+  color: var(--titlebar-muted);
+}
+
+.titlebar-theme:hover {
+  background-color: rgba(var(--titlebar-wash), 0.12);
+  color: var(--titlebar-text);
 }
 
 .titlebar-modified {
   font-size: 0.6rem;
   vertical-align: 1px;
-  color: var(--text-faint);
+  color: var(--titlebar-muted);
 }

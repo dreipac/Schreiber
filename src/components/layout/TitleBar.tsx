@@ -1,5 +1,5 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Minus, Moon, Square, Sun, X } from "lucide-react";
+import { Minus, Moon, Search, Square, Sun, X } from "lucide-react";
 import { useAppTheme } from "../../lib/appTheme";
 import { Logo } from "../ui/Logo";
 import "./TitleBar.css";
@@ -22,21 +22,22 @@ export function TitleBar({ title, modified }: TitleBarProps) {
     <header className="titlebar" data-tauri-drag-region>
       <div className="titlebar-brand" data-tauri-drag-region>
         <Logo size={20} className="brand-logo" />
-        <span className="brand-name" data-tauri-drag-region>
-          Schreiber
-        </span>
-      </div>
-
-      {title && (
         <span className="titlebar-doc" data-tauri-drag-region>
-          {title}
+          {title || "Schreiber"}
           {modified && (
             <span className="titlebar-modified" title="Ungespeicherte Änderungen" aria-label="Ungespeicherte Änderungen">
               {" ●"}
             </span>
           )}
         </span>
-      )}
+      </div>
+
+      {/* Wie im Wissenszentrum: Suche und Befehle in der Mitte. Noch ohne Funktion. */}
+      <button type="button" className="titlebar-search" aria-label="Suchen oder Befehl eingeben" title="Folgt in einer späteren Phase">
+        <Search size={14} />
+        <span>Suchen oder Befehl eingeben …</span>
+        <span className="kbd">Strg K</span>
+      </button>
 
       <div className="titlebar-end">
         <button

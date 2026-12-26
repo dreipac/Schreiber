@@ -6,8 +6,9 @@
   user-select: none;
 }
 
-/* ---------- Reiter: Text mit einer Linie darunter, die beim aktiven Reiter hell ist ---------- */
+/* ---------- Reiter: nur Text; ein Balken in Akzentfarbe gleitet unter den aktiven Reiter ---------- */
 .rb-tabs {
+  position: relative;
   display: flex;
   gap: 0.25rem;
   padding: 0.25rem 0.25rem 0.55rem;
@@ -25,32 +26,30 @@
   transition: color 0.15s;
 }
 
-.rb-tab::after {
-  content: "";
-  position: absolute;
-  left: 0.7rem;
-  right: 0.7rem;
-  bottom: 0;
-  height: 2px;
-  border-radius: 999px;
-  background-color: var(--border-strong);
-  transition: background-color 0.15s;
-}
-
-.rb-tab:hover {
-  color: var(--text);
-}
-
-.rb-tab:hover::after {
-  background-color: var(--border-strong-hover);
-}
-
+.rb-tab:hover,
 .rb-tab.active {
   color: var(--text);
 }
 
-.rb-tab.active::after {
-  background-color: var(--text);
+.rb-indicator {
+  position: absolute;
+  left: 0;
+  bottom: 0.55rem;
+  height: 2px;
+  border-radius: 999px;
+  background-color: var(--accent);
+  pointer-events: none;
+}
+
+/* Erst nach der ersten Messung gleiten, sonst fährt der Balken beim Start von links herein */
+.rb-indicator.ready {
+  transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), width 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rb-indicator.ready {
+    transition: none;
+  }
 }
 
 /* ---------- Werkzeugkarte ---------- */
