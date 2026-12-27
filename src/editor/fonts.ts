@@ -1,6 +1,7 @@
 /**
  * Die Schriften des Dokuments. Die Namen sind die der Word-Schriften; gezeichnet werden sie mit freien Schriften
- * gleicher Maße (siehe fonts.css).
+ * gleicher Maße (siehe fonts.css). Ausnahme ist Inter: Sie heißt auch in der .docx so und wird in Word nur gezeichnet,
+ * wenn sie dort installiert ist; sonst setzt Word eine andere Schrift ein, und Zeilen und Seiten brechen anders um.
  *
  * `lineFactor` ist die Zeilenhöhe der Schrift bei "einfachem" Zeilenabstand, als Vielfaches der Schriftgröße. Word
  * nimmt dafür Ascent + Descent + Zeilenabstand aus der Schrift selbst; der Browser würde eigene Werte nehmen. Damit
@@ -18,6 +19,8 @@ export interface DocFont {
 export const DOC_FONTS: DocFont[] = [
   { name: "Calibri", generic: "sans-serif", lineFactor: 1.2207, spaceEm: 0.2261 },
   { name: "Arial", generic: "sans-serif", lineFactor: 1.1499, spaceEm: 0.2778 },
+  // Keine Word-Schrift: Inter wird mitgeliefert (siehe tokens.css). Maße: Ascent 1984 + Descent 494 bei 2048 Einheiten, Leerzeichen 576.
+  { name: "Inter", generic: "sans-serif", lineFactor: 1.21, spaceEm: 0.2813 },
   { name: "Times New Roman", generic: "serif", lineFactor: 1.1499, spaceEm: 0.25 },
   { name: "Cambria", generic: "serif", lineFactor: 1.1719, spaceEm: 0.22 },
   { name: "Courier New", generic: "monospace", lineFactor: 1.1328, spaceEm: 0.6001 },
