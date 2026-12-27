@@ -48,6 +48,8 @@ export interface BlockBox {
   widowControl?: boolean;
   /** Beginnt immer oben auf einer Seite ("Seitenumbruch davor", Strg+Eingabe) */
   breakBefore?: boolean;
+  /** Darf unten über den Rand ragen, wenn er noch auf der Seite beginnt (leerer Absatz, der nur den Seitenumbruch trägt) */
+  mayOverflow?: boolean;
 }
 
 export interface PageGeometry {
@@ -158,7 +160,8 @@ export function paginate(blocks: BlockBox[], g: PageGeometry): Layout {
     // Ein Block mit "Seitenumbruch davor" beginnt eine Seite, auch wenn die Zeile noch passen würde
     const forced = i !== first && items[i].idx === 0 && blocks[items[i].block].breakBefore === true;
     // Die erste Zeile einer Seite bleibt immer, auch wenn sie höher ist als die Seite
-    if (!forced && (i === first || line.bottom + shift <= pageTop(page) + content + EPS)) {
+    const end = blocks[items[i].block].mayOverflow ? line.top : line.bottom;
+    if (!forced && (i === first || end + shift <= pageTop(page) + content + EPS)) {
       itemPage[i] = page;
       i++;
       continue;

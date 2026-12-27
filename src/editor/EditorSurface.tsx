@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { EditorContent, type Editor } from "@tiptap/react";
 import { HeaderFooterLayer } from "./HeaderFooterLayer";
 import { PageRuler } from "./PageRuler";
+import { ShapeLayer } from "./ShapeLayer";
 import type { HeaderFooter, HeaderFooterPart, Zone } from "./headerFooter";
 import { PAGE_GAP_PX, layoutScale, pageCssVars, stackHeight, twipsToPx, type PageSetup } from "./page";
 import { styleCssVars, type DocStyles } from "./styles";
@@ -103,6 +104,8 @@ export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, st
             </div>
           ))}
         </div>
+
+        <ShapeLayer editor={editor} wrap={wrap} />
 
         <HeaderFooterLayer editor={editor} hfEditor={hfEditor} setup={setup} headerFooter={headerFooter} pages={pages} editing={editing} onEditZone={onEditZone} onHeights={onHeights} />
       </div>

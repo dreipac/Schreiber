@@ -9,6 +9,9 @@ export interface HeaderFooterActions {
   editing: { part: HeaderFooterPart; zone: Zone; page: number } | null;
   hasHeader: boolean;
   hasFooter: boolean;
+  /** "Erste Seite anders" ist eingeschaltet */
+  differentFirst: boolean;
+  toggleFirst: () => void;
   /** Teil zum Bearbeiten öffnen (auf Seite 1) */
   edit: (part: HeaderFooterPart, zone?: Zone) => void;
   /** Bearbeiten beenden, zurück zum Text */
@@ -46,8 +49,8 @@ export function HeaderFooterTab({ actions, hfEditor }: { actions: HeaderFooterAc
 
       <RibbonGroup label="Optionen">
         <RibbonRow>
-          <button type="button" className="rb-btn rb-wide rb-soon" disabled title="Folgt in einer späteren Phase">
-            Erste Seite anders <span className="rb-badge">Bald</span>
+          <button type="button" className={`rb-btn rb-wide${actions.differentFirst ? " active" : ""}`} aria-pressed={actions.differentFirst} title="Die erste Seite (Titelblatt) hat eigene Kopf- und Fußzeile" onClick={actions.toggleFirst}>
+            Erste Seite anders
           </button>
         </RibbonRow>
         <RibbonRow>

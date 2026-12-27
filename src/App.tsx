@@ -8,7 +8,7 @@ import { StatusBar } from "./components/statusbar/StatusBar";
 import { ConfirmDialog } from "./components/ui/ConfirmDialog";
 import { useDocumentFile } from "./document/useDocumentFile";
 import { EditorSurface } from "./editor/EditorSurface";
-import { EMPTY_HEADER_FOOTER, HEADER_DISTANCE_TWIPS, PAGE_NUMBER_PRESETS, ZONES, hasContent, normalizePart, zones, type HeaderFooter, type HeaderFooterPart, type PartContent, type Zone } from "./editor/headerFooter";
+import { EMPTY_HEADER_FOOTER, HEADER_DISTANCE_TWIPS, PAGE_NUMBER_PRESETS, ZONES, hasContent, normalizeHeaderFooter, pairOfPage, updatePage, zones, type HeaderFooter, type HeaderFooterPart, type PartContent, type Zone } from "./editor/headerFooter";
 import { DEFAULT_PAGE_SETUP, MAX_ZOOM, MIN_ZOOM, type PageSetup } from "./editor/page";
 import { DEFAULT_STYLES, type DocStyles } from "./editor/styles";
 import { useDocumentEditor } from "./editor/useDocumentEditor";
@@ -71,15 +71,16 @@ export default function App() {
   const exitEdit = useCallback(() => {
     setHfEdit(null);
     // Ein Teil ohne Inhalt gilt als nicht vorhanden (und schiebt den Text nicht)
-    setHeaderFooter((hf) => ({ header: normalizePart(hf.header), footer: normalizePart(hf.footer) }));
+    setHeaderFooter(normalizeHeaderFooter);
     // Ohne Scrollen: Die Schreibmarke steht irgendwo im Text, die Ansicht soll bleiben, wo sie ist
     editor?.commands.focus(null, { scrollIntoView: false });
   }, [editor]);
   const hfEditor = useHeaderFooterEditor({
     editing: hfEdit,
-    content: hfEdit ? (headerFooter[hfEdit.part]?.[hfEdit.zone] ?? null) : null,
+    content: hfEdit ? (pairOfPage(headerFooter, hfEdit.page)[hfEdit.part]?.[hfEdit.zone] ?? null) : null,
     pages,
-    onChange: (part, zone, content) => setHeaderFooter((hf) => ({ ...hf, [part]: { ...(hf[part] ?? zones({})), [zone]: content } as PartContent })),
+    onChange: (part, zone, content) =>
+      setHeaderFooter((hf) => updatePage(hf, hfEdit?.page ?? 0, (pair) => ({ [part]: { ...(pair[part] ?? zones({})), [zone]: content } as PartContent }))),
     onExit: exitEdit,
     onMove: (direction) => setHfEdit((at) => (at ? { ...at, zone: ZONES[(ZONES.indexOf(at.zone) + direction + ZONES.length) % ZONES.length] } : at)),
   });
@@ -92,11 +93,19 @@ export default function App() {
   const hfActions = useMemo(
     () => ({
       editing: hfEdit,
-      hasHeader: hasContent(headerFooter.header),
-      hasFooter: hasContent(headerFooter.footer),
-      edit: (part: HeaderFooterPart, zone: Zone = "left") => setHfEdit({ part, zone, page: 0 }),
+      hasHeader: hasContent(headerFooter.header) || hasContent(headerFooter.first?.header ?? null),
+      hasFooter: hasContent(headerFooter.footer) || hasContent(headerFooter.first?.footer ?? null),
+      differentFirst: !!headerFooter.first,
+      toggleFirst: () =>
+        setHeaderFooter((hf) => {
+          if (!hf.first) return { ...hf, first: { header: null, footer: null } };
+          const { first: _dropped, ...rest } = hf;
+          return rest;
+        }),
+      // Geöffnet wird die Kopf- oder Fußzeile, die auf den meisten Seiten steht (wenn es mehr als eine Seite gibt)
+      edit: (part: HeaderFooterPart, zone: Zone = "left") => setHfEdit((at) => ({ part, zone, page: at?.page ?? (headerFooter.first && pages > 1 ? 1 : 0) })),
       close: exitEdit,
-      remove: (part: HeaderFooterPart) => setHeaderFooter((hf) => ({ ...hf, [part]: null })),
+      remove: (part: HeaderFooterPart) => setHeaderFooter((hf) => ({ ...hf, [part]: null, ...(hf.first ? { first: { ...hf.first, [part]: null } } : {}) })),
       applyPreset: (id: string) => {
         const preset = PAGE_NUMBER_PRESETS.find((p) => p.id === id);
         if (!preset) return;
@@ -104,7 +113,7 @@ export default function App() {
         setHeaderFooter((hf) => ({ ...hf, [preset.part]: preset.content }));
       },
     }),
-    [hfEdit, headerFooter, exitEdit],
+    [hfEdit, headerFooter, exitEdit, pages],
   );
   // Die Gliederung links: Die Wahl bleibt auf diesem Rechner erhalten
   const [outlineOpen, setOutlineOpen] = useState(() => {

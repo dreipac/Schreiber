@@ -3,7 +3,8 @@ import { Table, TableCell, TableRow } from "@tiptap/extension-table";
 
 /**
  * Tabellen wie in Word: Zellen mit Rahmen, Spaltenbreiten in Twips (im Editor in px), verbundene Zellen, Zellenfarbe.
- * Eine Zelle enthält Absätze und Listen, keine Überschriften und keine verschachtelten Tabellen. Eine Tabelle ist nie
+ * Eine Zelle enthält Absätze, Listen und Bilder, keine Überschriften und keine verschachtelten Tabellen. Zellen können
+ * ohne Rahmen sein (aus Word übernommen, etwa für nebeneinander stehende Bilder). Eine Tabelle ist nie
  * das Letzte im Dokument: Word verlangt dahinter einen Absatz (siehe useDocumentEditor.ts).
  */
 
@@ -32,11 +33,16 @@ export const DocTableRow = TableRow.extend({
 });
 
 export const DocTableCell = TableCell.extend({
-  content: "(paragraph | bulletList | orderedList)+",
+  content: "(paragraph | bulletList | orderedList | image)+",
 
   addAttributes() {
     return {
       ...this.parent?.(),
+      borderless: {
+        default: false,
+        parseHTML: (el) => (el as HTMLElement).dataset.borderless === "true",
+        renderHTML: (attrs) => (attrs.borderless ? { "data-borderless": "true" } : {}),
+      },
       background: {
         default: null,
         parseHTML: (el) => (el as HTMLElement).dataset.fill ?? null,

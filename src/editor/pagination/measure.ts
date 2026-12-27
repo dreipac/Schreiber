@@ -280,7 +280,9 @@ export function measureBlocks(view: EditorView): BlockBox[] {
     const el = view.nodeDOM(pos);
     if (el instanceof HTMLElement) {
       const end = pos + node.nodeSize - 1;
-      blocks.push({ kind: "text", start: pos, end, lines: measureLines(view, el, pos, end, rootTop), ...blockRules(node) });
+      // Ein leerer Absatz unmittelbar vor einem Seitenumbruch trägt in Word nur den Umbruch
+      const mayOverflow = node.content.size === 0 && view.state.doc.nodeAt(pos + node.nodeSize)?.attrs.pageBreakBefore === true;
+      blocks.push({ kind: "text", start: pos, end, lines: measureLines(view, el, pos, end, rootTop), ...blockRules(node), ...(mayOverflow ? { mayOverflow } : {}) });
     }
     return false;
   });

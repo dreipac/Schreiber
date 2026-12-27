@@ -2,6 +2,7 @@ import { useEditorState, type Editor } from "@tiptap/react";
 import { ListPlus, RefreshCw, TableOfContents as TocIcon, Trash2 } from "lucide-react";
 import { hasToc } from "../../editor/extensions/TableOfContents";
 import { RibbonBigButton, RibbonBigDropdown, RibbonGroup } from "./RibbonParts";
+import { resetParaFormat } from "../../editor/extensions/ParagraphFormat";
 
 /** Wie "Text hinzufügen" in Word: die Ebene des aktuellen Absatzes im Verzeichnis */
 const LEVELS = [
@@ -74,8 +75,8 @@ export function ReferencesTab({ editor }: { editor: Editor | null }) {
                       close();
                       if (!editor) return;
                       const chain = editor.chain().focus();
-                      if (l.level === 0) chain.setParagraph().run();
-                      else chain.setHeading({ level: l.level }).run();
+                      if (l.level === 0) resetParaFormat(chain.setParagraph()).run();
+                      else resetParaFormat(chain.setHeading({ level: l.level })).run();
                     }}
                   >
                     <span>{l.label}</span>

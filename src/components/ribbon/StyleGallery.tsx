@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Pencil, RotateCcw } from "lucide-react";
 import type { Editor } from "@tiptap/react";
 import { DOC_FONTS, findFont, fontCss } from "../../editor/fonts";
+import { resetParaFormat } from "../../editor/extensions/ParagraphFormat";
 import { sampleLabel } from "../../editor/numbering";
 import { DEFAULT_STYLES, STYLE_LABELS, sameStyle, type DocStyles, type StyleDef, type StyleId } from "../../editor/styles";
 import { StyleDialog } from "./StyleDialog";
@@ -11,9 +12,10 @@ import type { ParagraphStyle } from "./useRibbonState";
 const SHORTCUTS: Record<StyleId, string> = { paragraph: "Strg+Alt+0", h1: "Strg+Alt+1", h2: "Strg+Alt+2", h3: "Strg+Alt+3" };
 
 function apply(editor: Editor, style: ParagraphStyle) {
+  // Wie in Word nimmt das Zuweisen einer Vorlage eigene Abstände und Einzüge der Absätze weg
   const chain = editor.chain().focus();
-  if (style === "paragraph") chain.setParagraph().run();
-  else chain.setHeading({ level: Number(style[1]) as 1 | 2 | 3 }).run();
+  if (style === "paragraph") resetParaFormat(chain.setParagraph()).run();
+  else resetParaFormat(chain.setHeading({ level: Number(style[1]) as 1 | 2 | 3 })).run();
 }
 
 /** Größe des Namens in der Galerie (px) bei der Schriftgröße von Word; eine geänderte Größe wirkt im Verhältnis dazu */

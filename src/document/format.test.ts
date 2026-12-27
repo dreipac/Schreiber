@@ -15,6 +15,8 @@ describe("Dateiformat", () => {
   it("schreibt und liest Kopf- und Fußzeile; Dateien ohne sie haben keine", () => {
     const headerFooter = { header: PAGE_NUMBER_PRESETS[3].content, footer: PAGE_NUMBER_PRESETS[2].content };
     expect(parseDocument(serializeDocument({ content: doc, page: DEFAULT_PAGE_SETUP, headerFooter, styles: DEFAULT_STYLES })).headerFooter).toEqual(headerFooter);
+    const titlePage = { ...headerFooter, first: { header: null, footer: null } };
+    expect(parseDocument(serializeDocument({ content: doc, page: DEFAULT_PAGE_SETUP, headerFooter: titlePage, styles: DEFAULT_STYLES })).headerFooter).toEqual(titlePage);
     const old = JSON.stringify({ format: "schreiber", version: 1, page: DEFAULT_PAGE_SETUP, content: doc });
     expect(parseDocument(old).headerFooter).toEqual(EMPTY_HEADER_FOOTER);
     expect(() => parseDocument(JSON.stringify({ format: "schreiber", version: 1, page: DEFAULT_PAGE_SETUP, content: doc, header: { type: "paragraph" } }))).toThrow(/Kopfzeile/);

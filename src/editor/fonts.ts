@@ -21,6 +21,9 @@ export const DOC_FONTS: DocFont[] = [
   { name: "Arial", generic: "sans-serif", lineFactor: 1.1499, spaceEm: 0.2778 },
   // Keine Word-Schrift: Inter wird mitgeliefert (siehe tokens.css). Maße: Ascent 1984 + Descent 494 bei 2048 Einheiten, Leerzeichen 576.
   { name: "Inter", generic: "sans-serif", lineFactor: 1.21, spaceEm: 0.2813 },
+  // Keine Word-Schrift: wird mitgeliefert (siehe fonts.css). Zeilenhöhe 1038 + 222 je 1000 Einheiten (die Schrift verlangt
+  // diese "typografischen" Maße); geprüft an den Seitenumbrüchen, die Word in einer Datei mit dieser Schrift gespeichert hat.
+  { name: "Eudoxus Sans", generic: "sans-serif", lineFactor: 1.26, spaceEm: 0.17 },
   { name: "Times New Roman", generic: "serif", lineFactor: 1.1499, spaceEm: 0.25 },
   { name: "Cambria", generic: "serif", lineFactor: 1.1719, spaceEm: 0.22 },
   { name: "Courier New", generic: "monospace", lineFactor: 1.1328, spaceEm: 0.6001 },

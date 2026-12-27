@@ -1,8 +1,8 @@
 import type { JSONContent } from "@tiptap/react";
 
 /**
- * Kopf- und Fußzeile. Beide gelten für alle Seiten des Dokuments (keine andere erste Seite, keine geraden und ungeraden
- * Seiten). Jede hat drei Platzhalter nebeneinander: links, Mitte, rechts. Ein Platzhalter enthält Absätze mit Text,
+ * Kopf- und Fußzeile. Sie gelten für alle Seiten des Dokuments; mit "Erste Seite anders" hat die erste Seite eigene (oft
+ * leere, für ein Titelblatt). Gerade und ungerade Seiten unterscheiden sich nicht. Jede hat drei Platzhalter nebeneinander: links, Mitte, rechts. Ein Platzhalter enthält Absätze mit Text,
  * Formatierung und den Feldern "Seitenzahl" und "Seitenanzahl"; bleibt er leer, bleibt die Stelle weiß. In Word ist das
  * ein Absatz mit zwei Tabulatoren (Mitte und rechter Rand), siehe src/export/docx.ts und src/import/docx.ts.
  */
@@ -15,9 +15,31 @@ export const ZONE_LABELS: Record<Zone, string> = { left: "links", center: "Mitte
 /** Der Inhalt von Kopf- oder Fußzeile: je Platzhalter ein Dokument aus Absätzen oder null (leer) */
 export type PartContent = Record<Zone, JSONContent | null>;
 
-export interface HeaderFooter {
+export interface PagePair {
   header: PartContent | null;
   footer: PartContent | null;
+}
+
+export interface HeaderFooter extends PagePair {
+  /** "Erste Seite anders": Kopf- und Fußzeile nur der ersten Seite; fehlt, wenn alle Seiten gleich sind */
+  first?: PagePair;
+}
+
+/** Kopf- und Fußzeile, die auf der Seite (ab 0) stehen */
+export function pairOfPage(hf: HeaderFooter, page: number): PagePair {
+  return page === 0 && hf.first ? hf.first : hf;
+}
+
+/** Ändert Kopf- und Fußzeile der Seite (ab 0), der erste Seite oder aller anderen */
+export function updatePage(hf: HeaderFooter, page: number, change: (pair: PagePair) => Partial<PagePair>): HeaderFooter {
+  if (page === 0 && hf.first) return { ...hf, first: { ...hf.first, ...change(hf.first) } };
+  return { ...hf, ...change(hf) };
+}
+
+/** Leere Teile gelten als nicht vorhanden; "Erste Seite anders" bleibt auch mit leerer erster Seite */
+export function normalizeHeaderFooter(hf: HeaderFooter): HeaderFooter {
+  const pair = (p: PagePair): PagePair => ({ header: normalizePart(p.header), footer: normalizePart(p.footer) });
+  return { ...pair(hf), ...(hf.first ? { first: pair(hf.first) } : {}) };
 }
 
 export const EMPTY_HEADER_FOOTER: HeaderFooter = { header: null, footer: null };

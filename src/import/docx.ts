@@ -1,11 +1,13 @@
 import type { JSONContent } from "@tiptap/react";
 import { DocumentFormatError } from "../document/format";
 import { TOC_EMPTY, TOC_TITLE } from "../editor/extensions/TableOfContents";
+import { PARA_KEYS, cleanPara, type ParaFormat } from "../editor/extensions/ParagraphFormat";
+import type { Shape } from "../editor/shapes";
 import { AUTO_COLOR } from "../editor/colors";
 import { clampSize, findFont } from "../editor/fonts";
 import { MAX_NUM_START, MAX_NUM_TEXT, type NumFollow, type NumFormat, type NumberingDef } from "../editor/numbering";
 import { EMPTY_HEADER_FOOTER, ZONES, normalizePart, zones, type HeaderFooter, type PartContent, type Zone } from "../editor/headerFooter";
-import { A4, type PageSetup } from "../editor/page";
+import { A4, DEFAULT_PAGE_SETUP, type PageSetup } from "../editor/page";
 import { DEFAULT_STYLES, type DocStyles, type StyleDef } from "../editor/styles";
 import { el, els, findDesc, isEl, parseXml, textOf, type XmlChild, type XmlElement } from "./xml";
 
@@ -72,6 +74,8 @@ interface ParaProps {
   indentRight?: number;
   firstLine?: number;
   lineRule?: string;
+  /** Kein Abstand zwischen Absätzen derselben Vorlage (Word: "Listenabsatz") */
+  contextual?: boolean;
   /** "Seitenumbruch davor" */
   pageBreakBefore?: boolean;
   /** Tabulatoren (Position in Twips, Art) */
@@ -84,6 +88,8 @@ interface StyleInfo {
   name: string;
   basedOn?: string;
   isDefault: boolean;
+  /** Tabellenvorlagen: ob sie Rahmen zeichnet (undefined: sagt nichts dazu) */
+  borders?: boolean;
   run: RunProps;
   para: ParaProps;
 }
@@ -101,6 +107,47 @@ const onOff = (e: XmlElement) => !["0", "false", "off"].includes(e.attrs["w:val"
 interface Theme {
   minor?: string;
   major?: string;
+  /** Farben des Designs (dk1, lt1, accent1, ...) als Hex */
+  colors?: Record<string, string>;
+}
+
+/** Die Farbnamen, die Formen benutzen, und wie sie im Design heißen */
+const THEME_ALIAS: Record<string, string> = { tx1: "dk1", bg1: "lt1", tx2: "dk2", bg2: "lt2" };
+
+/** Hellt eine Farbe auf oder dunkelt sie ab (a:lumMod und a:lumOff, in Tausendstel Prozent) */
+function luminance(hex: string, mod: number, off: number): string {
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const chroma = max - min;
+  const s = chroma === 0 ? 0 : chroma / (1 - Math.abs(2 * l - 1));
+  const h = chroma === 0 ? 0 : max === r ? ((g - b) / chroma + 6) % 6 : max === g ? (b - r) / chroma + 2 : (r - g) / chroma + 4;
+  const light = Math.min(1, Math.max(0, l * mod + off));
+  const c = (1 - Math.abs(2 * light - 1)) * s;
+  const x = c * (1 - Math.abs((h % 2) - 1));
+  const parts = h < 1 ? [c, x, 0] : h < 2 ? [x, c, 0] : h < 3 ? [0, c, x] : h < 4 ? [0, x, c] : h < 5 ? [x, 0, c] : [c, 0, x];
+  return parts.map((v) => Math.round((v + light - c / 2) * 255).toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+
+/** Die Farbe einer Zeichnung (a:srgbClr, a:schemeClr, a:sysClr, a:prstClr); null, wenn es keine einfache Farbe ist */
+function drawingColor(holder: XmlElement | undefined, theme: Theme): string | null {
+  const color = holder?.children.find((c): c is XmlElement => isEl(c) && /^a:(srgb|scheme|sys|prst)Clr$/.test(c.name));
+  if (!color) return null;
+  const val = color.attrs.val ?? "";
+  let hex: string | undefined;
+  if (color.name === "a:srgbClr") hex = val;
+  else if (color.name === "a:sysClr") hex = color.attrs.lastClr;
+  else if (color.name === "a:prstClr") hex = val === "black" ? "000000" : val === "white" ? "FFFFFF" : undefined;
+  else hex = theme.colors?.[THEME_ALIAS[val] ?? val];
+  if (!hex || !/^[0-9a-f]{6}$/i.test(hex)) return null;
+  const part = (name: string, fallback: number) => {
+    const v = el(color, name)?.attrs.val;
+    return v === undefined ? fallback : Number(v) / 100000;
+  };
+  const mod = part("a:lumMod", 1);
+  const off = part("a:lumOff", 0);
+  return mod === 1 && off === 0 ? hex.toUpperCase() : luminance(hex, mod, off);
 }
 
 function themeFont(ref: string | undefined, theme: Theme): string | undefined {
@@ -172,6 +219,8 @@ function readPara(pPr: XmlElement | undefined): ParaProps {
   }
   const tabs = els(el(pPr, "w:tabs"), "w:tab");
   if (tabs.length) p.tabs = tabs.map((t) => ({ pos: Number(t.attrs["w:pos"]) || 0, type: t.attrs["w:val"] ?? "left" }));
+  const contextual = el(pPr, "w:contextualSpacing");
+  if (contextual) p.contextual = onOff(contextual);
   const pageBreak = el(pPr, "w:pageBreakBefore");
   if (pageBreak) p.pageBreakBefore = onOff(pageBreak);
   const outline = el(pPr, "w:outlineLvl")?.attrs["w:val"];
@@ -198,6 +247,16 @@ function readPara(pPr: XmlElement | undefined): ParaProps {
     if (spacing.attrs["w:lineRule"] !== undefined) p.lineRule = spacing.attrs["w:lineRule"];
   }
   return p;
+}
+
+const SIDES = ["w:top", "w:left", "w:bottom", "w:right"];
+
+const drawn = (side: XmlElement) => !["nil", "none"].includes(side.attrs["w:val"] ?? "none");
+
+/** Ob Rahmenangaben (tblBorders) Linien zeichnen; undefined, wenn es keine gibt */
+function visibleBorders(borders: XmlElement | undefined): boolean | undefined {
+  if (!borders) return undefined;
+  return borders.children.some((c) => isEl(c) && drawn(c));
 }
 
 // --- Schriften -----------------------------------------------------------------------------------
@@ -346,6 +405,8 @@ interface Walk {
   flush: () => void;
   /** Leerraum am Anfang des nächsten Textes weglassen (hinter einer Überschriftennummer, die schon ein Leerzeichen hat) */
   trimLead?: boolean;
+  /** Formen, die an diesem Absatz verankert sind */
+  shapes: Shape[];
 }
 
 const FLAGS: [string, string][] = [
@@ -360,16 +421,16 @@ const FLAGS: [string, string][] = [
   ["comments", "Kommentare"],
   ["shapes", "Formen, Diagramme, Textfelder und Gleichungen"],
   ["imageFormat", "Bilder in Formaten außer PNG, JPEG, GIF und BMP"],
-  ["imageInCell", "Bilder in Tabellen sowie in Kopf- und Fußzeile"],
+  ["imageInPart", "Bilder in Kopf- und Fußzeile"],
   ["floating", "Frei positionierte Bilder (sie stehen jetzt im Text)"],
   ["columnbreak", "Spaltenumbrüche"],
   ["sections", "Mehrere Abschnitte (es gelten die Seitenmaße des letzten)"],
   ["tabs", "Tabulatoren (sie werden zu Leerzeichen)"],
   ["numbering", "Nummerierung einzelner Überschriften, die von ihrer Formatvorlage abweicht (der Editor nummeriert alle Überschriften einer Vorlage gleich)"],
-  ["layout", "Absatzabstände, Einzüge und Zeilenabstände einzelner Absätze, die von ihrer Formatvorlage abweichen (der Editor kennt sie nur in den Formatvorlagen; genaue und Mindest-Zeilenabstände auch dort nicht)"],
+  ["layout", "Genaue und Mindest-Zeilenabstände sowie eigene Abstände und Einzüge in Kopf- und Fußzeile"],
   ["heading4", "Überschriften ab Ebene 4 (sie sind jetzt normaler Text)"],
     ["nestedTable", "Verschachtelte Tabellen (ihr Text steht jetzt in der äußeren Zelle)"],
-  ["headerFirst", "Andere Kopf- und Fußzeilen für die erste Seite oder gerade Seiten"],
+  ["headerEven", "Andere Kopf- und Fußzeilen für gerade Seiten"],
 ];
 
 class Importer {
@@ -388,6 +449,7 @@ class Importer {
   private media = new Map<string, Media>();
   readonly styles: DocStyles = { paragraph: { ...DEFAULT_STYLES.paragraph }, h1: { ...DEFAULT_STYLES.h1 }, h2: { ...DEFAULT_STYLES.h2 }, h3: { ...DEFAULT_STYLES.h3 } };
   private contentWidthPx = 624;
+  private page: PageSetup = DEFAULT_PAGE_SETUP;
   private counters = new Map<string, number>();
   private fields: FieldState[] = [];
   private tocStarted = false;
@@ -398,9 +460,16 @@ class Importer {
 
   setTheme(xml: XmlElement | undefined) {
     const scheme = findDesc(xml, "a:fontScheme");
+    const colors: Record<string, string> = {};
+    for (const c of findDesc(xml, "a:clrScheme")?.children ?? []) {
+      if (!isEl(c)) continue;
+      const hex = el(c, "a:srgbClr")?.attrs.val ?? el(c, "a:sysClr")?.attrs.lastClr;
+      if (hex) colors[c.name.replace(/^a:/, "")] = hex;
+    }
     this.theme = {
       minor: findDesc(el(scheme, "a:minorFont"), "a:latin")?.attrs.typeface,
       major: findDesc(el(scheme, "a:majorFont"), "a:latin")?.attrs.typeface,
+      colors,
     };
   }
 
@@ -420,6 +489,7 @@ class Importer {
         isDefault: s.attrs["w:default"] === "1" || s.attrs["w:default"] === "true",
         run: readRun(el(s, "w:rPr"), this.theme),
         para: readPara(el(s, "w:pPr")),
+        borders: visibleBorders(el(el(s, "w:tblPr"), "w:tblBorders")),
       };
       this.styleMap.set(id, info);
       if (info.type === "paragraph" && info.isDefault) this.defaultParaStyle = id;
@@ -455,8 +525,9 @@ class Importer {
     this.media = media;
   }
 
-  setContentWidth(twips: number) {
-    this.contentWidthPx = twips / 15;
+  setPage(page: PageSetup) {
+    this.page = page;
+    this.contentWidthPx = (page.width - page.marginLeft - page.marginRight) / 15;
   }
 
   /** Leitet die Formatvorlagen des Editors aus den Vorlagen der Datei ab (Standard und Überschrift 1 bis 3) */
@@ -840,30 +911,15 @@ class Importer {
     else if (level && level > 3 && mode === "body") this.flags.add("heading4");
 
     const base = kind === "heading" ? this.styles[`h${level}` as "h1"] : this.styles.paragraph;
-    // Bilder stehen in Word in Absätzen mit einfachem Zeilenabstand (der Export schreibt sie so); das ist keine Abweichung
-    if (!(para.numId && para.numId !== "0") && !findDesc(p, "w:drawing")) {
-      // Der Editor kennt Abstände, Einzüge und Zeilenabstand nur in den Formatvorlagen; in Tabellen und Kopfzeilen gilt kein
-      // Abstand und einfacher Zeilenabstand. Weicht der Absatz davon ab, gibt es einen Hinweis.
-      const tight = mode !== "body";
-      const want = { before: tight ? 0 : base.spaceBefore, after: tight ? 0 : base.spaceAfter, line: tight ? 240 : base.lineSpacing };
-      if (
-        (para.before ?? 0) !== want.before ||
-        (para.after ?? 0) !== want.after ||
-        (para.line ?? 240) !== want.line ||
-        (para.lineRule ?? "auto") !== "auto" ||
-        (para.indentLeft ?? 0) !== (mode === "part" ? 0 : base.indentLeft) ||
-        (para.indentRight ?? 0) !== (mode === "part" ? 0 : base.indentRight) ||
-        (para.firstLine ?? 0) !== (mode === "part" ? 0 : base.firstLine)
-      )
-        this.flags.add("layout");
-    }
     const paraRun = merge(this.docRun, this.chainRun(styleId));
     const insideToc = this.fields.some((f) => f.kind === "toc");
     this.tocStarted = false;
 
     const numbered = !!para.numId && para.numId !== "0" && kind !== "heading" && !!this.levelInfo(para.numId, para.ilvl ?? 0);
+    // Bilder stehen in Word in Absätzen mit einfachem Zeilenabstand (der Export schreibt sie so); das ist keine Abweichung
+    const own = findDesc(p, "pic:pic") || findDesc(p, "v:imagedata") ? {} : this.paraOverrides(para, base, mode, numbered);
     const attrs = (extra?: Record<string, unknown>) => {
-      const a: Record<string, unknown> = { ...extra };
+      const a: Record<string, unknown> = { ...extra, ...own };
       if (para.align && para.align !== "left") a.textAlign = para.align;
       if (mode === "part") a.__stops = this.tabStops(styleId, pPr);
       // Listeneinträge tragen keinen Umbruch; blocks() setzt dafür einen leeren Absatz davor
@@ -879,6 +935,7 @@ class Importer {
       mode,
       blocks: [],
       inline: [],
+      shapes: [],
       flush: () => {
         if (!walk.inline.length) return;
         walk.blocks.push(kind === "heading" ? { type: "heading", attrs: attrs({ level }), content: walk.inline } : { type: "paragraph", attrs: attrs(), content: walk.inline });
@@ -899,6 +956,11 @@ class Importer {
     this.inlineChildren(p.children, walk, attrs);
     walk.flush();
     if (walk.blocks.length === 0) walk.blocks.push(kind === "heading" ? { type: "heading", attrs: attrs({ level }) } : { type: "paragraph", attrs: attrs() });
+    if (walk.shapes.length) {
+      let anchor = walk.blocks.find((b) => b.type === "paragraph" || b.type === "heading");
+      if (!anchor) walk.blocks.unshift((anchor = { type: "paragraph", attrs: attrs() }));
+      anchor.attrs = { ...anchor.attrs, shapes: walk.shapes };
+    }
 
     // Liste?
     let list: ParagraphResult["list"];
@@ -911,6 +973,52 @@ class Importer {
 
     if (sectionBreak && mode === "body") this.breakPending = true;
     return { blocks: walk.blocks, list, dropped: insideToc || this.tocStarted, tocStarted: this.tocStarted, tocHeading };
+  }
+
+  /**
+   * Was der Absatz an Abständen, Zeilenabstand und Einzügen anders hat, als der Editor es bei seiner Vorlage zeigt. In
+   * Tabellenzellen zeigt er keinen Abstand und einfachen Zeilenabstand, in Listen keinen Abstand zwischen den Einträgen und
+   * den Einzug der Liste. Kopf- und Fußzeile kennen keine eigenen Werte: dort gibt es einen Hinweis.
+   */
+  private paraOverrides(para: ParaProps, base: StyleDef, mode: Mode, listItem: boolean): ParaFormat {
+    const exact = (para.lineRule ?? "auto") !== "auto";
+    if (exact) this.flags.add("layout");
+    const tight = mode !== "body";
+    const have = {
+      spaceBefore: para.before ?? 0,
+      spaceAfter: para.after ?? 0,
+      lineSpacing: exact ? undefined : (para.line ?? 240),
+      indentLeft: para.indentLeft ?? 0,
+      indentRight: para.indentRight ?? 0,
+      firstLine: para.firstLine ?? 0,
+    };
+    const want = {
+      spaceBefore: tight ? 0 : base.spaceBefore,
+      spaceAfter: tight ? 0 : base.spaceAfter,
+      lineSpacing: tight ? 240 : base.lineSpacing,
+      indentLeft: mode === "part" ? 0 : base.indentLeft,
+      indentRight: mode === "part" ? 0 : base.indentRight,
+      firstLine: mode === "part" ? 0 : base.firstLine,
+    };
+    if (listItem) {
+      // Ohne "Listenabsatz" (kein Abstand zwischen gleichen Absätzen) steht der Abstand auch zwischen den Einträgen
+      want.spaceBefore = 0;
+      want.spaceAfter = 0;
+      if (para.contextual) have.spaceBefore = have.spaceAfter = 0;
+      have.indentLeft = want.indentLeft;
+      have.indentRight = want.indentRight;
+      have.firstLine = want.firstLine;
+    }
+    const own: ParaFormat = {};
+    for (const key of PARA_KEYS) {
+      const value = cleanPara(key, have[key]);
+      if (value !== null && value !== want[key]) own[key] = value;
+    }
+    if (mode === "part" && Object.keys(own).length) {
+      this.flags.add("layout");
+      return {};
+    }
+    return own;
   }
 
   /** Die Auszeichnungen eines Laufs: nur, was von der Vorlage des Absatzes abweicht */
@@ -1095,6 +1203,11 @@ class Importer {
         case "w:drawing":
         case "w:pict":
           if (this.visible) {
+            const shape = c.name === "w:drawing" && findDesc(c, "wps:wsp") ? this.shape(c, w) : null;
+            if (shape) {
+              w.shapes.push(shape);
+              break;
+            }
             const image = this.image(c, w);
             if (image) {
               w.flush();
@@ -1110,11 +1223,73 @@ class Importer {
           this.flags.add("comments");
           break;
         case "w:object":
-        case "mc:AlternateContent":
           this.flags.add("shapes");
           break;
+        case "mc:AlternateContent": {
+          // Die neue Fassung (Choice) einer Zeichnung; die alte (Fallback) ist dieselbe noch einmal
+          const drawing = el(el(c, "mc:Choice"), "w:drawing");
+          const shape = drawing && this.visible ? this.shape(drawing, w) : null;
+          if (shape) w.shapes.push(shape);
+          else this.flags.add("shapes");
+          break;
+        }
       }
     }
+  }
+
+  // ---- Formen
+
+  /**
+   * Ein frei verankertes, einfarbig gefülltes Rechteck oder eine gerade Linie ohne Text; sonst null. Die senkrechte Lage
+   * muss sich auf den Absatz beziehen, waagrecht gehen Papier, Ränder und Spalte.
+   */
+  private shape(drawing: XmlElement, w: Walk): Shape | null {
+    const anchor = el(drawing, "wp:anchor");
+    const wsp = findDesc(anchor, "wps:wsp");
+    if (!anchor || !wsp || w.mode !== "body") return null;
+    const text = findDesc(wsp, "w:txbxContent");
+    if (text && (textOf(text).trim() || findDesc(text, "w:drawing"))) return null;
+    const properties = el(wsp, "wps:spPr");
+    const preset = el(properties, "a:prstGeom")?.attrs.prst;
+    const isLine = preset === "line" || preset === "straightConnector1";
+    if (preset !== "rect" && !isLine) return null;
+    const extent = el(anchor, "wp:extent");
+    let width = (Number(extent?.attrs.cx) || 0) / 9525;
+    let height = (Number(extent?.attrs.cy) || 0) / 9525;
+
+    const line = el(properties, "a:ln");
+    let color: string | null;
+    if (isLine) {
+      // Waagrecht oder senkrecht; schräge Linien gibt es nicht
+      if (width > 0.5 && height > 0.5) return null;
+      const thickness = (Number(line?.attrs.w) || 9525) / 9525;
+      if (width <= 0.5) width = thickness;
+      else height = thickness;
+      color = drawingColor(el(line, "a:solidFill"), this.theme) ?? drawingColor(findDesc(el(wsp, "wps:style"), "a:lnRef"), this.theme);
+    } else {
+      if (el(properties, "a:noFill") || el(properties, "a:gradFill") || el(properties, "a:blipFill") || el(properties, "a:pattFill")) return null;
+      const fill = el(properties, "a:solidFill");
+      color = fill ? drawingColor(fill, this.theme) : drawingColor(findDesc(el(wsp, "wps:style"), "a:fillRef"), this.theme);
+    }
+    if (!color || !(width > 0 && height > 0)) return null;
+
+    const position = (name: string) => {
+      const p = el(anchor, name);
+      const offset = el(p, "wp:posOffset");
+      const align = el(p, "wp:align");
+      return { from: p?.attrs.relativeFrom ?? "", offset: offset ? Number(textOf(offset)) / 9525 : undefined, align: align ? textOf(align) : undefined };
+    };
+    const horizontal = position("wp:positionH");
+    const vertical = position("wp:positionV");
+    if (vertical.from !== "paragraph" && vertical.from !== "line") return null;
+    const left = this.page.marginLeft / 15;
+    const box =
+      horizontal.from === "page" ? { start: 0, size: this.page.width / 15 } : horizontal.from === "margin" || horizontal.from === "column" ? { start: left, size: this.contentWidthPx } : null;
+    if (!box) return null;
+    const x =
+      horizontal.offset !== undefined ? box.start + horizontal.offset : horizontal.align === "right" ? box.start + box.size - width : horizontal.align === "center" ? box.start + (box.size - width) / 2 : box.start;
+    const round = (n: number) => Math.round(n * 100) / 100;
+    return { x: round(x), y: round(vertical.offset ?? 0), width: round(width), height: round(height), color, behind: anchor.attrs.behindDoc === "1" };
   }
 
   // ---- Bilder
@@ -1156,8 +1331,8 @@ class Importer {
       heightPx = unit("height");
       alt = data?.attrs["o:title"] ?? "";
     }
-    if (w.mode !== "body") {
-      this.flags.add("imageInCell");
+    if (w.mode === "part") {
+      this.flags.add("imageInPart");
       return null;
     }
     const media = this.media.get(rid);
@@ -1225,6 +1400,22 @@ class Importer {
         for (let i = 0; i < c.span; i++) if (!widths[c.col + i]) widths[c.col + i] = Math.round(w / c.span);
       }
     }
+    // Rahmen: die der Tabelle, sonst die ihrer Vorlage (und deren Grundlagen); eine Zelle kann sie abschalten
+    const tblPr = el(tbl, "w:tblPr");
+    let tableBorders = visibleBorders(el(tblPr, "w:tblBorders"));
+    let tableStyle = this.styleMap.get(el(tblPr, "w:tblStyle")?.attrs["w:val"] ?? "");
+    for (let i = 0; tableBorders === undefined && tableStyle && i < 30; i++) {
+      tableBorders = tableStyle.borders;
+      tableStyle = this.styleMap.get(tableStyle.basedOn ?? "");
+    }
+    const borderless = (tcPr: XmlElement | undefined) => {
+      const own = el(tcPr, "w:tcBorders");
+      return SIDES.every((name) => {
+        const side = el(own, name) ?? el(own, name === "w:left" ? "w:start" : name === "w:right" ? "w:end" : name);
+        return side ? !drawn(side) : !tableBorders;
+      });
+    };
+
     const fallback = Math.floor((this.contentWidthPx * 15) / columns);
     const px = widths.map((x) => Math.round(((x || fallback) / 15) * 100) / 100);
 
@@ -1243,10 +1434,15 @@ class Importer {
         }
         const fill = el(el(cell.tc, "w:tcPr"), "w:shd")?.attrs["w:fill"];
         const background = fill && /^[0-9a-f]{6}$/i.test(fill) ? fill.toUpperCase() : null;
+        // Bilder sind in einer Zelle höchstens so breit wie sie (ohne die 0,19 cm Abstand links und rechts)
+        const colwidth = px.slice(cell.col, cell.col + cell.span);
+        const textWidth = this.contentWidthPx;
+        this.contentWidthPx = Math.max(16, colwidth.reduce((a, b) => a + b, 0) - 14.4);
         const content = this.blocks(cell.tc.children, "cell");
+        this.contentWidthPx = textWidth;
         out.push({
           type: "tableCell",
-          attrs: { colspan: cell.span, rowspan, colwidth: px.slice(cell.col, cell.col + cell.span), background },
+          attrs: { colspan: cell.span, rowspan, colwidth, background, ...(borderless(el(cell.tc, "w:tcPr")) ? { borderless: true } : {}) },
           content: content.length ? content : [{ type: "paragraph" }],
         });
       }
@@ -1337,7 +1533,7 @@ export async function importDocx(input: Uint8Array): Promise<ImportedDocument> {
     // Dieselbe Bedingung wie beim Lesen einer .schreiber-Datei: mindestens ein Zeichen Platz
     if (candidate.width - candidate.marginLeft - candidate.marginRight >= 720 && candidate.height - candidate.marginTop - candidate.marginBottom >= 720) page = candidate;
   }
-  imp.setContentWidth(page.width - page.marginLeft - page.marginRight);
+  imp.setPage(page);
   const sections = els(body, "w:p").filter((p) => el(el(p, "w:pPr"), "w:sectPr")).length;
   if (sections > 0) imp.flags.add("sections");
 
@@ -1347,14 +1543,17 @@ export async function importDocx(input: Uint8Array): Promise<ImportedDocument> {
 
   // Kopf- und Fußzeile (die für alle Seiten)
   let headerFooter = EMPTY_HEADER_FOOTER;
-  const partOf = async (tag: "w:headerReference" | "w:footerReference") => {
+  const partOf = async (tag: "w:headerReference" | "w:footerReference", type: "default" | "first" = "default") => {
     const refs = els(sectPr, tag);
-    if (refs.some((r) => r.attrs["w:type"] === "first" || r.attrs["w:type"] === "even")) imp.flags.add("headerFirst");
-    const ref = refs.find((r) => (r.attrs["w:type"] ?? "default") === "default");
+    if (refs.some((r) => r.attrs["w:type"] === "even")) imp.flags.add("headerEven");
+    const ref = refs.find((r) => (r.attrs["w:type"] ?? "default") === type);
     const rel = ref ? rels.get(ref.attrs["r:id"] ?? "") : undefined;
     return rel ? imp.headerFooterPart(await parse(rel.target), page.width - page.marginLeft - page.marginRight) : null;
   };
   headerFooter = { header: await partOf("w:headerReference"), footer: await partOf("w:footerReference") };
+  // "Erste Seite anders" (w:titlePg): ohne eigene Kopf- oder Fußzeile für die erste Seite bleibt sie dort leer
+  const titlePage = el(sectPr, "w:titlePg");
+  if (titlePage && onOff(titlePage)) headerFooter.first = { header: await partOf("w:headerReference", "first"), footer: await partOf("w:footerReference", "first") };
 
   return { content: { type: "doc", content }, page, headerFooter, styles: imp.styles, warnings: imp.warnings() };
 }

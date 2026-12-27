@@ -7,6 +7,8 @@ import { TextFormat } from "./extensions/TextFormat";
 import { Pagination } from "./extensions/Pagination";
 import { PageBreak } from "./extensions/PageBreak";
 import { ParagraphMark } from "./extensions/ParagraphMark";
+import { ParagraphFormat } from "./extensions/ParagraphFormat";
+import { Shapes } from "./extensions/Shapes";
 import { DocImage } from "./extensions/Images";
 import { PageCount, PageNumber } from "./extensions/PageFields";
 import { DocTable, DocTableCell, DocTableRow } from "./extensions/Tables";
@@ -73,6 +75,8 @@ export function useDocumentEditor({ setup, onPages, onError, getStyles }: Option
       TextStyle,
       TextFormat,
       ParagraphMark,
+      ParagraphFormat,
+      Shapes,
       PageBreak,
       TextAlign.configure({ types: ["paragraph", "heading", "image"], alignments: ["left", "center", "right", "justify"] }),
       Pagination.configure({

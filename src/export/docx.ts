@@ -1,7 +1,10 @@
 import type { JSONContent } from "@tiptap/react";
 import type * as Docx from "docx";
+import type * as DocxShapes from "docx/shapes";
 import { cleanColor } from "../editor/colors";
+import { paraFormatOf, type ParaFormat } from "../editor/extensions/ParagraphFormat";
 import { findFont } from "../editor/fonts";
+import { cleanShapes } from "../editor/shapes";
 import { EMPTY_HEADER_FOOTER, HEADER_DISTANCE_TWIPS, ZONES, hasContent, type HeaderFooter, type PartContent } from "../editor/headerFooter";
 import type { PageSetup } from "../editor/page";
 import { DEFAULT_STYLES, type DocStyles, type StyleDef } from "../editor/styles";
@@ -70,6 +73,7 @@ type Align = "left" | "center" | "right" | "justify";
 
 interface Ctx {
   d: D;
+  shapes: typeof DocxShapes;
   numbering: Docx.INumberingOptions["config"][number][];
   lists: number;
   /** Einfacher Zeilenabstand, kein Abstand nach dem Absatz (in Tabellenzellen sowie in Kopf- und Fußzeilen) */
@@ -198,14 +202,62 @@ function alignmentOf(ctx: Ctx, node: JSONContent): Docx.IParagraphOptions["align
   return undefined;
 }
 
+/** Abstände eines Absatzes: in Tabellenzellen die der Zelle, darüber die eigenen Werte */
+function spacingOf(ctx: Ctx, own: ParaFormat): Docx.IParagraphOptions["spacing"] {
+  const spacing = {
+    // In Tabellenzellen wie im Editor: einfacher Zeilenabstand, kein Abstand nach dem Absatz
+    ...(ctx.inCell ? { before: 0, after: 0, line: 240 } : {}),
+    ...(own.spaceBefore !== undefined ? { before: own.spaceBefore } : {}),
+    ...(own.spaceAfter !== undefined ? { after: own.spaceAfter } : {}),
+    ...(own.lineSpacing !== undefined ? { line: own.lineSpacing } : {}),
+  };
+  if (Object.keys(spacing).length === 0) return undefined;
+  return "line" in spacing ? { ...spacing, lineRule: ctx.d.LineRuleType.AUTO } : spacing;
+}
+
+/** Eigene Einzüge; was nicht abweicht, bleibt bei der Vorlage */
+function indentOf(own: ParaFormat): Docx.IParagraphOptions["indent"] {
+  const { indentLeft, indentRight, firstLine } = own;
+  if (indentLeft === undefined && indentRight === undefined && firstLine === undefined) return undefined;
+  return {
+    ...(indentLeft !== undefined ? { left: indentLeft } : {}),
+    ...(indentRight !== undefined ? { right: indentRight } : {}),
+    ...(firstLine === undefined ? {} : firstLine < 0 ? { hanging: -firstLine } : { firstLine }),
+  };
+}
+
+const EMU_PER_PX = 9525;
+
+/** Die verankerten Formen eines Absatzes als frei stehende Rechtecke (Lage zum Papierrand und zur Oberkante des Absatzes) */
+function shapeRuns(ctx: Ctx, node: JSONContent): Docx.ParagraphChild[] {
+  const { d, shapes } = ctx;
+  return (cleanShapes(node.attrs?.shapes) ?? []).map(
+    (s) =>
+      new shapes.ShapeRun({
+        type: "rectangle",
+        transformation: { width: s.width, height: s.height },
+        floating: {
+          horizontalPosition: { relative: d.HorizontalPositionRelativeFrom.PAGE, offset: Math.round(s.x * EMU_PER_PX) },
+          verticalPosition: { relative: d.VerticalPositionRelativeFrom.PARAGRAPH, offset: Math.round(s.y * EMU_PER_PX) },
+          behindDocument: s.behind,
+          allowOverlap: true,
+          wrap: { type: d.TextWrappingType.NONE },
+        },
+        fill: s.color,
+        line: "none",
+      }) as unknown as Docx.ParagraphChild,
+  );
+}
+
 function paragraphOptions(ctx: Ctx, node: JSONContent): Docx.IParagraphOptions {
   const mark = markFormat(node.content ?? []);
+  const own = paraFormatOf(node.attrs);
   return {
-    children: inlineContent(ctx, node),
+    children: [...shapeRuns(ctx, node), ...inlineContent(ctx, node)],
     alignment: alignmentOf(ctx, node),
     pageBreakBefore: !ctx.inCell && node.attrs?.pageBreakBefore === true ? true : undefined,
-    // In Tabellenzellen wie im Editor: einfacher Zeilenabstand, kein Abstand nach dem Absatz
-    spacing: ctx.inCell ? { before: 0, after: 0, line: 240, lineRule: ctx.d.LineRuleType.AUTO } : undefined,
+    spacing: spacingOf(ctx, own),
+    indent: indentOf(own),
     run: markRun(mark),
   };
 }
@@ -270,10 +322,15 @@ function listBlocks(ctx: Ctx, list: JSONContent, nesting: Nesting, out: Block[])
     let numbered = false;
     for (const child of item.content ?? []) {
       if (child.type === "paragraph") {
+        const own = paraFormatOf(child.attrs);
+        const spaced = own.spaceBefore !== undefined || own.spaceAfter !== undefined;
         out.push(
           new ctx.d.Paragraph({
             ...paragraphOptions(ctx, child),
             style: "ListParagraph",
+            // Die Listenvorlage lässt zwischen Einträgen keinen Abstand. Ein eigener Abstand braucht das Gegenteil; dann
+            // gilt der andere ausdrücklich als 0, sonst käme der der Vorlage Standard dazu (den zeigt der Editor nicht)
+            ...(spaced ? { contextualSpacing: false, spacing: spacingOf(ctx, { spaceBefore: 0, spaceAfter: 0, ...own }) } : {}),
             // Nur der erste Absatz eines Eintrags trägt das Zeichen; weitere stehen eingerückt darunter
             numbering: numbered ? undefined : { reference, level: depth },
             indent: numbered ? { left: LIST_INDENT * (depth + 1) } : undefined,
@@ -302,7 +359,7 @@ function imageParagraph(ctx: Ctx, node: JSONContent): Docx.Paragraph {
   const { type, data } = decodeDataUrl(src);
   return new ctx.d.Paragraph({
     alignment: alignmentOf(ctx, node),
-    spacing: { before: 0, line: 240, lineRule: ctx.d.LineRuleType.AUTO },
+    spacing: { before: 0, after: ctx.inCell ? 0 : undefined, line: 240, lineRule: ctx.d.LineRuleType.AUTO },
     children: [
       new ctx.d.ImageRun({
         type,
@@ -326,6 +383,7 @@ function cellBlocks(ctx: Ctx, cell: JSONContent): Docx.Paragraph[] {
   try {
     for (const node of cell.content ?? []) {
       if (node.type === "paragraph") out.push(new ctx.d.Paragraph(paragraphOptions(ctx, node)));
+      else if (node.type === "image") out.push(imageParagraph(ctx, node));
       else if (node.type === "bulletList" || node.type === "orderedList") listBlocks(ctx, node, { depth: 0, bullet: 0, ordered: 0 }, out);
       else throw new Error(`Der Inhalt „${node.type}“ in einer Tabellenzelle kann noch nicht nach Word exportiert werden.`);
     }
@@ -382,6 +440,7 @@ function tableBlock(ctx: Ctx, table: JSONContent): Docx.Table {
   const total = grid.reduce((a, b) => a + b, 0);
 
   const line = { style: d.BorderStyle.SINGLE, size: 4, color: "auto", space: 0 };
+  const none = { style: d.BorderStyle.NIL, size: 0, color: "auto" };
   return new d.Table({
     width: { size: total, type: d.WidthType.DXA },
     columnWidths: grid,
@@ -400,6 +459,7 @@ function tableBlock(ctx: Ctx, table: JSONContent): Docx.Table {
               width: { size: grid.slice(col, col + span).reduce((a, b) => a + b, 0), type: d.WidthType.DXA },
               columnSpan: span > 1 ? span : undefined,
               rowSpan: rowSpan > 1 ? rowSpan : undefined,
+              borders: cell.attrs?.borderless ? { top: none, bottom: none, left: none, right: none } : undefined,
               shading: fillColor ? { type: d.ShadingType.CLEAR, color: "auto", fill: fillColor } : undefined,
             });
           }),
@@ -543,12 +603,17 @@ function headerFooterParagraphs(ctx: Ctx, part: PartContent, style: "Header" | "
 
 /** Baut die Word-Datei und gibt ihre Bytes zurück */
 export async function buildDocx(content: JSONContent, page: PageSetup, options: ExportOptions = {}): Promise<Uint8Array> {
-  const d = await import("docx");
-  const ctx: Ctx = { d, numbering: [], lists: 0, inCell: false, contentWidth: page.width - page.marginLeft - page.marginRight, toc: (content.content ?? []).some((n) => n.type === "tableOfContents"), headings: 0 };
+  const [d, shapes] = await Promise.all([import("docx"), import("docx/shapes")]);
+  const ctx: Ctx = { d, shapes, numbering: [], lists: 0, inCell: false, contentWidth: page.width - page.marginLeft - page.marginRight, toc: (content.content ?? []).some((n) => n.type === "tableOfContents"), headings: 0 };
   const children = blocks(ctx, content);
   const hf = options.headerFooter ?? EMPTY_HEADER_FOOTER;
-  const header = hasContent(hf.header) && hf.header ? new d.Header({ children: headerFooterParagraphs(ctx, hf.header, "Header") }) : undefined;
-  const footer = hasContent(hf.footer) && hf.footer ? new d.Footer({ children: headerFooterParagraphs(ctx, hf.footer, "Footer") }) : undefined;
+  const headerOf = (part: PartContent | null) => (part && hasContent(part) ? new d.Header({ children: headerFooterParagraphs(ctx, part, "Header") }) : undefined);
+  const footerOf = (part: PartContent | null) => (part && hasContent(part) ? new d.Footer({ children: headerFooterParagraphs(ctx, part, "Footer") }) : undefined);
+  const header = headerOf(hf.header);
+  const footer = footerOf(hf.footer);
+  // Erste Seite anders: auch eine leere erste Seite steht ausdrücklich in der Datei
+  const firstHeader = hf.first ? (headerOf(hf.first.header) ?? new d.Header({ children: [new d.Paragraph({ style: "Header" })] })) : undefined;
+  const firstFooter = hf.first ? (footerOf(hf.first.footer) ?? new d.Footer({ children: [new d.Paragraph({ style: "Footer" })] })) : undefined;
 
   const styles = options.styles ?? DEFAULT_STYLES;
   const normal = styles.paragraph;
@@ -649,13 +714,14 @@ export async function buildDocx(content: JSONContent, page: PageSetup, options: 
     sections: [
       {
         properties: {
+          titlePage: hf.first ? true : undefined,
           page: {
             size: { width: page.width, height: page.height },
             margin: { top: page.marginTop, right: page.marginRight, bottom: page.marginBottom, left: page.marginLeft, header: HEADER_DISTANCE_TWIPS, footer: HEADER_DISTANCE_TWIPS, gutter: 0 },
           },
         },
-        headers: header ? { default: header } : undefined,
-        footers: footer ? { default: footer } : undefined,
+        headers: header || firstHeader ? { default: header, first: firstHeader } : undefined,
+        footers: footer || firstFooter ? { default: footer, first: firstFooter } : undefined,
         children,
       },
     ],

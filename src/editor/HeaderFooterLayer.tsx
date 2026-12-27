@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { EditorContent, type Editor, type JSONContent } from "@tiptap/react";
 import { DOMSerializer } from "@tiptap/pm/model";
 import { paragraphMarkStyle } from "./extensions/ParagraphMark";
-import { HEADER_DISTANCE_TWIPS, PART_LABELS, ZONES, ZONE_LABELS, zoneHasContent, type HeaderFooter, type HeaderFooterPart, type Zone } from "./headerFooter";
+import { HEADER_DISTANCE_TWIPS, PART_LABELS, ZONES, ZONE_LABELS, pairOfPage, zoneHasContent, type HeaderFooter, type HeaderFooterPart, type Zone } from "./headerFooter";
 import { PAGE_GAP_PX, layoutScale, twipsToPx, type PageSetup } from "./page";
 
 interface Props {
@@ -60,8 +60,10 @@ export function HeaderFooterLayer({ editor, hfEditor, setup, headerFooter, pages
     if (!editor) return out;
     for (const part of ["header", "footer"] as const) {
       for (const zone of ZONES) {
-        const json = headerFooter[part]?.[zone];
-        for (let i = 0; i < pages; i++) out[part][zone].push(json ? renderPart(editor, json, i, pages) : "");
+        for (let i = 0; i < pages; i++) {
+          const json = pairOfPage(headerFooter, i)[part]?.[zone];
+          out[part][zone].push(json ? renderPart(editor, json, i, pages) : "");
+        }
       }
     }
     return out;
@@ -75,13 +77,16 @@ export function HeaderFooterLayer({ editor, hfEditor, setup, headerFooter, pages
     return () => cancelAnimationFrame(frame);
   }, [hfEditor, editKey]);
 
-  // Höhe von Kopf- und Fußzeile melden (die der ersten Seite; auf allen anderen sind sie gleich hoch)
+  // Höhe von Kopf- und Fußzeile melden: die größere der ersten und der zweiten Seite (alle weiteren sind wie die zweite)
   useEffect(() => {
     const measure = () => {
       const h = (part: HeaderFooterPart) => {
-        const present = headerFooter[part] || editing?.part === part;
-        const el = root.current?.querySelector<HTMLElement>(`[data-part="${part}"][data-page="${editing?.part === part ? editing.page : 0}"]`);
-        return present && el ? el.getBoundingClientRect().height / layoutScale(el) : 0;
+        const shown = [0, 1, ...(editing?.part === part ? [editing.page] : [])].map((page) => {
+          const present = pairOfPage(headerFooter, page)[part] || (editing?.part === part && editing.page === page);
+          const el = root.current?.querySelector<HTMLElement>(`[data-part="${part}"][data-page="${page}"]`);
+          return present && el ? el.getBoundingClientRect().height / layoutScale(el) : 0;
+        });
+        return Math.max(...shown);
       };
       onHeights({ header: h("header"), footer: h("footer") });
     };
@@ -106,7 +111,7 @@ export function HeaderFooterLayer({ editor, hfEditor, setup, headerFooter, pages
               </div>
             );
           }
-          const filled = zoneHasContent(headerFooter[part]?.[zone]);
+          const filled = zoneHasContent(pairOfPage(headerFooter, page)[part]?.[zone]);
           const inner = filled ? `<div class="doc hf-text">${html[part][zone][page] ?? ""}</div>` : "";
           if (!open) return <div key={zone} className={`hf-zone ${zone}`} data-zone={zone} dangerouslySetInnerHTML={{ __html: inner }} />;
           // Beim Bearbeiten zeigt jeder leere Platzhalter einen Hinweis, der nicht gedruckt wird; ein Klick öffnet ihn

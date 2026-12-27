@@ -84,13 +84,49 @@
   border-top: 1px solid var(--page-edge);
 }
 
+/* ---------- Verankerte Formen (ShapeLayer.tsx) ----------
+ * Über den Randzonen, sonst wären sie im Seitenrand verdeckt; "hinter dem Text" durch Multiplizieren. Die Schicht selbst
+ * hat keinen z-index, sonst würde nicht mit dem Papier darunter multipliziert. */
+.pages-shapes {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.doc-shape {
+  position: absolute;
+  z-index: 3;
+}
+
+.doc-shape.behind {
+  mix-blend-mode: multiply;
+}
+
+.doc-shape-remove {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid #c9c9c9;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #333333;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
 /* ---------- Der Text ---------- */
 /* Auswahl im Text: grau wie in Word, das Papier ist in beiden Schemas weiß */
 .pages-wrap ::selection {
   background-color: rgba(0, 0, 0, 0.18);
 }
 
-.pages-wrap > div:not(.pages-bg):not(.pages-fg):not(.pages-hf) {
+.pages-wrap > div:not(.pages-bg):not(.pages-fg):not(.pages-hf):not(.pages-shapes) {
   position: relative;
   z-index: 1;
 }
@@ -573,6 +609,23 @@
 .doc td > ul,
 .doc td > ol {
   padding-bottom: 0;
+}
+
+/* Bilder in Zellen: ohne den Abstand und die Einzüge der Vorlage Standard */
+.doc td > .img-block {
+  margin: 0;
+  padding: 0;
+}
+
+/* Zellen ohne Rahmen; ist die ganze Tabelle ohne, fällt auch die Linie unter ihr weg */
+.doc td[data-borderless] {
+  box-shadow: none;
+  padding-top: 0;
+}
+
+.doc .tableWrapper:not(:has(td:not([data-borderless]))) {
+  padding-bottom: 0;
+  background: none;
 }
 
 /* Markierte Zellen und der Griff zum Verbreitern der Spalten */

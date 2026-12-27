@@ -25,7 +25,7 @@ export interface DocumentData {
 export class DocumentFormatError extends Error {}
 
 export function serializeDocument({ content, page, headerFooter, styles }: DocumentData): string {
-  return JSON.stringify({ format: FILE_FORMAT, version: FILE_VERSION, page, styles, header: headerFooter.header, footer: headerFooter.footer, content }, null, 1) + "\n";
+  return JSON.stringify({ format: FILE_FORMAT, version: FILE_VERSION, page, styles, header: headerFooter.header, footer: headerFooter.footer, first: headerFooter.first, content }, null, 1) + "\n";
 }
 
 function parseStyles(raw: unknown): DocStyles {
@@ -58,6 +58,14 @@ function checkPart(part: unknown, label: string): PartContent | null {
   }
   if (!ZONES.some((z) => z in obj)) throw new DocumentFormatError(`Die ${label} in der Datei ist ungültig.`);
   return zones(Object.fromEntries(ZONES.map((z) => [z, checkZone(obj[z], label)])) as Partial<PartContent>);
+}
+
+/** "Erste Seite anders": fehlt der Eintrag, sind alle Seiten gleich */
+function checkFirst(first: unknown): Pick<HeaderFooter, "first"> {
+  if (first === undefined || first === null) return {};
+  if (typeof first !== "object" || Array.isArray(first)) throw new DocumentFormatError("Die Kopfzeile der ersten Seite in der Datei ist ungültig.");
+  const pair = first as Record<string, unknown>;
+  return { first: { header: checkPart(pair.header, "Kopfzeile der ersten Seite"), footer: checkPart(pair.footer, "Fußzeile der ersten Seite") } };
 }
 
 const PAGE_KEYS: (keyof PageSetup)[] = ["width", "height", "marginTop", "marginRight", "marginBottom", "marginLeft"];
@@ -98,7 +106,7 @@ export function parseDocument(text: string): DocumentData {
   if (!content || content.type !== "doc" || !Array.isArray(content.content)) {
     throw new DocumentFormatError("In der Datei fehlt der Text des Dokuments.");
   }
-  return { content, page: checkPage(file.page), headerFooter: { header: checkPart(file.header, "Kopfzeile"), footer: checkPart(file.footer, "Fußzeile") }, styles: parseStyles(file.styles) };
+  return { content, page: checkPage(file.page), headerFooter: { header: checkPart(file.header, "Kopfzeile"), footer: checkPart(file.footer, "Fußzeile"), ...checkFirst(file.first) }, styles: parseStyles(file.styles) };
 }
 
 /** Dateiname ohne Ordner und ohne bekannte Endung, z. B. "/home/a/Brief.schreiber" → "Brief" */

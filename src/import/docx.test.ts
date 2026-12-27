@@ -8,6 +8,8 @@ import { DocumentFormatError } from "../document/format";
 import { DocImage } from "../editor/extensions/Images";
 import { PageBreak } from "../editor/extensions/PageBreak";
 import { PageCount, PageNumber } from "../editor/extensions/PageFields";
+import { ParagraphFormat } from "../editor/extensions/ParagraphFormat";
+import { Shapes } from "../editor/extensions/Shapes";
 import { ParagraphMark } from "../editor/extensions/ParagraphMark";
 import { DocTable, DocTableCell, DocTableRow } from "../editor/extensions/Tables";
 import { TableOfContents, TocEntry, TocTitle } from "../editor/extensions/TableOfContents";
@@ -33,6 +35,8 @@ const schema = getSchema([
   TextStyle,
   TextFormat,
   ParagraphMark,
+  ParagraphFormat,
+  Shapes,
   PageBreak,
   TextAlign.configure({ types: ["paragraph", "heading", "image"], alignments: ["left", "center", "right", "justify"] }),
 ]);
@@ -115,13 +119,23 @@ describe("Word-Import: Ablauf eines Rundlaufs mit dem Export", () => {
         content: [
           { type: "tocTitle", content: [t("Inhaltsverzeichnis")] },
           { type: "tocEntry", attrs: { level: 1, page: null, index: 0 }, content: [t("Titel")] },
-          { type: "tocEntry", attrs: { level: 2, page: null, index: 1 }, content: [t("Unterpunkt")] },
-          { type: "tocEntry", attrs: { level: 1, page: null, index: 2 }, content: [t("Nicht fett")] },
+          { type: "tocEntry", attrs: { level: 2, page: null, index: 1 }, content: [t("Eigener Abstand")] },
+          { type: "tocEntry", attrs: { level: 2, page: null, index: 2 }, content: [t("Unterpunkt")] },
+          { type: "tocEntry", attrs: { level: 1, page: null, index: 3 }, content: [t("Nicht fett")] },
         ],
       },
       { type: "paragraph", content: [t("Normal, "), t("fett", { type: "bold" }), t(" "), t("kursiv", { type: "italic" }), t(" "), t("unterstrichen", { type: "underline" }), t(" und "), t("groß", { type: "textStyle", attrs: { fontFamily: "Courier New", fontSize: 18 } }), t(" "), t("blau", { type: "textStyle", attrs: { color: "0070C0" } })] },
       { type: "paragraph", attrs: { textAlign: "center" }, content: [t("Zentriert"), { type: "hardBreak" }, t("zweite Zeile")] },
       { type: "paragraph", attrs: { textAlign: "justify" }, content: [t("Blocksatz")] },
+      { type: "paragraph", attrs: { spaceBefore: 480, spaceAfter: 0, lineSpacing: 240, indentLeft: 567, indentRight: 0, firstLine: -283 }, content: [t("Eigene Werte")] },
+      { type: "heading", attrs: { level: 2, spaceBefore: 600, firstLine: 357 }, content: [t("Eigener Abstand")] },
+      {
+        type: "bulletList",
+        content: [
+          { type: "listItem", content: [{ type: "paragraph", attrs: { spaceAfter: 160 }, content: [t("mit Abstand")] }] },
+          { type: "listItem", content: [{ type: "paragraph", attrs: { spaceAfter: 160 }, content: [t("auch")] }] },
+        ],
+      },
       { type: "heading", attrs: { level: 2 }, content: [t("Unterpunkt")] },
       { type: "heading", attrs: { level: 1 }, content: [t("Nicht fett", { type: "textStyle", attrs: { boldOff: true, color: "auto" } })] },
       {
@@ -145,7 +159,7 @@ describe("Word-Import: Ablauf eines Rundlaufs mit dem Export", () => {
             type: "tableRow",
             content: [
               { type: "tableCell", attrs: { colspan: 1, rowspan: 1, colwidth: [100] }, content: [{ type: "paragraph", content: [t("a")] }] },
-              { type: "tableCell", attrs: { colspan: 1, rowspan: 1, colwidth: [200] }, content: [{ type: "paragraph", content: [t("b")] }] },
+              { type: "tableCell", attrs: { colspan: 1, rowspan: 1, colwidth: [200] }, content: [{ type: "paragraph", attrs: { spaceAfter: 120, lineSpacing: 276 }, content: [t("b")] }] },
             ],
           },
         ],
@@ -153,6 +167,20 @@ describe("Word-Import: Ablauf eines Rundlaufs mit dem Export", () => {
       { type: "paragraph" },
       { type: "image", attrs: { src: png, alt: "Punkt", width: 120, height: 60, naturalWidth: 1, naturalHeight: 1, textAlign: "right" } },
       { type: "paragraph", content: [t("Ende")] },
+      {
+        type: "table",
+        content: [
+          {
+            type: "tableRow",
+            content: [
+              { type: "tableCell", attrs: { colspan: 1, rowspan: 1, colwidth: [200], borderless: true }, content: [{ type: "image", attrs: { src: png, alt: "Links", width: 120, height: 60, naturalWidth: 1, naturalHeight: 1 } }] },
+              { type: "tableCell", attrs: { colspan: 1, rowspan: 1, colwidth: [200], borderless: true }, content: [{ type: "paragraph", content: [t("daneben")] }] },
+            ],
+          },
+        ],
+      },
+      { type: "paragraph", content: [t("Nach den Bildern")] },
+      { type: "paragraph", attrs: { shapes: [{ x: 0, y: -94.47, width: 69.6, height: 1142.4, color: "000000", behind: true }, { x: 100, y: 10, width: 200, height: 2, color: "C00000", behind: false }] }, content: [t("Mit Balken")] },
     ],
   };
 
@@ -185,6 +213,19 @@ describe("Word-Import: Ablauf eines Rundlaufs mit dem Export", () => {
     expect(back.styles).toEqual(styles);
     // Der Export nutzt nichts, was dem Editor fehlt; also gibt es nichts zu melden
     expect(back.warnings).toEqual([]);
+  });
+
+  it("liefert „Erste Seite anders“ mit leerer und mit eigener erster Seite zurück", async () => {
+    const empty = { ...headerFooter, first: { header: null, footer: null } };
+    const back = await importDocx(await buildDocx(content, page, { styles, headerFooter: empty }));
+    expect(back.headerFooter.first).toEqual({ header: null, footer: null });
+    expect(back.headerFooter.header).not.toBeNull();
+
+    const own = { header: null, footer: null, first: { header: headerFooter.header, footer: null } };
+    const again = await importDocx(await buildDocx(content, page, { headerFooter: own }));
+    expect(again.headerFooter.header).toBeNull();
+    expect(normalize(again.headerFooter.first!.header!.left!)).toEqual(normalize(headerFooter.header!.left!));
+    expect(again.warnings).toEqual([]);
   });
 
   it("liest die Standardvorlagen, wenn sie nicht geändert sind", async () => {
@@ -546,9 +587,18 @@ describe("Word-Import: Dateien, wie Word sie schreibt", () => {
     expect(r.warnings).toEqual([]);
   });
 
-  it("meldet Absätze, deren Abstand oder Einzug von der Formatvorlage abweicht", async () => {
-    const r = await importDocx(await makeDocx({ styles: WORD_STYLES, body: para("x", '<w:spacing w:before="240" w:after="0"/><w:ind w:left="720"/>') }));
-    expect(r.warnings.join("\n")).toContain("Absatzabstände");
+  it("übernimmt Abstände und Einzüge, die von der Formatvorlage abweichen", async () => {
+    const r = await importDocx(await makeDocx({ styles: WORD_STYLES, body: para("x", '<w:spacing w:before="240" w:after="0"/><w:ind w:left="720" w:hanging="360"/>') }));
+    check(r.content);
+    expect(r.content.content![0].attrs).toMatchObject({ spaceBefore: 240, spaceAfter: 0, indentLeft: 720, firstLine: -360 });
+    expect(r.content.content![0].attrs).not.toHaveProperty("lineSpacing");
+    expect(r.warnings).toEqual([]);
+  });
+
+  it("meldet genaue Zeilenabstände, die der Editor nicht kennt", async () => {
+    const r = await importDocx(await makeDocx({ styles: WORD_STYLES, body: para("x", '<w:spacing w:line="300" w:lineRule="exact"/>') }));
+    expect(r.content.content![0].attrs ?? {}).not.toHaveProperty("lineSpacing");
+    expect(r.warnings.join("\n")).toContain("Zeilenabstände");
   });
 });
 

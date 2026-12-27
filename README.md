@@ -22,7 +22,9 @@ Phase 4: Strg+O öffnet auch Word-Dateien (`.docx`) und liest Text, Überschrift
 
 Textfarbe gibt es unter Start neben den Schriftknöpfen. Zoom: 50 bis 200 % (Statusleiste oder Strg + Mausrad).
 
-Noch nicht dabei: Suchen und Ersetzen, Drucken und PDF, Links, „Erste Seite anders“.
+Aus Word kommen auch eigene Abstände und Einzüge einzelner Absätze, Bilder in Tabellen, Tabellen ohne Rahmen, „Erste Seite anders“ (auch im Reiter „Kopf- und Fußzeile“ schaltbar) und verankerte Balken und Linien.
+
+Noch nicht dabei: Suchen und Ersetzen, Drucken und PDF, Links, Textfelder, Diagramme, Gleichungen, Bilder in Kopf- und Fußzeile.
 
 ## Voraussetzungen (Arch Linux)
 
@@ -64,6 +66,6 @@ Im Entwicklungsmodus gibt es in der Browser-Konsole Prüfhelfer: `__fill(24)` un
 | `src/import/` | Import von `.docx` (XML-Leser und Umwandlung in das Dokument des Editors) |
 | `tests/compare/` | Vergleichstest Editor gegen LibreOffice |
 | `src/editor/` | Editor (TipTap), Seitenmodell, Schriften, Umbruch-Rechnung |
-| `src/assets/fonts/` | Mitgelieferte Schriften (Carlito, Arimo, Tinos, Cousine, Caladea, OFL) |
+| `src/assets/fonts/` | Mitgelieferte Schriften (Carlito, Arimo, Tinos, Cousine, Caladea, Inter, Eudoxus Sans, OFL) |
 | `src-tauri/` | Rust-Teil: Fenster, später Dateien öffnen und speichern |
 | `branding/` | Logo als SVG und PNG |

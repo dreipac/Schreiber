@@ -25,6 +25,16 @@ describe("paginate", () => {
     expect(r.breaks).toEqual([]);
   });
 
+  it("lässt den leeren Absatz, der nur den Seitenumbruch trägt, unten überragen", () => {
+    const full = block(20, 8);
+    const carrier = block(180, 1, { mayOverflow: true });
+    const next = block(200, 1, { breakBefore: true });
+    const r = paginate([full, carrier, next], G);
+    expect(r.pages).toBe(2);
+    // Der Platzhalter steht hinter dem leeren Absatz und rechnet mit dessen wahrer Höhe (y = 200 bis 230)
+    expect(r.breaks).toEqual([{ mode: "inline", pos: carrier.end, side: 1, height: LINE + 30, page: 1 }]);
+  });
+
   it("ein leeres Dokument hat eine Seite", () => {
     expect(paginate([], G)).toEqual({ breaks: [], pages: 1, blockPages: [] });
   });
