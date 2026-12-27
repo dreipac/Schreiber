@@ -6,7 +6,8 @@ import { DEFAULT_TOC, TOC_EMPTY, TOC_TITLE, type TocLeader, type TocOptions } fr
 import { PARA_KEYS, cleanPara, type ParaFormat } from "../editor/extensions/ParagraphFormat";
 import { cleanCrop, type Crop } from "../editor/crop";
 import { isShapeKind, type Shape, type ShapeKind } from "../editor/shapes";
-import { AUTO_COLOR } from "../editor/colors";
+import { AUTO_COLOR, HIGHLIGHT_COLORS } from "../editor/colors";
+import { isSafeLink } from "../editor/links";
 import { clampSize, findFont } from "../editor/fonts";
 import { MAX_NUM_START, MAX_NUM_TEXT, type NumFollow, type NumFormat, type NumberingDef } from "../editor/numbering";
 import { EMPTY_HEADER_FOOTER, ZONES, normalizePart, zones, type HeaderFooter, type PartContent, type Zone } from "../editor/headerFooter";
@@ -57,8 +58,10 @@ interface RunProps {
   color?: string | null;
   hidden?: boolean;
   strike?: boolean;
-  highlight?: boolean;
-  script?: boolean;
+  /** Textmarker bzw. Schattierung des Laufs als Hex, null: ausdrücklich keine */
+  highlight?: string | null;
+  shade?: string | null;
+  script?: "superscript" | "subscript" | null;
   caps?: boolean;
 }
 
@@ -213,10 +216,16 @@ function readRun(rPr: XmlElement | undefined, theme: Theme): RunProps {
         p.strike = onOff(c);
         break;
       case "w:highlight":
-        p.highlight = val !== "none";
+        p.highlight = HIGHLIGHT_COLORS.find((h) => h.val === val)?.hex ?? null;
         break;
+      case "w:shd": {
+        // Schattierung am Text (so speichern manche Programme den Textmarker); Weiß ist das Papier
+        const fill = c.attrs["w:fill"]?.toUpperCase() ?? "";
+        p.shade = /^[0-9A-F]{6}$/.test(fill) && fill !== "FFFFFF" ? fill : null;
+        break;
+      }
       case "w:vertAlign":
-        p.script = val !== "baseline";
+        p.script = val === "superscript" || val === "subscript" ? val : null;
         break;
       case "w:caps":
       case "w:smallCaps":
@@ -447,6 +456,8 @@ interface FieldState {
   instr: string;
   phase: "instr" | "result";
   kind: "page" | "pages" | "toc" | "other";
+  /** Das Ziel eines Feldes HYPERLINK */
+  link?: string;
 }
 
 interface Media {
@@ -466,21 +477,22 @@ interface Walk {
   trimLead?: boolean;
   /** Formen, die an diesem Absatz verankert sind */
   shapes: Shape[];
+  /** Ziel des Hyperlinks, in dem man gerade ist */
+  link?: string;
 }
 
 const FLAGS: [string, string][] = [
-  ["highlight", "Texthervorhebungen"],
-  ["strike", "Durchgestrichener Text"],
-  ["script", "Hoch- und tiefgestellter Text"],
   ["caps", "Großbuchstaben und Kapitälchen"],
   ["hidden", "Ausgeblendeter Text"],
-  ["links", "Hyperlinks (der Text bleibt erhalten)"],
+  ["internalLinks", "Verweise auf Stellen im Dokument (der Text bleibt erhalten)"],
+  ["badLinks", "Links auf Dateien oder Programme (der Text bleibt erhalten)"],
   ["tracked", "Änderungsverfolgung (Löschungen sind entfernt, Einfügungen übernommen)"],
   ["footnotes", "Fußnoten und Endnoten"],
   ["comments", "Kommentare"],
   ["shapes", "Formen, Diagramme, Textfelder und Gleichungen"],
   ["imageFormat", "Bilder in Formaten außer PNG, JPEG, GIF und BMP"],
-  ["imageInPart", "Bilder in Kopf- und Fußzeile"],
+  ["floatingPart", "Frei positionierte Bilder in Kopf- und Fußzeile (sie stehen jetzt in der Zeile links, in der Mitte oder rechts)"],
+  ["background", "Hintergrundbilder und große Grafiken in Kopf- und Fußzeile"],
   ["floating", "Frei positionierte Bilder (sie stehen jetzt im Text)"],
   ["columnbreak", "Spaltenumbrüche"],
   ["columns", "Spaltensatz (der Text steht in einer Spalte)"],
@@ -508,6 +520,8 @@ class Importer {
   /** Ein Seitenumbruch steht aus: der nächste Absatz beginnt oben auf einer Seite */
   private breakPending = false;
   private media = new Map<string, Media>();
+  /** Ziele der Hyperlinks, je Beziehung des gerade gelesenen Teils */
+  private links = new Map<string, string>();
   readonly styles: DocStyles = { paragraph: { ...DEFAULT_STYLES.paragraph }, h1: { ...DEFAULT_STYLES.h1 }, h2: { ...DEFAULT_STYLES.h2 }, h3: { ...DEFAULT_STYLES.h3 } };
   private contentWidthPx = 624;
   private page: PageSetup = DEFAULT_PAGE_SETUP;
@@ -586,8 +600,10 @@ class Importer {
     }
   }
 
-  setMedia(media: Map<string, Media>) {
+  /** Bilder und Link-Ziele des Teils, der als Nächstes gelesen wird (Text, Kopf- oder Fußzeile) */
+  setRelations(media: Map<string, Media>, links: Map<string, string>) {
     this.media = media;
+    this.links = links;
   }
 
   setPage(page: PageSetup) {
@@ -725,6 +741,8 @@ class Importer {
           const stop = stops[tab++];
           zone = stop ? zoneOfStop(stop, widthTwips) : stops.length ? "right" : tab === 1 ? "center" : "right";
         } else if (n.type === "__zone") zone = n.attrs?.zone as Zone;
+        // ein frei positioniertes Bild: in seinen Platzhalter, ohne den des folgenden Textes zu ändern
+        else if (n.type === "__float") parts[n.attrs?.zone as Zone].push(...(n.content ?? []));
         else parts[zone].push(n);
       }
       for (const z of ZONES) lines[z].push({ type: "paragraph", content: trimInline(parts[z]) });
@@ -1115,11 +1133,35 @@ class Importer {
     if (eff.color !== undefined && eff.color !== base.color) style.color = eff.color ?? AUTO_COLOR;
     if (Object.keys(style).length) marks.push({ type: "textStyle", attrs: style });
 
-    if (eff.highlight) this.flags.add("highlight");
-    if (eff.strike) this.flags.add("strike");
-    if (eff.script) this.flags.add("script");
+    if (eff.strike) marks.push({ type: "strike" });
+    if (eff.script) marks.push({ type: eff.script });
+    const highlight = eff.highlight ?? eff.shade;
+    if (highlight) marks.push({ type: "highlight", attrs: { color: highlight } });
+    const link = this.currentLink(w);
+    if (link) marks.push({ type: "link", attrs: { href: link } });
     if (eff.caps) this.flags.add("caps");
     return marks;
+  }
+
+  private currentLink(w: Walk): string | undefined {
+    for (let i = this.fields.length - 1; i >= 0; i--) if (this.fields[i].phase === "result" && this.fields[i].link) return this.fields[i].link;
+    return w.link;
+  }
+
+  /** Das Ziel eines Links, wenn Schreiber ihm folgen darf; sonst eine Meldung */
+  private safeLink(url: string | undefined): string | undefined {
+    if (isSafeLink(url)) return url;
+    this.flags.add("badLinks");
+    return undefined;
+  }
+
+  /** Das Ziel aus der Feldanweisung `HYPERLINK "…"`; ein reiner Sprung im Dokument (`\l`) hat keines */
+  private fieldLink(instr: string): string | undefined {
+    if (!/^\s*HYPERLINK\b/i.test(instr)) return undefined;
+    const url = /^\s*HYPERLINK\s+"([^"]*)"/i.exec(instr)?.[1] ?? /^\s*HYPERLINK\s+([^\s\\"]+)/i.exec(instr)?.[1];
+    if (url) return this.safeLink(url);
+    this.flags.add("internalLinks");
+    return undefined;
   }
 
   private addText(w: Walk, text: string, marks: Mark[]) {
@@ -1146,8 +1188,15 @@ class Importer {
           this.run(c, w, attrs);
           break;
         case "w:hyperlink": {
-          this.flags.add("links");
+          const rid = c.attrs["r:id"];
+          const before = w.link;
+          if (rid) {
+            const url = this.links.get(rid);
+            const anchor = c.attrs["w:anchor"];
+            w.link = this.safeLink(url && anchor && !url.includes("#") ? `${url}#${anchor}` : url);
+          } else if (c.attrs["w:anchor"]) this.flags.add("internalLinks");
           this.inlineChildren(c.children, w, attrs);
+          w.link = before;
           break;
         }
         case "w:ins":
@@ -1176,8 +1225,12 @@ class Importer {
           if (kind === "page" || kind === "pages") {
             if (this.visible) this.fieldNode(kind, c, w);
           } else if (kind === "other") {
-            this.flagField(c.attrs["w:instr"] ?? "");
+            const instr = c.attrs["w:instr"] ?? "";
+            const before = w.link;
+            if (/^\s*HYPERLINK\b/i.test(instr)) w.link = this.fieldLink(instr);
+            else this.flags.add("fields");
             this.inlineChildren(c.children, w, attrs);
+            w.link = before;
           }
           break;
         }
@@ -1189,11 +1242,6 @@ class Importer {
           break;
       }
     }
-  }
-
-  /** Ein Feld, von dem nur das zuletzt berechnete Ergebnis bleibt. Verknüpfungen werden als Hyperlinks gemeldet. */
-  private flagField(instr: string) {
-    this.flags.add(/^\s*HYPERLINK/i.test(instr) ? "links" : "fields");
   }
 
   private classify(instr: string): FieldState["kind"] {
@@ -1214,7 +1262,10 @@ class Importer {
   private run(r: XmlElement, w: Walk, attrs: (extra?: Record<string, unknown>) => Record<string, unknown> | undefined) {
     const direct = readRun(el(r, "w:rPr"), this.theme);
     const charStyle = el(el(r, "w:rPr"), "w:rStyle")?.attrs["w:val"];
-    const eff = merge(merge(w.paraRun, this.chainRun(charStyle, "character")), direct);
+    let fromStyle = this.chainRun(charStyle, "character");
+    // Die Vorlage "Hyperlink" (blau, unterstrichen) zeigt der Editor bei einem Link selbst
+    if (this.currentLink(w) && this.styleMap.get(charStyle ?? "")?.name.toLowerCase() === "hyperlink") fromStyle = { ...fromStyle, color: undefined, underline: undefined };
+    const eff = merge(merge(w.paraRun, fromStyle), direct);
     if (eff.hidden) {
       if (textOf(r).trim()) this.flags.add("hidden");
       return;
@@ -1269,7 +1320,6 @@ class Importer {
               this.tocStarted = true;
               this.tocInstr = top.instr;
             }
-            if (/^\s*HYPERLINK/i.test(top.instr)) this.flags.add("links");
           }
           break;
         }
@@ -1280,11 +1330,16 @@ class Importer {
             const top = this.fields[this.fields.length - 1];
             if (top) {
               top.phase = "result";
-              if (top.kind === "other") this.flagField(top.instr);
+              if (top.kind === "other") {
+                if (/^\s*HYPERLINK\b/i.test(top.instr)) top.link = this.fieldLink(top.instr);
+                else this.flags.add("fields");
+              }
               // Seitenzahl und Seitenanzahl: das Feld selbst, nicht sein zwischengespeichertes Ergebnis
               if ((top.kind === "page" || top.kind === "pages") && this.fields.slice(0, -1).every((f) => f.phase === "result" && f.kind === "other")) this.fieldNode(top.kind, r, w);
             }
           } else if (type === "end") this.fields.pop();
+          // Ab hier kann ein anderer Link gelten
+          marks = null;
           break;
         }
         case "w:drawing":
@@ -1296,7 +1351,8 @@ class Importer {
               break;
             }
             const image = this.image(c, w);
-            if (image) {
+            if (image && w.mode === "part") w.inline.push(image);
+            else if (image) {
               w.flush();
               w.blocks.push({ ...image, attrs: { ...image.attrs, ...attrs() } });
             }
@@ -1419,6 +1475,7 @@ class Importer {
     let heightPx = 0;
     let alt = "";
     let crop: Crop | null = null;
+    let anchor: XmlElement | undefined;
     if (node.name === "w:drawing") {
       const holder = el(node, "wp:inline") ?? el(node, "wp:anchor");
       const blip = findDesc(holder, "a:blip");
@@ -1427,7 +1484,10 @@ class Importer {
         this.flags.add("shapes");
         return null;
       }
-      if (holder.name === "wp:anchor") this.flags.add("floating");
+      if (holder.name === "wp:anchor") {
+        if (w.mode === "part") anchor = holder;
+        else this.flags.add("floating");
+      }
       // Zuschnitt in Tausendstel Prozent je Kante
       const source = findDesc(holder, "a:srcRect")?.attrs;
       if (source) crop = cleanCrop({ l: Number(source.l ?? 0) / 100000, t: Number(source.t ?? 0) / 100000, r: Number(source.r ?? 0) / 100000, b: Number(source.b ?? 0) / 100000 });
@@ -1454,10 +1514,6 @@ class Importer {
       heightPx = unit("height");
       alt = data?.attrs["o:title"] ?? "";
     }
-    if (w.mode === "part") {
-      this.flags.add("imageInPart");
-      return null;
-    }
     const media = this.media.get(rid);
     if (!media) {
       this.flags.add("imageFormat");
@@ -1475,6 +1531,17 @@ class Importer {
       widthPx = this.contentWidthPx;
     }
     const round = (n: number) => Math.round(n * 100) / 100;
+    if (w.mode === "part") {
+      const inline: JSONContent = { type: "inlineImage", attrs: { src: `data:${media.mime};base64,${toBase64(media.bytes)}`, alt, width: round(widthPx), height: round(heightPx) } };
+      if (!anchor) return inline;
+      // Ein Hintergrundbild oder eine hohe Grafik würde in der Zeile den ganzen Text verschieben
+      if (heightPx > this.page.height / 15 / 4) {
+        this.flags.add("background");
+        return null;
+      }
+      this.flags.add("floatingPart");
+      return { type: "__float", attrs: { zone: this.floatZone(anchor, widthPx) }, content: [inline] };
+    }
     return {
       type: "image",
       attrs: {
@@ -1487,6 +1554,21 @@ class Importer {
         ...(crop ? { crop } : {}),
       },
     };
+  }
+
+  /** In welchen Platzhalter ein frei positioniertes Bild einer Kopf- oder Fußzeile gehört */
+  private floatZone(anchor: XmlElement, width: number): Zone {
+    const position = el(anchor, "wp:positionH");
+    const align = el(position, "wp:align");
+    if (align) {
+      const value = textOf(align);
+      return value === "center" ? "center" : value === "right" || value === "outside" ? "right" : "left";
+    }
+    const offset = el(position, "wp:posOffset");
+    const from = position?.attrs.relativeFrom;
+    const base = from === "page" || from === "leftMargin" ? -this.page.marginLeft / 15 : from === "rightMargin" ? this.contentWidthPx : 0;
+    const middle = (base + (offset ? Number(textOf(offset)) / 9525 : 0) + width / 2) / this.contentWidthPx;
+    return middle < 1 / 3 ? "left" : middle < 2 / 3 ? "center" : "right";
   }
 
   // ---- Tabellen
@@ -1650,20 +1732,29 @@ export async function importDocx(input: Uint8Array): Promise<ImportedDocument> {
   imp.setNumbering(await parse("word/numbering.xml"));
   imp.deriveStyles();
 
-  // Beziehungen: Bilder, Kopf- und Fußzeilen
-  const rels = new Map<string, { type: string; target: string }>();
-  for (const r of els(await parse("word/_rels/document.xml.rels"), "Relationship")) {
-    if (r.attrs.TargetMode === "External") continue;
-    rels.set(r.attrs.Id ?? "", { type: r.attrs.Type ?? "", target: resolvePath("word/", r.attrs.Target ?? "") });
-  }
-  const media = new Map<string, Media>();
-  for (const [id, rel] of rels) {
-    if (!rel.type.endsWith("/image")) continue;
-    const mime = IMAGE_MIME[rel.target.split(".").pop()?.toLowerCase() ?? ""];
-    const bytes = mime ? await zip.file(rel.target)?.async("uint8array") : undefined;
-    if (mime && bytes) media.set(id, { bytes, mime });
-  }
-  imp.setMedia(media);
+  // Beziehungen je Teil: Bilder, Link-Ziele, Kopf- und Fußzeilen
+  const relations = async (part: string) => {
+    const rels = new Map<string, { type: string; target: string }>();
+    const links = new Map<string, string>();
+    for (const r of els(await parse(`word/_rels/${part}.rels`), "Relationship")) {
+      if (r.attrs.TargetMode === "External") {
+        if (r.attrs.Type?.endsWith("/hyperlink")) links.set(r.attrs.Id ?? "", r.attrs.Target ?? "");
+        continue;
+      }
+      rels.set(r.attrs.Id ?? "", { type: r.attrs.Type ?? "", target: resolvePath("word/", r.attrs.Target ?? "") });
+    }
+    const media = new Map<string, Media>();
+    for (const [id, rel] of rels) {
+      if (!rel.type.endsWith("/image")) continue;
+      const mime = IMAGE_MIME[rel.target.split(".").pop()?.toLowerCase() ?? ""];
+      const bytes = mime ? await zip.file(rel.target)?.async("uint8array") : undefined;
+      if (mime && bytes) media.set(id, { bytes, mime });
+    }
+    return { rels, media, links };
+  };
+  const main = await relations("document.xml");
+  imp.setRelations(main.media, main.links);
+  const { rels } = main;
 
   // Seite: der Abschnitt am Ende des Textes
   let page: PageSetup = { ...A4, marginTop: 1440, marginRight: 1440, marginBottom: 1440, marginLeft: 1440 };
@@ -1702,7 +1793,10 @@ export async function importDocx(input: Uint8Array): Promise<ImportedDocument> {
     if (refs.some((r) => r.attrs["w:type"] === "even")) imp.flags.add("headerEven");
     const ref = refs.find((r) => (r.attrs["w:type"] ?? "default") === type);
     const rel = ref ? rels.get(ref.attrs["r:id"] ?? "") : undefined;
-    return rel ? imp.headerFooterPart(await parse(rel.target), page.width - page.marginLeft - page.marginRight) : null;
+    if (!rel) return null;
+    const own = await relations(rel.target.split("/").pop()!);
+    imp.setRelations(own.media, own.links);
+    return imp.headerFooterPart(await parse(rel.target), page.width - page.marginLeft - page.marginRight);
   };
   headerFooter = { header: await partOf("w:headerReference"), footer: await partOf("w:footerReference") };
   // "Erste Seite anders" (w:titlePg): ohne eigene Kopf- oder Fußzeile für die erste Seite bleibt sie dort leer

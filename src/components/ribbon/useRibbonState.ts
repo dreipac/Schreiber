@@ -10,6 +10,11 @@ export interface RibbonState {
   bold: boolean;
   italic: boolean;
   underline: boolean;
+  strike: boolean;
+  superscript: boolean;
+  subscript: boolean;
+  /** Farbe der Hervorhebung an der Schreibmarke (Hex); null: keine */
+  highlight: string | null;
   bulletList: boolean;
   orderedList: boolean;
   align: Align;
@@ -28,6 +33,10 @@ const INITIAL: RibbonState = {
   bold: false,
   italic: false,
   underline: false,
+  strike: false,
+  superscript: false,
+  subscript: false,
+  highlight: null,
   bulletList: false,
   orderedList: false,
   align: "left",
@@ -88,6 +97,10 @@ export function useRibbonState(editor: Editor | null): RibbonState {
         bold: emphasisState(editor, "bold").on,
         italic: emphasisState(editor, "italic").on,
         underline: editor.isActive("underline"),
+        strike: editor.isActive("strike"),
+        superscript: editor.isActive("superscript"),
+        subscript: editor.isActive("subscript"),
+        highlight: editor.isActive("highlight") ? cleanColor(editor.getAttributes("highlight").color) : null,
         bulletList: editor.isActive("bulletList"),
         orderedList: editor.isActive("orderedList"),
         align,

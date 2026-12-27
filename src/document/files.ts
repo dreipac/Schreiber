@@ -1,3 +1,4 @@
+import { isSafeLink } from "../editor/links";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { FILE_EXTENSION } from "./format";
@@ -93,3 +94,10 @@ export async function writeFileBytes(path: string, bytes: Uint8Array): Promise<v
 }
 
 export const encodeText = (text: string) => new TextEncoder().encode(text);
+
+/** Öffnet eine Web- oder E-Mail-Adresse aus dem Dokument außerhalb von Schreiber */
+export async function openLink(url: string): Promise<void> {
+  if (!isSafeLink(url)) return;
+  if (inTauri) await invoke("open_url", { url });
+  else window.open(url, "_blank", "noopener");
+}

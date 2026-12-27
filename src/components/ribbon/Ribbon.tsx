@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
-import type { PageSetup } from "../../editor/page";
+import { twipsToPx, type PageSetup } from "../../editor/page";
 import type { DocStyles } from "../../editor/styles";
 import { HeaderFooterTab, type HeaderFooterActions } from "./HeaderFooterTab";
 import { ImageTab } from "./ImageTab";
@@ -45,10 +45,12 @@ interface RibbonProps {
   /** Die Formatvorlagen und ihre Änderung (Rechtsklick in der Galerie) */
   styles: DocStyles;
   onStyles: (styles: DocStyles) => void;
+  /** Öffnet "Link einfügen" (auch Strg+K) */
+  onLink: () => void;
 }
 
 /** Das Menüband: Reiter oben, darunter die Gruppen des gewählten Reiters */
-export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFooter, hfEditor, styles, onStyles }: RibbonProps) {
+export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFooter, hfEditor, styles, onStyles, onLink }: RibbonProps) {
   const [tab, setTab] = useState<TabId>("start");
   // Der Reiter "Tabelle" gehört zur Tabelle und ist nur da, solange die Schreibmarke in einer steht
   const inTable = useEditorState({ editor, selector: ({ editor }) => editor?.isActive("table") ?? false }) ?? false;
@@ -151,11 +153,11 @@ export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFoot
         {shown === "start" ? (
           <StartTab editor={editingHf ? hfEditor : editor} styles={styles} onStyles={onStyles} />
         ) : shown === "insert" ? (
-          <InsertTab editor={textEditor} setup={setup} onError={onError} hf={headerFooter} />
+          <InsertTab editor={textEditor} setup={setup} onError={onError} hf={headerFooter} onLink={onLink} />
         ) : shown === "references" ? (
           <ReferencesTab editor={textEditor} />
         ) : shown === "headerfooter" ? (
-          <HeaderFooterTab actions={headerFooter} hfEditor={hfEditor} />
+          <HeaderFooterTab actions={headerFooter} hfEditor={hfEditor} contentWidth={twipsToPx(setup.width - setup.marginLeft - setup.marginRight)} onError={onError} />
         ) : shown === "table" ? (
           <TableTab editor={textEditor} />
         ) : shown === "image" ? (

@@ -106,7 +106,7 @@ describe("Word-Export", () => {
 
   it("weigert sich, Inhalt still wegzulassen, den es nicht kennt", async () => {
     await expect(buildDocx(doc({ type: "blockquote" }), DEFAULT_PAGE_SETUP)).rejects.toThrow(/blockquote/);
-    await expect(buildDocx(doc(p("x", undefined, [{ type: "strike" }])), DEFAULT_PAGE_SETUP)).rejects.toThrow(/strike/);
+    await expect(buildDocx(doc(p("x", undefined, [{ type: "blink" }])), DEFAULT_PAGE_SETUP)).rejects.toThrow(/blink/);
   });
 
   describe("Listen", () => {

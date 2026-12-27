@@ -88,7 +88,7 @@ export const PAGE_NUMBER_PRESETS: PageNumberPreset[] = [
 /** Hat der Platzhalter sichtbaren Inhalt (Text oder ein Feld)? Ein leerer Absatz zählt nicht. */
 export function zoneHasContent(zone: JSONContent | null | undefined): boolean {
   if (!zone) return false;
-  const walk = (n: JSONContent): boolean => (n.type === "text" ? !!n.text : n.type === "pageNumber" || n.type === "pageCount" || (n.content ?? []).some(walk));
+  const walk = (n: JSONContent): boolean => (n.type === "text" ? !!n.text : n.type === "pageNumber" || n.type === "pageCount" || n.type === "inlineImage" || (n.content ?? []).some(walk));
   return walk(zone);
 }
 

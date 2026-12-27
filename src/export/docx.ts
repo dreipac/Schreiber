@@ -3,7 +3,8 @@ import { DEFAULT_MARGINS, type CellMargins } from "../editor/extensions/Tables";
 import type { JSONContent } from "@tiptap/react";
 import type * as Docx from "docx";
 import type * as DocxShapes from "docx/shapes";
-import { cleanColor } from "../editor/colors";
+import { HIGHLIGHT_COLORS, cleanColor } from "../editor/colors";
+import { isSafeLink } from "../editor/links";
 import { paraFormatOf, type ParaFormat } from "../editor/extensions/ParagraphFormat";
 import { findFont } from "../editor/fonts";
 import { tocOptions } from "../editor/extensions/TableOfContents";
@@ -67,6 +68,12 @@ interface Fmt {
   bold?: boolean;
   italics?: boolean;
   underline?: boolean;
+  strike?: boolean;
+  script?: "superscript" | "subscript";
+  /** Texthervorhebung als Hex ohne "#" */
+  highlight?: string;
+  /** Ziel eines Hyperlinks */
+  link?: string;
   font?: string;
   sizePt?: number;
   /** Hex ohne "#" oder "auto" */
@@ -116,6 +123,10 @@ function fmtOf(node: JSONContent): Fmt {
     if (mark.type === "bold") fmt.bold = true;
     else if (mark.type === "italic") fmt.italics = true;
     else if (mark.type === "underline") fmt.underline = true;
+    else if (mark.type === "strike") fmt.strike = true;
+    else if (mark.type === "superscript" || mark.type === "subscript") fmt.script = mark.type;
+    else if (mark.type === "highlight") fmt.highlight = cleanColor(mark.attrs?.color) ?? undefined;
+    else if (mark.type === "link") fmt.link = isSafeLink(mark.attrs?.href) ? mark.attrs.href : undefined;
     else if (mark.type === "textStyle") {
       const family = findFont(mark.attrs?.fontFamily as string | null | undefined);
       if (family) fmt.font = family.name;
@@ -135,17 +146,28 @@ function fontOptions(name: string): Docx.IFontAttributesProperties {
   return { ascii: name, hAnsi: name, cs: name, eastAsia: name };
 }
 
-function textRun(ctx: Ctx, node: JSONContent): Docx.TextRun {
-  const f = fmtOf(node);
-  return new ctx.d.TextRun({
-    text: clean(node.text ?? ""),
+/** Die Zeichenformate eines Laufs für die Bibliothek */
+function runOptions(ctx: Ctx, f: Fmt): Docx.IRunOptions {
+  // Die Farben des Textmarkers von Word heißen in der Datei beim Namen; jede andere wird zur Schattierung
+  const marker = HIGHLIGHT_COLORS.find((c) => c.hex === f.highlight);
+  return {
     bold: f.bold,
     italics: f.italics,
     underline: f.underline ? { type: ctx.d.UnderlineType.SINGLE } : undefined,
+    strike: f.strike,
+    superScript: f.script === "superscript" || undefined,
+    subScript: f.script === "subscript" || undefined,
+    highlight: marker?.val,
+    shading: f.highlight && !marker ? { type: ctx.d.ShadingType.CLEAR, color: "auto", fill: f.highlight } : undefined,
+    style: f.link ? "Hyperlink" : undefined,
     font: f.font ? fontOptions(f.font) : undefined,
     size: f.sizePt ? half(f.sizePt) : undefined,
     color: f.color,
-  });
+  };
+}
+
+function textRun(ctx: Ctx, node: JSONContent): Docx.TextRun {
+  return new ctx.d.TextRun({ ...runOptions(ctx, fmtOf(node)), text: clean(node.text ?? "") });
 }
 
 /**
@@ -172,28 +194,50 @@ function markRun(mark: Pick<Fmt, "font" | "sizePt" | "color">): Docx.IParagraphO
 
 /** Seitenzahl und Seitenanzahl: Felder (PAGE und NUMPAGES), die Word beim Öffnen selbst ausrechnet */
 function fieldRun(ctx: Ctx, node: JSONContent): Docx.TextRun {
-  const f = fmtOf(node);
   const { PageNumber } = ctx.d;
-  return new ctx.d.TextRun({
-    children: [node.type === "pageNumber" ? PageNumber.CURRENT : PageNumber.TOTAL_PAGES],
-    bold: f.bold,
-    italics: f.italics,
-    underline: f.underline ? { type: ctx.d.UnderlineType.SINGLE } : undefined,
-    font: f.font ? fontOptions(f.font) : undefined,
-    size: f.sizePt ? half(f.sizePt) : undefined,
-    color: f.color,
+  return new ctx.d.TextRun({ ...runOptions(ctx, fmtOf(node)), children: [node.type === "pageNumber" ? PageNumber.CURRENT : PageNumber.TOTAL_PAGES] });
+}
+
+/** Ein Bild in der Zeile (in Kopf- und Fußzeile, z. B. ein Logo) */
+function inlineImageRun(ctx: Ctx, node: JSONContent): Docx.ImageRun {
+  const { src, alt, width, height } = node.attrs ?? {};
+  if (typeof src !== "string") throw new Error("Ein Bild hat keine Bilddaten.");
+  const w = Number(width);
+  const h = Number(height);
+  if (!(w > 0 && h > 0)) throw new Error("Ein Bild hat keine Größe.");
+  const { type, data } = decodeDataUrl(src);
+  return new ctx.d.ImageRun({
+    type,
+    data,
+    transformation: { width: w, height: h },
+    altText: { name: typeof alt === "string" && alt ? alt : "Bild", description: typeof alt === "string" ? alt : "", title: "" },
   });
 }
 
-function inlineContent(ctx: Ctx, node: JSONContent): Docx.TextRun[] {
-  const out: Docx.TextRun[] = [];
+function inlineContent(ctx: Ctx, node: JSONContent): Docx.ParagraphChild[] {
+  const out: Docx.ParagraphChild[] = [];
+  // Aufeinanderfolgende Läufe mit demselben Ziel sind ein Hyperlink
+  let link: { href: string; runs: Docx.TextRun[] } | null = null;
+  const closeLink = () => {
+    if (link) out.push(new ctx.d.ExternalHyperlink({ link: link.href, children: link.runs }));
+    link = null;
+  };
   for (const child of node.content ?? []) {
     if (child.type === "text") {
-      if (child.text) out.push(textRun(ctx, child));
-    } else if (child.type === "hardBreak") out.push(new ctx.d.TextRun({ break: 1 }));
+      if (!child.text) continue;
+      const href = fmtOf(child).link;
+      if (link && link.href !== href) closeLink();
+      if (href) (link ??= { href, runs: [] }).runs.push(textRun(ctx, child));
+      else out.push(textRun(ctx, child));
+      continue;
+    }
+    closeLink();
+    if (child.type === "hardBreak") out.push(new ctx.d.TextRun({ break: 1 }));
     else if (child.type === "pageNumber" || child.type === "pageCount") out.push(fieldRun(ctx, child));
+    else if (child.type === "inlineImage") out.push(inlineImageRun(ctx, child));
     else throw new Error(`Der Inhalt „${child.type}“ kann noch nicht nach Word exportiert werden.`);
   }
+  closeLink();
   return out;
 }
 
@@ -640,7 +684,7 @@ function headerFooterParagraphs(ctx: Ctx, part: PartContent, style: "Header" | "
       const filled = runs.map((r) => r.length > 0);
       // Bis zum letzten gefüllten Platzhalter; dazwischen je ein Tabulator
       const last = filled.lastIndexOf(true);
-      const children: Docx.TextRun[] = [];
+      const children: Docx.ParagraphChild[] = [];
       for (let z = 0; z <= Math.max(0, last); z++) {
         if (z > 0) children.push(new d.TextRun({ children: [new d.Tab()] }));
         children.push(...runs[z]);
@@ -749,6 +793,8 @@ export async function buildDocx(content: JSONContent, page: PageSetup, options: 
     // Word 2013 und neuer: gleiche Zeilen- und Abstandsregeln wie ein in Word 365 angelegtes Dokument
     compatibility: { version: 15 },
     styles: {
+      // Wie in Word: blau und unterstrichen; eigene Farben am Lauf gehen vor
+      characterStyles: [{ id: "Hyperlink", name: "Hyperlink", basedOn: "DefaultParagraphFont", run: { color: "0563C1", underline: { type: d.UnderlineType.SINGLE } } }],
       default: {
         document: {
           run: { ...runOf(normal, false), language: { value: "de-DE", eastAsia: "en-US", bidirectional: "ar-SA" } },
@@ -790,7 +836,11 @@ export async function buildDocx(content: JSONContent, page: PageSetup, options: 
         properties: {
           titlePage: hf.first ? true : undefined,
           page: {
-            size: { width: page.width, height: page.height },
+            // Bei Querformat erwartet die Bibliothek die Maße hochkant und vertauscht sie selbst
+            size:
+              page.width > page.height
+                ? { width: page.height, height: page.width, orientation: d.PageOrientation.LANDSCAPE }
+                : { width: page.width, height: page.height },
             margin: { top: page.marginTop, right: page.marginRight, bottom: page.marginBottom, left: page.marginLeft, header: HEADER_DISTANCE_TWIPS, footer: HEADER_DISTANCE_TWIPS, gutter: 0 },
           },
         },

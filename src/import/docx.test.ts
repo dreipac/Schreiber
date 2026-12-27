@@ -6,6 +6,9 @@ import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import { DocumentFormatError } from "../document/format";
 import { DocImage } from "../editor/extensions/Images";
+import { CHAR_MARKS } from "../editor/extensions/CharFormat";
+import { DocLink } from "../editor/extensions/DocLink";
+import { InlineImage } from "../editor/extensions/InlineImage";
 import { PageBreak } from "../editor/extensions/PageBreak";
 import { PageCount, PageNumber } from "../editor/extensions/PageFields";
 import { ParagraphFormat } from "../editor/extensions/ParagraphFormat";
@@ -31,9 +34,12 @@ const schema = getSchema([
   DocTableCell,
   PageNumber,
   PageCount,
+  InlineImage,
   DocImage,
   TextStyle,
   TextFormat,
+  ...CHAR_MARKS,
+  DocLink,
   ParagraphMark,
   ParagraphFormat,
   Shapes,
@@ -104,8 +110,9 @@ describe("Word-Import: Ablauf eines Rundlaufs mit dem Export", () => {
     paragraph: { ...DEFAULT_STYLES.paragraph, fontFamily: "Arial", fontSize: 12, indentRight: 284, spaceBefore: 20, spaceAfter: 200, lineSpacing: 360 },
     h1: { ...DEFAULT_STYLES.h1, numbering: { format: "upperRoman" as const, text: "Teil %1", start: 2, follow: "space" as const }, fontFamily: "Times New Roman", fontSize: 20, bold: true, color: "C00000", indentLeft: 567, firstLine: -283, spaceBefore: 360, spaceAfter: 80, lineSpacing: 276 },
   };
+  const logo = { type: "inlineImage", attrs: { src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", alt: "Logo", width: 120, height: 40 } };
   const headerFooter: HeaderFooter = {
-    header: zones({ left: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Links" }] }] }, right: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Kopf" }] }] } }),
+    header: zones({ left: { type: "doc", content: [{ type: "paragraph", content: [logo, { type: "text", text: " Links " }, { type: "text", text: "firma.ch", marks: [{ type: "link", attrs: { href: "https://firma.ch" } }] }] }] }, right: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Kopf" }] }] } }),
     footer: zones({ center: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Seite " }, { type: "pageNumber" }, { type: "text", text: " von " }, { type: "pageCount" }] }] } }),
   };
   const t = (text: string, ...marks: { type: string; attrs?: Record<string, unknown> }[]): JSONContent => ({ type: "text", text, ...(marks.length ? { marks } : {}) });
@@ -125,6 +132,25 @@ describe("Word-Import: Ablauf eines Rundlaufs mit dem Export", () => {
         ],
       },
       { type: "paragraph", content: [t("Normal, "), t("fett", { type: "bold" }), t(" "), t("kursiv", { type: "italic" }), t(" "), t("unterstrichen", { type: "underline" }), t(" und "), t("groß", { type: "textStyle", attrs: { fontFamily: "Courier New", fontSize: 18 } }), t(" "), t("blau", { type: "textStyle", attrs: { color: "0070C0" } })] },
+      {
+        type: "paragraph",
+        content: [
+          t("weg", { type: "strike" }),
+          t(" m"),
+          t("2", { type: "superscript" }),
+          t(" H"),
+          t("2", { type: "subscript" }),
+          t(" "),
+          t("gelb", { type: "highlight", attrs: { color: "FFFF00" } }),
+          t(" "),
+          t("eigen", { type: "highlight", attrs: { color: "ABCDEF" } }),
+          t(" "),
+          t("zur ", { type: "link", attrs: { href: "https://example.org/x?a=1&b=2" } }),
+          t("Seite", { type: "bold" }, { type: "link", attrs: { href: "https://example.org/x?a=1&b=2" } }),
+          t(" "),
+          t("Mail", { type: "link", attrs: { href: "mailto:a@b.ch" } }),
+        ],
+      },
       { type: "paragraph", attrs: { textAlign: "center" }, content: [t("Zentriert"), { type: "hardBreak" }, t("zweite Zeile")] },
       { type: "paragraph", attrs: { textAlign: "justify" }, content: [t("Blocksatz")] },
       { type: "paragraph", attrs: { spaceBefore: 480, spaceAfter: 0, lineSpacing: 240, indentLeft: 567, indentRight: 0, firstLine: -283 }, content: [t("Eigene Werte")] },
@@ -490,16 +516,71 @@ describe("Word-Import: Dateien, wie Word sie schreibt", () => {
       await makeDocx({
         body:
           `<w:p><w:r><w:rPr><w:color w:val="FF0000"/><w:highlight w:val="yellow"/></w:rPr><w:t>rot</w:t></w:r><w:r><w:rPr><w:strike/></w:rPr><w:t> gestrichen</w:t></w:r>` +
-          `<w:hyperlink r:id="rId1"><w:r><w:t> Link</w:t></w:r></w:hyperlink><w:r><w:footnoteReference w:id="2"/></w:r></w:p>`,
+          `<w:hyperlink w:anchor="Stelle"><w:r><w:t> Verweis</w:t></w:r></w:hyperlink><w:r><w:footnoteReference w:id="2"/></w:r></w:p>`,
       }),
     );
     expect(r.content.content![0].content).toEqual([
-      { type: "text", text: "rot", marks: [{ type: "textStyle", attrs: { color: "FF0000" } }] },
-      { type: "text", text: " gestrichen Link" },
+      { type: "text", text: "rot", marks: [{ type: "textStyle", attrs: { color: "FF0000" } }, { type: "highlight", attrs: { color: "FFFF00" } }] },
+      { type: "text", text: " gestrichen", marks: [{ type: "strike" }] },
+      { type: "text", text: " Verweis" },
     ]);
     const w = r.warnings.join("\n");
     expect(w).not.toContain("Textfarben");
-    for (const part of ["Texthervorhebungen", "Durchgestrichener Text", "Hyperlinks", "Fußnoten"]) expect(w).toContain(part);
+    for (const part of ["Verweise auf Stellen", "Fußnoten"]) expect(w).toContain(part);
+  });
+
+  it("liest Hoch- und Tiefstellung, Schattierung als Textmarker und Links aus Feldern und Beziehungen", async () => {
+    const run = (text: string, rPr = "") => `<w:r><w:rPr>${rPr}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+    const fld = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+    const r = await importDocx(
+      await makeDocx({
+        styles: '<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style>',
+        body:
+          `<w:p>${run("H")}${run("2", '<w:vertAlign w:val="subscript"/>')}${run("O", '<w:shd w:val="clear" w:fill="ABCDEF"/>')}` +
+          `<w:hyperlink r:id="rId9">${run("Seite", '<w:rStyle w:val="Hyperlink"/>')}</w:hyperlink>` +
+          fld("begin") + '<w:r><w:instrText> HYPERLINK "mailto:a@b.ch" </w:instrText></w:r>' + fld("separate") + run("Mail", '<w:rStyle w:val="Hyperlink"/>') + fld("end") +
+          `<w:hyperlink r:id="rId8">${run("Datei")}</w:hyperlink></w:p>`,
+        rels:
+          '<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.org/a" TargetMode="External"/>' +
+          '<Relationship Id="rId8" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="file:///etc/passwd" TargetMode="External"/>',
+      }),
+    );
+    check(r.content);
+    const link = (href: string) => [{ type: "link", attrs: { href } }];
+    expect(r.content.content![0].content).toEqual([
+      { type: "text", text: "H" },
+      { type: "text", text: "2", marks: [{ type: "subscript" }] },
+      { type: "text", text: "O", marks: [{ type: "highlight", attrs: { color: "ABCDEF" } }] },
+      { type: "text", text: "Seite", marks: link("https://example.org/a") },
+      { type: "text", text: "Mail", marks: link("mailto:a@b.ch") },
+      { type: "text", text: "Datei" },
+    ]);
+    expect(r.warnings.join("\n")).toContain("Links auf Dateien");
+  });
+
+  it("setzt ein Logo der Kopfzeile in seinen Platzhalter und lässt Hintergrundbilder weg", async () => {
+    const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+    const anchor = (cy: number) =>
+      `<w:r><w:drawing><wp:anchor behindDoc="0"><wp:positionH relativeFrom="margin"><wp:align>right</wp:align></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="952500" cy="${cy}"/><wp:docPr id="1" name="Logo"/><a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="rId1"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`;
+    const r = await importDocx(
+      await makeDocx({
+        body: para("Text"),
+        sectPr: '<w:sectPr><w:headerReference w:type="default" r:id="rId7"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>',
+        rels: '<Relationship Id="rId7" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>',
+        extra: {
+          "word/header1.xml": `<?xml version="1.0" encoding="UTF-8"?><w:hdr ${NS}><w:p>${anchor(381000)}${anchor(9525000)}<w:r><w:t>Firma</w:t></w:r></w:p></w:hdr>`,
+          "word/_rels/header1.xml.rels": '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.png"/></Relationships>',
+          "word/media/logo.png": png,
+        },
+      }),
+    );
+    const header = r.headerFooter.header!;
+    expect(header.right!.content![0].content!.map((n) => [n.type, n.attrs?.width, n.attrs?.height])).toEqual([["inlineImage", 100, 40]]);
+    expect(header.left!.content![0].content).toEqual([{ type: "text", text: "Firma" }]);
+    schema.nodeFromJSON(header.right!).check();
+    const w = r.warnings.join("\n");
+    expect(w).toContain("Frei positionierte Bilder in Kopf");
+    expect(w).toContain("Hintergrundbilder");
   });
 
   it("liest Bilder samt Größe, auch als frei positioniertes Bild", async () => {

@@ -1,8 +1,17 @@
-import type { Editor } from "@tiptap/react";
-import { ArrowDownToLine, ArrowUpToLine, Files, Hash, X } from "lucide-react";
+import { useRef } from "react";
+import { useEditorState, type Editor } from "@tiptap/react";
+import { NodeSelection } from "@tiptap/pm/state";
+import { ArrowDownToLine, ArrowUpToLine, Files, Hash, ImagePlus, Trash2, X } from "lucide-react";
+import { ImageError, loadImageFile } from "../../editor/extensions/Images";
+import { fitLogo } from "../../editor/extensions/InlineImage";
 import type { HeaderFooterPart, Zone } from "../../editor/headerFooter";
 import { Checkbox } from "../ui/Checkbox";
+import { NumberField } from "./NumberField";
 import { RibbonBigButton, RibbonGroup, RibbonRow, RibbonTextButton } from "./RibbonParts";
+
+/** px bei 96 dpi in einem Zentimeter */
+const PX_PER_CM = 96 / 2.54;
+const MAX_LOGO_HEIGHT = 2 * PX_PER_CM;
 
 /** Was die Menüband-Reiter mit Kopf- und Fußzeile tun können */
 export interface HeaderFooterActions {
@@ -24,9 +33,38 @@ export interface HeaderFooterActions {
 }
 
 /** Reiter "Kopf- und Fußzeile": erscheint, solange eine von beiden bearbeitet wird */
-export function HeaderFooterTab({ actions, hfEditor }: { actions: HeaderFooterActions; hfEditor: Editor | null }) {
+export function HeaderFooterTab({ actions, hfEditor, contentWidth, onError }: { actions: HeaderFooterActions; hfEditor: Editor | null; contentWidth: number; onError: (message: string) => void }) {
   const part = actions.editing?.part;
   const insert = (type: "pageNumber" | "pageCount") => hfEditor?.chain().focus().insertContent({ type }).run();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const image = useEditorState({
+    editor: hfEditor,
+    selector: ({ editor }) => {
+      const selection = editor?.state.selection;
+      return selection instanceof NodeSelection && selection.node.type.name === "inlineImage" ? (selection.node.attrs as { width: number; height: number }) : null;
+    },
+  });
+
+  const pickImage = async (file: File | undefined) => {
+    if (!file || !hfEditor) return;
+    try {
+      const loaded = await loadImageFile(file);
+      // Ein Logo: klein genug, dass die Kopfzeile den Text nicht weit verschiebt; größer lässt es sich danach stellen
+      const size = fitLogo(loaded.width, loaded.height, contentWidth / 3, MAX_LOGO_HEIGHT);
+      hfEditor.chain().focus().insertContent({ type: "inlineImage", attrs: { src: loaded.src, alt: loaded.alt, ...size } }).run();
+    } catch (e) {
+      onError(e instanceof ImageError ? e.message : "Das Bild konnte nicht eingefügt werden.");
+    }
+  };
+
+  const setWidth = (text: string) => {
+    const cm = parseFloat(text.replace(",", "."));
+    if (!hfEditor || !image || !(cm > 0)) return;
+    const width = Math.min(contentWidth, Math.max(8, cm * PX_PER_CM));
+    const at = hfEditor.state.selection.from;
+    hfEditor.commands.updateAttributes("inlineImage", { width: Math.round(width * 100) / 100, height: Math.round(((image.height * width) / image.width) * 100) / 100 });
+    hfEditor.commands.setNodeSelection(at);
+  };
 
   return (
     <>
@@ -38,6 +76,35 @@ export function HeaderFooterTab({ actions, hfEditor }: { actions: HeaderFooterAc
           <RibbonTextButton icon={Files} label="Seitenanzahl" onClick={() => insert("pageCount")} />
         </RibbonRow>
       </RibbonGroup>
+
+      <RibbonGroup label="Logo">
+        <div className="rb-row rb-row-big">
+          <RibbonBigButton icon={ImagePlus} label="Bild" disabled={!hfEditor} onClick={() => fileInput.current?.click()} />
+          <input
+            ref={fileInput}
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/bmp,image/webp,image/svg+xml"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              void pickImage(file);
+            }}
+          />
+        </div>
+      </RibbonGroup>
+
+      {image && (
+        <RibbonGroup label="Bild">
+          <RibbonRow>
+            <span className="rb-field-label">Breite (cm)</span>
+            <NumberField label="Breite des Bildes in Zentimetern" value={(image.width / PX_PER_CM).toFixed(2).replace(".", ",")} onCommit={setWidth} />
+          </RibbonRow>
+          <RibbonRow>
+            <RibbonTextButton icon={Trash2} label="Entfernen" onClick={() => hfEditor?.chain().focus().deleteSelection().run()} />
+          </RibbonRow>
+        </RibbonGroup>
+      )}
 
       <RibbonGroup label="Navigation">
         <RibbonRow>

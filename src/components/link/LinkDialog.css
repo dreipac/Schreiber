@@ -1,0 +1,38 @@
+.link-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-bottom: 0.7rem;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.link-field input {
+  height: 34px;
+  padding: 0 0.65rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background-color: var(--bg-sidebar);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.link-field input:disabled {
+  color: var(--text-muted);
+}
+
+.link-field input[aria-invalid="true"] {
+  border-color: #e5484d;
+}
+
+.link-error {
+  min-height: 1.2em;
+  margin: -0.2rem 0 0.6rem;
+  font-size: 0.8rem;
+  color: #e5484d;
+}
+
+.link-remove {
+  margin-right: auto;
+}

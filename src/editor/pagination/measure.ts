@@ -7,7 +7,8 @@ import type { BlockBox, LineBox } from "./layout";
  *
  * Pro Textblock (Absatz, Überschrift) wird jeder Textknoten mit einem Range abgefragt: `getClientRects()` liefert pro
  * Zeile ein Rechteck. Für den Anfang jeder Zeile (Dokumentposition) wird die Zeichenzahl binär gesucht. Aus dem
- * Rechteck der Schrift und den Maßen der Zeile derselben Schrift (metricsOf) ergibt sich die Zeilenbox.
+ * Rechteck der Schrift und den Maßen der Zeile derselben Schrift (metricsOf) ergibt sich die Zeilenbox. Unveränderte
+ * Absätze werden nicht noch einmal gemessen (MeasureCache).
  */
 
 interface Rect {
@@ -140,6 +141,47 @@ function metricsOf(el: Element | null): LineMetrics {
   return m;
 }
 
+/** Die Zeilen eines Textblocks, gemessen ab seiner Oberkante und seiner Dokumentposition, samt dem, wofür das gilt */
+interface Measured {
+  width: number;
+  height: number;
+  paddingTop: string;
+  paddingBottom: string;
+  lines: LineBox[];
+}
+
+/**
+ * Was zwischen zwei Rechnungen gleich bleibt. Jede Zeile eines Absatzes zu vermessen ist der teure Teil; ein Absatz, an dem
+ * sich nichts geändert hat, bricht aber wie zuvor um. Unverändert heißt: derselbe Knoten (ProseMirror ändert Knoten nie,
+ * sondern ersetzt sie), gleich breit, gleich hoch und mit denselben Abständen. Ändern sich Formatvorlagen, Seite oder
+ * Schriften, muss der Aufrufer neu beginnen (`createMeasureCache`).
+ */
+export type MeasureCache = WeakMap<PMNode, Measured>;
+
+export const createMeasureCache = (): MeasureCache => new WeakMap();
+
+/** Wie measureLines, aber für unveränderte Absätze aus dem Zwischenspeicher */
+function cachedLines(view: EditorView, node: PMNode, el: HTMLElement, blockPos: number, blockEnd: number, rootTop: number, cache: MeasureCache): LineBox[] {
+  // Ein Platzhalter im Absatz kann den Umbruch der Zeilen selbst verändern: dann wird immer gemessen
+  if (el.querySelector(".pgbrk")) return measureLines(view, el, blockPos, blockEnd, rootTop);
+  const box = el.getBoundingClientRect();
+  const cs = getComputedStyle(el);
+  const top = box.top - rootTop;
+  const known = cache.get(node);
+  if (known && Math.abs(known.width - box.width) < 0.01 && Math.abs(known.height - box.height) < 0.01 && known.paddingTop === cs.paddingTop && known.paddingBottom === cs.paddingBottom) {
+    return known.lines.map((l) => ({ top: l.top + top, bottom: l.bottom + top, pos: l.pos + blockPos }));
+  }
+  const lines = measureLines(view, el, blockPos, blockEnd, rootTop);
+  cache.set(node, {
+    width: box.width,
+    height: box.height,
+    paddingTop: cs.paddingTop,
+    paddingBottom: cs.paddingBottom,
+    lines: lines.map((l) => ({ top: l.top - top, bottom: l.bottom - top, pos: l.pos - blockPos })),
+  });
+  return lines;
+}
+
 /** Die Zeilen eines Textblocks, von oben nach unten */
 function measureLines(view: EditorView, el: HTMLElement, blockPos: number, blockEnd: number, rootTop: number): LineBox[] {
   /** Ein Stück Text auf einer Zeile: wo die Grundlinie liegt und wie weit seine Zeilenbox darüber und darunter reicht */
@@ -243,7 +285,7 @@ function wholeBox(el: HTMLElement, rootTop: number, pos: number): LineBox {
  * Der Aufrufer muss vorher die Platzhalter der Seitenumbrüche auf Höhe 0 gesetzt haben, damit die Koordinaten die des
  * Textes ohne Umbrüche sind ("natürliche" Koordinaten).
  */
-export function measureBlocks(view: EditorView): BlockBox[] {
+export function measureBlocks(view: EditorView, cache: MeasureCache = createMeasureCache()): BlockBox[] {
   metricsByKey.clear();
   keyByElement.clear();
   const rootTop = view.dom.getBoundingClientRect().top;
@@ -282,7 +324,7 @@ export function measureBlocks(view: EditorView): BlockBox[] {
       const end = pos + node.nodeSize - 1;
       // Ein leerer Absatz unmittelbar vor einem Seitenumbruch trägt in Word nur den Umbruch
       const mayOverflow = node.content.size === 0 && view.state.doc.nodeAt(pos + node.nodeSize)?.attrs.pageBreakBefore === true;
-      blocks.push({ kind: "text", start: pos, end, lines: measureLines(view, el, pos, end, rootTop), ...blockRules(node), ...(mayOverflow ? { mayOverflow } : {}) });
+      blocks.push({ kind: "text", start: pos, end, lines: cachedLines(view, node, el, pos, end, rootTop, cache), ...blockRules(node), ...(mayOverflow ? { mayOverflow } : {}) });
     }
     return false;
   });

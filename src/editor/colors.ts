@@ -110,3 +110,22 @@ export function isDarkFill(hex: unknown): boolean {
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
   return (r * 299 + g * 587 + b * 114) / 1000 < 100;
 }
+
+/** Die Farben des Textmarkers in Word: nur diese kennt es als Hervorhebung (`val` ist der Name in der Datei) */
+export const HIGHLIGHT_COLORS = [
+  { val: "yellow", hex: "FFFF00", label: "Gelb" },
+  { val: "green", hex: "00FF00", label: "Leuchtend grün" },
+  { val: "cyan", hex: "00FFFF", label: "Türkis" },
+  { val: "magenta", hex: "FF00FF", label: "Pink" },
+  { val: "blue", hex: "0000FF", label: "Blau" },
+  { val: "red", hex: "FF0000", label: "Rot" },
+  { val: "darkBlue", hex: "000080", label: "Dunkelblau" },
+  { val: "darkCyan", hex: "008080", label: "Blaugrün" },
+  { val: "darkGreen", hex: "008000", label: "Grün" },
+  { val: "darkMagenta", hex: "800080", label: "Violett" },
+  { val: "darkRed", hex: "800000", label: "Dunkelrot" },
+  { val: "darkYellow", hex: "808000", label: "Ocker" },
+  { val: "darkGray", hex: "808080", label: "Grau 50 %" },
+  { val: "lightGray", hex: "C0C0C0", label: "Grau 25 %" },
+  { val: "black", hex: "000000", label: "Schwarz" },
+] as const;

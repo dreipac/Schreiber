@@ -60,6 +60,31 @@ fn startup_file() -> Option<String> {
     path.is_file().then(|| path.to_string_lossy().into_owned())
 }
 
+/// Nur Web und E-Mail: Alles andere (Dateien, Programme) darf ein Link in einem Dokument nicht starten
+fn is_safe_url(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    ["http://", "https://", "mailto:", "tel:"].iter().any(|scheme| lower.starts_with(scheme)) && !url.chars().any(|c| c.is_control() || c.is_whitespace())
+}
+
+/// Öffnet eine Adresse aus dem Dokument im Programm, das das System dafür eingerichtet hat
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    if !is_safe_url(&url) {
+        return Err("Schreiber öffnet nur Web- und E-Mail-Adressen.".into());
+    }
+    let (program, args): (&str, &[&str]) = if cfg!(target_os = "windows") {
+        ("rundll32", &["url.dll,FileProtocolHandler"])
+    } else if cfg!(target_os = "macos") {
+        ("open", &[])
+    } else {
+        ("xdg-open", &[])
+    };
+    let mut child = std::process::Command::new(program).args(args).arg(&url).spawn().map_err(|e| format!("Die Adresse ließ sich nicht öffnen: {e}"))?;
+    // Damit kein beendeter Prozess liegen bleibt
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
+
 fn now_millis() -> u128 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
 }
@@ -200,6 +225,7 @@ pub fn run() {
             recovery_orphans,
             recovery_remove,
             startup_file,
+            open_url,
             desktop::print_document
         ])
         .run(context)
@@ -232,6 +258,15 @@ mod tests {
         // beim nächsten Mal sind es dieselben
         assert_eq!(claim_orphans(&dir, 30, |_| false).len(), 4);
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn opens_only_web_and_mail_addresses() {
+        assert!(is_safe_url("https://example.org/a?b=1&c=2"));
+        assert!(is_safe_url("mailto:a@b.ch"));
+        for url in ["file:///etc/passwd", "javascript:alert(1)", "/usr/bin/foo", "-h", "https://a b", "https://a\nb"] {
+            assert!(!is_safe_url(url), "{url}");
+        }
     }
 
     #[test]

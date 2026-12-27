@@ -24,6 +24,53 @@ export interface PageSetup {
 /** DIN A4 hochkant, wie Word es schreibt */
 export const A4 = { width: 11906, height: 16838 } as const;
 
+export type PaperId = "a4" | "a5" | "a3" | "letter" | "legal";
+
+/** Die Papierformate, hochkant, in Twips wie Word sie schreibt */
+export const PAPERS: { id: PaperId; label: string; size: string; width: number; height: number }[] = [
+  { id: "a4", label: "A4", size: "21 × 29,7 cm", ...A4 },
+  { id: "a5", label: "A5", size: "14,8 × 21 cm", width: 8391, height: 11906 },
+  { id: "a3", label: "A3", size: "29,7 × 42 cm", width: 16838, height: 23811 },
+  { id: "letter", label: "Letter", size: "21,6 × 27,9 cm", width: 12240, height: 15840 },
+  { id: "legal", label: "Legal", size: "21,6 × 35,6 cm", width: 12240, height: 20160 },
+];
+
+export const isLandscape = (setup: PageSetup) => setup.width > setup.height;
+
+/** Welches Format hat das Papier, hochkant oder quer? Kleine Rundungen anderer Programme zählen nicht; `null`, wenn keines */
+export function paperOf(setup: PageSetup): PaperId | null {
+  const short = Math.min(setup.width, setup.height);
+  const long = Math.max(setup.width, setup.height);
+  return PAPERS.find((p) => Math.abs(p.width - short) <= 20 && Math.abs(p.height - long) <= 20)?.id ?? null;
+}
+
+/** So viel Platz bleibt zwischen zwei Rändern mindestens: 2,54 cm */
+const MIN_TEXT = 1440;
+
+/** Zu breite Ränder (kleineres Papier, falsche Eingabe) werden im Verhältnis gekleinert, damit Text Platz hat */
+export function fitMargins(setup: PageSetup): PageSetup {
+  const pair = (a: number, b: number, size: number): [number, number] => {
+    const room = Math.max(0, size - MIN_TEXT);
+    const low = [Math.max(0, a), Math.max(0, b)] as [number, number];
+    if (low[0] + low[1] <= room) return low;
+    const scale = room / (low[0] + low[1]);
+    return [Math.floor(low[0] * scale), Math.floor(low[1] * scale)];
+  };
+  const [marginLeft, marginRight] = pair(setup.marginLeft, setup.marginRight, setup.width);
+  const [marginTop, marginBottom] = pair(setup.marginTop, setup.marginBottom, setup.height);
+  return { ...setup, marginTop, marginRight, marginBottom, marginLeft };
+}
+
+/** Anderes Papier oder andere Ausrichtung; die Ränder bleiben, soweit sie noch passen */
+export function withPaper(setup: PageSetup, paper: PaperId | null, landscape: boolean): PageSetup {
+  const found = PAPERS.find((p) => p.id === paper);
+  const short = found?.width ?? Math.min(setup.width, setup.height);
+  const long = found?.height ?? Math.max(setup.width, setup.height);
+  return fitMargins({ ...setup, width: landscape ? long : short, height: landscape ? short : long });
+}
+
+export const CM_TO_TWIPS = 1440 / 2.54;
+
 export type MarginPresetId = "normal" | "narrow" | "moderate" | "wide";
 
 export interface MarginPreset {
@@ -45,8 +92,9 @@ export const MARGIN_PRESETS: MarginPreset[] = [
   { id: "wide", label: "Breit", hint: "2,54 / 5,08 cm", top: 1440, right: 2880, bottom: 1440, left: 2880 },
 ];
 
-export function pageSetupFromPreset(preset: MarginPreset): PageSetup {
-  return { ...A4, marginTop: preset.top, marginRight: preset.right, marginBottom: preset.bottom, marginLeft: preset.left };
+/** Die Voreinstellung für die Ränder; das Papier bleibt, wie es ist */
+export function pageSetupFromPreset(preset: MarginPreset, paper: { width: number; height: number } = A4): PageSetup {
+  return fitMargins({ width: paper.width, height: paper.height, marginTop: preset.top, marginRight: preset.right, marginBottom: preset.bottom, marginLeft: preset.left });
 }
 
 export const DEFAULT_PAGE_SETUP: PageSetup = pageSetupFromPreset(MARGIN_PRESETS[0]);

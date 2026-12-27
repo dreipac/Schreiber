@@ -6,14 +6,17 @@ import { Ribbon } from "./components/ribbon/Ribbon";
 import { Outline } from "./components/outline/Outline";
 import { StatusBar } from "./components/statusbar/StatusBar";
 import { SearchPanel, type SearchRequest } from "./components/search/SearchPanel";
+import { LinkDialog } from "./components/link/LinkDialog";
 import { ConfirmDialog } from "./components/ui/ConfirmDialog";
 import { useDocumentFile } from "./document/useDocumentFile";
+import { openLink } from "./document/files";
 import { EditorSurface } from "./editor/EditorSurface";
 import { EMPTY_HEADER_FOOTER, HEADER_DISTANCE_TWIPS, PAGE_NUMBER_PRESETS, ZONES, hasContent, normalizeHeaderFooter, pairOfPage, updatePage, zones, type HeaderFooter, type HeaderFooterPart, type PartContent, type Zone } from "./editor/headerFooter";
 import { DEFAULT_PAGE_SETUP, MAX_ZOOM, MIN_ZOOM, type PageSetup } from "./editor/page";
 import { DEFAULT_STYLES, type DocStyles } from "./editor/styles";
 import { useDocumentEditor } from "./editor/useDocumentEditor";
 import { useHeaderFooterEditor } from "./editor/useHeaderFooterEditor";
+import type { Editor } from "@tiptap/react";
 import "./App.css";
 
 /** Ist das Fenster maximiert? Dann gibt es keine runden Ecken und keinen Rand. */
@@ -48,7 +51,7 @@ export default function App() {
   }, [setup, heights]);
   const onHeights = useCallback((h: { header: number; footer: number }) => setHeights((old) => (Math.abs(old.header - h.header) < 0.01 && Math.abs(old.footer - h.footer) < 0.01 ? old : h)), []);
 
-  // Fehler beim Einfügen (z. B. ein Bild, das sich nicht lesen lässt) zeigt dieselbe Meldung wie die Dateibefehle
+  // Fehler beim Einfügen oder Öffnen (z. B. ein Bild, das sich nicht lesen lässt) zeigt dieselbe Meldung wie die Dateibefehle
   const reportError = useRef<(message: string) => void>(() => undefined);
   const stylesRef = useRef(styles);
   stylesRef.current = styles;
@@ -63,7 +66,7 @@ export default function App() {
     return { wrap, setup: printState.current.setup, pages: printState.current.pages };
   }, []);
   const doc = useDocumentFile({ editor, setup, setSetup, headerFooter, setHeaderFooter, styles, setStyles, preparePrint });
-  reportError.current = (message) => void doc.fail("Bild einfügen", message);
+  reportError.current = (message) => void doc.fail("Das hat nicht geklappt", message);
 
   // Neue Formatvorlagen ändern Größen und Zeilenhöhen: die Seiten werden danach neu gerechnet
   const onStylesChange = useCallback(
@@ -190,17 +193,40 @@ export default function App() {
   );
   const closeSearch = useCallback(() => setSearch(null), []);
   const asking = doc.question !== null;
+  // Link einfügen oder ändern: im Text oder in dem Platzhalter, der gerade bearbeitet wird
+  const [linkIn, setLinkIn] = useState<Editor | null>(null);
+  const linkTarget = hfEdit ? hfEditor : editor;
+  const openLinkDialog = useCallback(() => setLinkIn(linkTarget), [linkTarget]);
+  const closeLinkDialog = useCallback(() => setLinkIn(null), []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
       const key = e.key.toLowerCase();
-      if (key !== "f" && key !== "h") return;
+      if (key !== "f" && key !== "h" && key !== "k") return;
       e.preventDefault();
-      if (!asking) openSearch(key === "h");
+      if (asking) return;
+      if (key === "k") {
+        if (!fileOpen) openLinkDialog();
+      } else openSearch(key === "h");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [openSearch, asking]);
+  }, [openSearch, openLinkDialog, asking, fileOpen]);
+  // Links im Dokument öffnen nie im Fenster von Schreiber; Strg+Klick öffnet sie im Browser bzw. Mailprogramm
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const link = (e.target as Element).closest?.(".pages-wrap a[href]");
+      if (!link) return;
+      e.preventDefault();
+      if (e.type === "click" && (e.ctrlKey || e.metaKey)) openLink(link.getAttribute("href") ?? "").catch((error) => reportError.current(String(error)));
+    };
+    document.addEventListener("click", onClick, true);
+    document.addEventListener("auxclick", onClick, true);
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      document.removeEventListener("auxclick", onClick, true);
+    };
+  }, []);
 
   return (
     <div ref={appRef} className={`app${maximized ? " maximized" : ""}`}>
@@ -215,6 +241,7 @@ export default function App() {
         hfEditor={hfEditor}
         styles={styles}
         onStyles={onStylesChange}
+        onLink={openLinkDialog}
       />
       <div className="main">
       {outlineOpen && <Outline editor={editor} styles={styles} />}
@@ -233,6 +260,7 @@ export default function App() {
         onError={(message) => reportError.current(message)}
         zoom={zoom}
       />
+      {linkIn && <LinkDialog editor={linkIn} onClose={closeLinkDialog} />}
       {search && editor && <SearchPanel editor={editor} request={search} onClose={closeSearch} />}
       </div>
       <StatusBar editor={editor} setup={setup} pages={pages} message={doc.status} outlineOpen={outlineOpen} onToggleOutline={toggleOutline} zoom={zoom} onZoom={setZoom} />

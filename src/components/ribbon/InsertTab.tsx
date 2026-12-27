@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
-import { Hash, ImagePlus, PanelBottom, PanelTop, SeparatorHorizontal, Shapes, Table, Trash2 } from "lucide-react";
+import { Hash, ImagePlus, Link2, PanelBottom, PanelTop, SeparatorHorizontal, Shapes, Table, Trash2 } from "lucide-react";
 import { ImageError, insertImage, loadImageFile } from "../../editor/extensions/Images";
 import { startDrawing } from "../../editor/extensions/Shapes";
 import { insertTable } from "../../editor/extensions/Tables";
@@ -12,7 +12,7 @@ import { ShapeGallery } from "./ShapeGallery";
 import { SizePicker } from "./SizePicker";
 
 /** Reiter "Einfügen": Tabelle, Bild, Formen, Kopf- und Fußzeile, Seitenzahl */
-export function InsertTab({ editor, setup, onError, hf }: { editor: Editor | null; setup: PageSetup; onError: (message: string) => void; hf: HeaderFooterActions }) {
+export function InsertTab({ editor, setup, onError, hf, onLink }: { editor: Editor | null; setup: PageSetup; onError: (message: string) => void; hf: HeaderFooterActions; onLink: () => void }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const inTable = useEditorState({ editor, selector: ({ editor }) => editor?.isActive("table") ?? false }) ?? false;
   const contentWidth = twipsToPx(setup.width - setup.marginLeft - setup.marginRight);
@@ -74,6 +74,11 @@ export function InsertTab({ editor, setup, onError, hf }: { editor: Editor | nul
             void pickImage(file);
           }}
         />
+      </div>
+    </RibbonGroup>
+    <RibbonGroup label="Links">
+      <div className="rb-row rb-row-big">
+        <RibbonBigButton icon={Link2} label="Link" shortcut="Strg+K" disabled={!editor} onClick={onLink} />
       </div>
     </RibbonGroup>
     <RibbonGroup label="Seiten">

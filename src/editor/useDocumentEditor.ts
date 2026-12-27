@@ -7,6 +7,9 @@ import { TextFormat } from "./extensions/TextFormat";
 import { Search } from "./extensions/Search";
 import { Pagination } from "./extensions/Pagination";
 import { PageBreak } from "./extensions/PageBreak";
+import { CHAR_MARKS } from "./extensions/CharFormat";
+import { DocLink } from "./extensions/DocLink";
+import { InlineImage } from "./extensions/InlineImage";
 import { ParagraphMark } from "./extensions/ParagraphMark";
 import { ParagraphFormat } from "./extensions/ParagraphFormat";
 import { Shapes } from "./extensions/Shapes";
@@ -74,12 +77,15 @@ export function useDocumentEditor({ setup, onPages, onError, getStyles }: Option
       // Die Felder gehören in Kopf- und Fußzeile; im Schema des Textes stehen sie, damit deren Inhalt sich hier darstellen lässt
       PageNumber,
       PageCount,
+      InlineImage,
       DocImage.configure({
         getMaxWidth: () => twipsToPx(setupRef.current.width - setupRef.current.marginLeft - setupRef.current.marginRight),
         onError: (message) => onErrorRef.current?.(message),
       }),
       TextStyle,
       TextFormat,
+      ...CHAR_MARKS,
+      DocLink,
       ParagraphMark,
       ParagraphFormat,
       Shapes,

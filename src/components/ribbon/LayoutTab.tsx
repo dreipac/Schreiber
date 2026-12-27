@@ -1,5 +1,6 @@
-import { MARGIN_PRESETS, marginPresetOf, pageSetupFromPreset, type MarginPresetId, type PageSetup } from "../../editor/page";
+import { CM_TO_TWIPS, MARGIN_PRESETS, PAPERS, fitMargins, isLandscape, marginPresetOf, pageSetupFromPreset, paperOf, withPaper, type MarginPresetId, type PageSetup, type PaperId } from "../../editor/page";
 import { Select } from "../ui/Select";
+import { NumberField } from "./NumberField";
 import { RibbonGroup, RibbonRow } from "./RibbonParts";
 
 interface LayoutTabProps {
@@ -7,36 +8,89 @@ interface LayoutTabProps {
   onSetup: (setup: PageSetup) => void;
 }
 
-const OPTIONS = MARGIN_PRESETS.map((p) => ({ value: p.id as MarginPresetId | "custom", label: p.label, hint: p.hint }));
+const MARGINS = MARGIN_PRESETS.map((p) => ({ value: p.id as MarginPresetId | "custom", label: p.label, hint: p.hint }));
+const PAPER_OPTIONS = PAPERS.map((p) => ({ value: p.id as PaperId | "custom", label: p.label, hint: p.size }));
+const ORIENTATIONS = [
+  { value: "portrait" as const, label: "Hochformat" },
+  { value: "landscape" as const, label: "Querformat" },
+];
 
-/** Reiter "Layout": Seitenränder (Voreinstellungen wie in Word) und das Papierformat */
+const SIDES = [
+  [
+    { key: "marginTop", label: "Oben" },
+    { key: "marginBottom", label: "Unten" },
+  ],
+  [
+    { key: "marginLeft", label: "Links" },
+    { key: "marginRight", label: "Rechts" },
+  ],
+] as const;
+
+const cm = (twips: number) => (twips / CM_TO_TWIPS).toFixed(2).replace(".", ",");
+
+/** Reiter "Layout": Papier, Ausrichtung und Seitenränder (Voreinstellungen wie in Word oder eigene Werte) */
 export function LayoutTab({ setup, onSetup }: LayoutTabProps) {
-  const current = marginPresetOf(setup) ?? "custom";
-  const options = current === "custom" ? [{ value: "custom" as const, label: "Benutzerdefiniert", hint: "" }, ...OPTIONS] : OPTIONS;
+  const margins = marginPresetOf(setup) ?? "custom";
+  const paper = paperOf(setup) ?? "custom";
+
+  const setMargin = (key: (typeof SIDES)[number][number]["key"], text: string) => {
+    const value = parseFloat(text.replace(",", "."));
+    if (!Number.isFinite(value) || value < 0) return;
+    onSetup(fitMargins({ ...setup, [key]: Math.round(value * CM_TO_TWIPS) }));
+  };
 
   return (
     <>
-      <RibbonGroup label="Seite einrichten">
+      <RibbonGroup label="Papier">
         <RibbonRow>
-          <span className="rb-field-label">Seitenränder</span>
+          <span className="rb-field-label">Format</span>
           <Select
             size="sm"
-            className="rb-margins"
+            className="rb-page"
+            ariaLabel="Papierformat"
+            value={paper}
+            options={paper === "custom" ? [{ value: "custom" as const, label: "Eigenes", hint: "" }, ...PAPER_OPTIONS] : PAPER_OPTIONS}
+            menuWidth={220}
+            returnFocus={false}
+            onChange={(id) => id !== "custom" && onSetup(withPaper(setup, id, isLandscape(setup)))}
+          />
+        </RibbonRow>
+        <RibbonRow>
+          <span className="rb-field-label">Ausrichtung</span>
+          <Select size="sm" className="rb-page" ariaLabel="Ausrichtung" value={isLandscape(setup) ? "landscape" : "portrait"} options={ORIENTATIONS} returnFocus={false} onChange={(id) => onSetup(withPaper(setup, paperOf(setup), id === "landscape"))} />
+        </RibbonRow>
+      </RibbonGroup>
+
+      <RibbonGroup label="Seitenränder">
+        <RibbonRow>
+          <span className="rb-field-label rb-narrow">Ränder</span>
+          <Select
+            size="sm"
+            className="rb-page"
             ariaLabel="Seitenränder"
-            value={current}
-            options={options}
+            value={margins}
+            options={margins === "custom" ? [{ value: "custom" as const, label: "Eigene", hint: "" }, ...MARGINS] : MARGINS}
             menuWidth={220}
             returnFocus={false}
             onChange={(id) => {
               const preset = MARGIN_PRESETS.find((p) => p.id === id);
-              if (preset) onSetup(pageSetupFromPreset(preset));
+              if (preset) onSetup(pageSetupFromPreset(preset, setup));
             }}
           />
         </RibbonRow>
-        <RibbonRow>
-          <span className="rb-field-label">Papierformat</span>
-          <span className="rb-static">A4 (21 × 29,7 cm), hochkant</span>
-        </RibbonRow>
+      </RibbonGroup>
+
+      <RibbonGroup label="Eigene Ränder in cm">
+        {SIDES.map((row) => (
+          <RibbonRow key={row[0].key}>
+            {row.map((side) => (
+              <label key={side.key} className="rb-margin">
+                <span>{side.label}</span>
+                <NumberField label={`Rand ${side.label.toLowerCase()} in Zentimetern`} value={cm(setup[side.key])} onCommit={(text) => setMargin(side.key, text)} />
+              </label>
+            ))}
+          </RibbonRow>
+        ))}
       </RibbonGroup>
     </>
   );

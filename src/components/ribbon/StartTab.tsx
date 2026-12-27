@@ -13,6 +13,9 @@ import {
   List,
   ListOrdered,
   Redo2,
+  Strikethrough,
+  Subscript,
+  Superscript,
   Underline,
   Undo2,
 } from "lucide-react";
@@ -21,6 +24,7 @@ import type { DocStyles } from "../../editor/styles";
 import { Select } from "../ui/Select";
 import { RibbonButton, RibbonGroup, RibbonRow } from "./RibbonParts";
 import { FontColorButton } from "./FontColorButton";
+import { HighlightButton } from "./HighlightButton";
 import { SizeBox } from "./SizeBox";
 import { StyleGallery } from "./StyleGallery";
 import { useRibbonState, type Align } from "./useRibbonState";
@@ -69,13 +73,17 @@ export function StartTab({ editor, styles, onStyles }: { editor: Editor | null; 
             onChange={(name) => run((c) => c.setDocFont(name))}
           />
           <SizeBox value={s.size} onCommit={(pt) => run((c) => c.setDocFontSize(pt))} onDone={focusEditor} />
+          <RibbonButton icon={AArrowUp} label="Schrift vergrößern" shortcut="Strg+Umschalt+>" onClick={() => run((c) => c.setDocFontSize(stepSize(s.size, 1)))} />
+          <RibbonButton icon={AArrowDown} label="Schrift verkleinern" shortcut="Strg+Umschalt+<" onClick={() => run((c) => c.setDocFontSize(stepSize(s.size, -1)))} />
         </RibbonRow>
         <RibbonRow>
           <RibbonButton icon={Bold} label="Fett" shortcut="Strg+B" active={s.bold} onClick={() => run((c) => c.toggleEmphasis("bold"))} />
           <RibbonButton icon={Italic} label="Kursiv" shortcut="Strg+I" active={s.italic} onClick={() => run((c) => c.toggleEmphasis("italic"))} />
           <RibbonButton icon={Underline} label="Unterstrichen" shortcut="Strg+U" active={s.underline} onClick={() => run((c) => c.toggleUnderline())} />
-          <RibbonButton icon={AArrowUp} label="Schrift vergrößern" shortcut="Strg+Umschalt+>" onClick={() => run((c) => c.setDocFontSize(stepSize(s.size, 1)))} />
-          <RibbonButton icon={AArrowDown} label="Schrift verkleinern" shortcut="Strg+Umschalt+<" onClick={() => run((c) => c.setDocFontSize(stepSize(s.size, -1)))} />
+          <RibbonButton icon={Strikethrough} label="Durchgestrichen" active={s.strike} onClick={() => run((c) => c.toggleStrike())} />
+          <RibbonButton icon={Subscript} label="Tiefgestellt" shortcut="Strg+#" active={s.subscript} onClick={() => run((c) => c.toggleSubscript())} />
+          <RibbonButton icon={Superscript} label="Hochgestellt" shortcut="Strg++" active={s.superscript} onClick={() => run((c) => c.toggleSuperscript())} />
+          <HighlightButton current={s.highlight} disabled={!editor} onPick={(color) => run((c) => c.setHighlight(color))} />
           <FontColorButton current={s.color} disabled={!editor} onPick={(color) => run((c) => c.setDocColor(color))} />
         </RibbonRow>
       </RibbonGroup>

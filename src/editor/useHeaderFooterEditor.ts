@@ -5,6 +5,9 @@ import StarterKit from "@tiptap/starter-kit";
 import { TextStyle } from "@tiptap/extension-text-style";
 import TextAlign from "@tiptap/extension-text-align";
 import { TextFormat } from "./extensions/TextFormat";
+import { CHAR_MARKS } from "./extensions/CharFormat";
+import { DocLink } from "./extensions/DocLink";
+import { InlineImage } from "./extensions/InlineImage";
 import { ParagraphMark } from "./extensions/ParagraphMark";
 import { editablePageFields } from "./extensions/PageFields";
 import { EMPTY_PART, type HeaderFooterPart, type Zone } from "./headerFooter";
@@ -52,8 +55,11 @@ export function useHeaderFooterEditor({ editing, content, pages, onChange, onExi
         link: false,
         trailingNode: false,
       }),
+      InlineImage.configure({ pasteable: true }),
       TextStyle,
       TextFormat,
+      ...CHAR_MARKS,
+      DocLink,
       ParagraphMark,
       TextAlign.configure({ types: ["paragraph"], alignments: ["left", "center", "right", "justify"] }),
       ...editablePageFields({

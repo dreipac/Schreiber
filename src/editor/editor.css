@@ -228,6 +228,38 @@
   line-height: calc(var(--lhf) * var(--lm));
 }
 
+/* Hoch- und Tiefgestelltes ist kleiner und versetzt, macht die Zeile aber wie in Word nicht höher */
+.doc sup,
+.doc sub {
+  position: relative;
+  vertical-align: baseline;
+  font-size: 0.65em;
+  line-height: 0;
+}
+
+.doc sup {
+  top: -0.5em;
+}
+
+.doc sub {
+  top: 0.2em;
+}
+
+.doc mark {
+  color: inherit;
+  line-height: calc(var(--lhf) * var(--lm));
+}
+
+/* Hyperlinks wie die Vorlage "Hyperlink" von Word; eine eigene Textfarbe geht vor */
+.doc a {
+  color: #0563c1;
+  text-decoration: underline;
+}
+
+.doc a span {
+  text-decoration: inherit;
+}
+
 /* Blocksatz wie in Word: Leerzeichen dürfen bis 20 % schmaler werden, bevor eine Zeile umbricht. Ein negativer Wortabstand
  * macht den Text vor dem Umbruch entsprechend schmaler; der Blocksatz zieht die Zeile danach wieder auf die volle Breite,
  * deshalb sehen die Zeilen gleich aus, nur die Umbruchstellen liegen wie in Word. (Nur die letzte Zeile eines Absatzes
@@ -989,6 +1021,18 @@ body.row-dragging * {
 
 .hf-text .hf-field {
   user-select: none;
+}
+
+/* Ein Logo steht wie in Word auf der Grundlinie */
+.hf-text img.hf-img {
+  display: inline-block;
+  max-width: none;
+  vertical-align: baseline;
+}
+
+.hf-text img.hf-img.ProseMirror-selectednode {
+  outline: 2px solid var(--paper-mark);
+  outline-offset: 1px;
 }
 
 .hf-part.open .hf-text .hf-field {

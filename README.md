@@ -8,7 +8,7 @@ Textverarbeitung für Linux im Design des Wissenszentrums. Sie sieht aus wie Wor
 
 Phase 1 (Schreiben), Phase 2 (Speichern und Export) und Phase 3 (Tabellen, Bilder, Kopf- und Fußzeile) sind gebaut.
 
-Phase 1: A4-Seiten mit echten Umbrüchen, Menüband mit Start und Layout, Absatzformate (Standard, Überschrift 1 bis 3), fett, kursiv, unterstrichen, Schriftart und -größe, Listen mit Ebenen, Ausrichtung, Rückgängig und Wiederholen, Seitenränder (Normal, Schmal, Mäßig, Breit), Statusleiste mit Seite und Wörtern. Der Plan steht in [docs/PLAN.md](docs/PLAN.md).
+Phase 1: A4-Seiten mit echten Umbrüchen, Menüband mit Start und Layout, Absatzformate (Standard, Überschrift 1 bis 3), fett, kursiv, unterstrichen, Schriftart und -größe, Listen mit Ebenen, Ausrichtung, Rückgängig und Wiederholen, Seitenränder, Statusleiste mit Seite und Wörtern. Der Plan steht in [docs/PLAN.md](docs/PLAN.md).
 
 Phase 2: „Datei“ öffnet wie in Word eine eigene Ansicht über Menüband und Seite (Seitenleiste links, Optionen unten) mit Neu, Öffnen, Speichern, Speichern unter (Strg+N, O, S, Umschalt+S) und Export. Gespeichert wird als Word-Dokument (`.docx`); das eigene Format `.schreiber` (JSON mit Dokument und Seiteneinrichtung) gibt es unter „Speichern unter“. Die Titelleiste zeigt, ob alles gespeichert ist; beim Verwerfen und beim Schließen fragt die App nach. Der Export baut Word-Dateien direkt aus dem Dokument (echte Überschriften und Listen, Papier und Ränder in Twips).
 
@@ -25,11 +25,17 @@ Danach: Rechtsklick auf eine Formatvorlage ändert Schrift, Größe, Auszeichnun
 
 Seitenumbruch: Einfügen → Seitenumbruch oder Strg+Eingabe; die Ansicht rollt zur neuen Seite.
 
-Phase 4: Strg+O öffnet auch Word-Dateien (`.docx`) und liest Text, Überschriften, Listen, Tabellen, Bilder, Seite, Kopf- und Fußzeile und Formatvorlagen ein; was der Editor nicht kennt (z. B. Hervorhebungen, Fußnoten), meldet er nach dem Öffnen und lässt das Original unverändert.
+Phase 4: Strg+O öffnet auch Word-Dateien (`.docx`) und liest Text, Überschriften, Listen, Tabellen, Bilder, Seite, Kopf- und Fußzeile und Formatvorlagen ein; was der Editor nicht kennt (z. B. Fußnoten, Kommentare), meldet er nach dem Öffnen und lässt das Original unverändert.
 
-Textfarbe gibt es unter Start neben den Schriftknöpfen. Zoom: 50 bis 200 % (Statusleiste oder Strg + Mausrad).
+Unter Start gibt es außerdem Durchgestrichen, Hoch- und Tiefgestellt (Strg++ und Strg+#), den Textmarker und die Textfarbe. Zoom: 50 bis 200 % (Statusleiste oder Strg + Mausrad).
 
 Aus Word kommen auch eigene Abstände und Einzüge einzelner Absätze, Bilder in Tabellen, Tabellen ohne Rahmen, „Erste Seite anders“ (auch im Reiter „Kopf- und Fußzeile“ schaltbar) und verankerte Formen und Linien.
+
+Links: Einfügen → Link oder Strg+K; ausgeschriebene Web- und E-Mail-Adressen werden beim Tippen von selbst zum Link. Strg+Klick öffnet ihn.
+
+Logos: Beim Bearbeiten von Kopf- oder Fußzeile über „Bild“, die Breite stellt man im selben Reiter ein.
+
+Papier: Unter Layout wählt man Format (A4, A5, A3, Letter, Legal), Hoch- oder Querformat und die Seitenränder (Vorgabe oder eigene Werte in cm).
 
 Suchen und Ersetzen: Strg+F und Strg+H (oder das Suchfeld in der Titelleiste), mit Groß/klein, ganzem Wort und „Alle ersetzen“.
 
@@ -37,7 +43,7 @@ Drucken (Strg+P) und PDF (Datei → Exportieren): je Seite ein Blatt in Papiergr
 
 Rechtschreibung: Falsche Wörter werden beim Schreiben unterstrichen, Vorschläge gibt es mit Rechtsklick. Die Wörterbücher für Deutsch (Schweiz) und Englisch bringt Schreiber mit (`src-tauri/dictionaries/`, mit ihren Lizenzen). Die WebView prüft Text erst, wenn die Schreibmarke dort war: In einem gerade geöffneten Dokument erscheinen die Striche nach und nach.
 
-Noch nicht dabei: Links, Textfelder, Diagramme, Gleichungen, Bilder in Kopf- und Fußzeile.
+Noch nicht dabei: Textfelder, Diagramme, Gleichungen, Fußnoten, Kommentare, Verweise auf Stellen im Dokument.
 
 ## Installieren
 

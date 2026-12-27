@@ -3,7 +3,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { paginate, type PageBreak, type PageGeometry } from "../pagination/layout";
-import { measureBlocks } from "../pagination/measure";
+import { createMeasureCache, measureBlocks } from "../pagination/measure";
 import { syncTocPages } from "./TableOfContents";
 import { REVEAL_PAGE } from "./PageBreak";
 import { followCaret, holdHeight, revealPage } from "../scroll";
@@ -140,6 +140,9 @@ export const Pagination = Extension.create<PaginationOptions>({
   addProseMirrorPlugins() {
     const options = this.options;
 
+    /** Gemessene Zeilen unveränderter Absätze; neu bei anderer Seite, anderen Formatvorlagen oder Schriften */
+    let cache = createMeasureCache();
+
     /** Rechnet die Umbrüche und setzt sie. Gibt zurück, ob sich etwas geändert hat. */
     const layout = (view: EditorView): boolean => {
       // Während der Eingabe per Eingabemethode (IME) darf der Text nicht unter den Fingern umgebaut werden
@@ -155,7 +158,7 @@ export const Pagination = Extension.create<PaginationOptions>({
       if (scaled) scaled.style.transform = "none";
       let blocks;
       try {
-        blocks = measureBlocks(view);
+        blocks = measureBlocks(view, cache);
       } finally {
         if (scaled) scaled.style.transform = zoomTransform;
         wrap.classList.remove("measuring");
@@ -241,15 +244,20 @@ export const Pagination = Extension.create<PaginationOptions>({
           };
 
           // Neue Schriften ändern die Zeilenbreiten
-          const onFonts = () => schedule();
+          const onFonts = () => {
+            cache = createMeasureCache();
+            schedule();
+          };
           document.fonts?.addEventListener("loadingdone", onFonts);
-          void document.fonts?.ready.then(schedule);
+          void document.fonts?.ready.then(onFonts);
           schedule();
 
           return {
             update(v, prev) {
               const tick = paginationKey.getState(v.state)?.tick;
-              if (v.state.doc !== prev.doc || tick !== paginationKey.getState(prev)?.tick) {
+              const refresh = tick !== paginationKey.getState(prev)?.tick;
+              if (refresh) cache = createMeasureCache();
+              if (v.state.doc !== prev.doc || refresh) {
                 reruns = 0;
                 schedule();
               }

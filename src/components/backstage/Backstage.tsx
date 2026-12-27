@@ -15,7 +15,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useAppTheme } from "../../lib/appTheme";
-import { A4, type PageSetup } from "../../editor/page";
+import { PAPERS, isLandscape, paperOf, type PageSetup } from "../../editor/page";
 import { documentNameOf } from "../../document/format";
 import type { RecentFile } from "../../document/recent";
 import type { WordOrigin } from "../../document/recovery";
@@ -185,7 +185,7 @@ export function Backstage({ doc, setup, pages, onClose }: BackstageProps) {
 // ---------- Seiten ----------
 
 function InfoPage({ doc, setup, pages }: { doc: BackstageDocument; setup: PageSetup; pages: number }) {
-  const isA4 = setup.width === A4.width && setup.height === A4.height;
+  const paper = PAPERS.find((p) => p.id === paperOf(setup));
   return (
     <Section title="Informationen">
       <div className="bs-info-head">
@@ -202,7 +202,7 @@ function InfoPage({ doc, setup, pages }: { doc: BackstageDocument; setup: PageSe
         {doc.word?.backup && <Fact label="Original gesichert unter" value={doc.word.backup} />}
         {!!doc.word?.losses.length && <Fact label="Nicht übernommen" value={doc.word.losses.join(", ")} />}
         <Fact label="Seiten" value={String(pages)} />
-        <Fact label="Papierformat" value={isA4 ? "A4 (21 × 29,7 cm)" : "Benutzerdefiniert"} />
+        <Fact label="Papierformat" value={`${paper ? `${paper.label} (${paper.size})` : "Eigenes"}, ${isLandscape(setup) ? "quer" : "hoch"}`} />
         <Fact label="Titel, Autor, Stichwörter" value="Folgt" soon />
         <Fact label="Dokument schützen" value="Folgt" soon />
       </dl>
