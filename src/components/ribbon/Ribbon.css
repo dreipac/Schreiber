@@ -521,16 +521,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Platzhalter für Funktionen, die noch kommen */
-.rb-badge {
-  padding: 0 0.4rem;
-  border-radius: 999px;
-  background-color: var(--bg-selected);
-  color: var(--text-muted);
-  font-size: 0.75rem;
-  line-height: 18px;
-}
-
 /* Menü in einer schwebenden Fläche (Seitenzahl) */
 .rb-menu {
   display: flex;

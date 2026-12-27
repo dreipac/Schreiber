@@ -141,7 +141,7 @@ Bekannte Abweichungen:
 
 - LibreOffice rundet Zeilenhöhen auf ganze Twips; Tabellenzeilen sind dort 13,95 pt, im Editor 13,93 pt. In sehr langen Tabellen (100 Zeilen) kann deshalb eine Zeile mehr oder weniger auf einer Seite stehen.
 - Bildzeilen haben im Editor genau die Bildhöhe; ob Word darunter noch den Schriftabstand (Descent) ergänzt, ist nicht gegen Word geprüft.
-- Keine „Gerade/ungerade“ (im Menüband als „Bald“ markiert); Calibri Light fehlt (Carlito hat keinen Schnitt dafür).
+- Keine eigenen Kopfzeilen für gerade und ungerade Seiten; Calibri Light fehlt (Carlito hat keinen Schnitt dafür).
 - Kopf- und Fußzeile enthalten nur Absätze mit Text, Schrift und Feldern; die Ausrichtung ergibt sich aus dem Platzhalter (links, Mitte, rechts). Tabulatoren in Kopfzeilen aus Word, die auf andere Stellen als Mitte und rechten Rand zeigen, werden dem nächstliegenden Platzhalter zugeordnet.
 
 ## Funktionsumfang für Phase 1 bis 3 (zur Korrektur)

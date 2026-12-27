@@ -7,7 +7,6 @@ import {
   FileType,
   FolderOpen,
   Info,
-  LayoutTemplate,
   Printer,
   Save,
   SaveAll,
@@ -70,9 +69,7 @@ const OPTIONS: NavEntry = { id: "options", label: "Optionen", icon: Settings };
 
 /**
  * Die Datei-Ansicht wie in Word: Sie legt sich über Menüband und Seite. Links die Seitenleiste mit den Befehlen
- * (Optionen unten), rechts die Einstellungen zum gewählten Befehl. Noch nicht programmierte Funktionen stehen als
- * ausgegraute Platzhalter mit dem Hinweis "Bald" da.
- */
+ * (Optionen unten), rechts die Einstellungen zum gewählten Befehl. */
 export function Backstage({ doc, setup, pages, onClose }: BackstageProps) {
   const [page, setPage] = useState<PageId>("info");
   const rootRef = useRef<HTMLDivElement>(null);
@@ -131,7 +128,6 @@ export function Backstage({ doc, setup, pages, onClose }: BackstageProps) {
           {page === "new" && (
             <Section title="Neu">
               <Option icon={FilePlus} title="Leeres Dokument" text="Beginnt mit einer leeren A4-Seite." shortcut="Strg+N" onClick={run(doc.newDocument)} />
-              <Option icon={LayoutTemplate} title="Aus Vorlage" text="Briefe, Lebenslauf und andere fertige Vorlagen." soon />
             </Section>
           )}
 
@@ -156,7 +152,6 @@ export function Backstage({ doc, setup, pages, onClose }: BackstageProps) {
             <Section title="Speichern unter">
               <Option icon={SaveAll} title="Word-Dokument (.docx)" text="Zum Weitergeben und Weiterarbeiten in Word." shortcut="Strg+Umschalt+S" onClick={run(() => doc.saveAs("word"))} />
               <Option icon={FileText} title="Schreiber-Dokument (.schreiber)" text="Das eigene Format von Schreiber; Word kann es nicht öffnen." onClick={run(() => doc.saveAs("document"))} />
-              <Option icon={LayoutTemplate} title="Als Vorlage speichern" text="Macht aus dem Dokument eine wiederverwendbare Vorlage." soon />
             </Section>
           )}
 
@@ -164,7 +159,6 @@ export function Backstage({ doc, setup, pages, onClose }: BackstageProps) {
             <Section title="Exportieren">
               <Option icon={FileDown} title="Kopie als Word-Dokument (.docx)" text="Legt eine Kopie ab; du arbeitest an der bisherigen Datei weiter." onClick={run(doc.exportWord)} />
               <Option icon={FileText} title="Als PDF" text="Fertige Seiten zum Weitergeben und Drucken." onClick={run(doc.exportPdf)} />
-              <Option icon={FileType} title="Als reiner Text (.txt)" text="Nur der Text, ohne Formatierung." soon />
             </Section>
           )}
 
@@ -203,8 +197,6 @@ function InfoPage({ doc, setup, pages }: { doc: BackstageDocument; setup: PageSe
         {!!doc.word?.losses.length && <Fact label="Nicht übernommen" value={doc.word.losses.join(", ")} />}
         <Fact label="Seiten" value={String(pages)} />
         <Fact label="Papierformat" value={`${paper ? `${paper.label} (${paper.size})` : "Eigenes"}, ${isLandscape(setup) ? "quer" : "hoch"}`} />
-        <Fact label="Titel, Autor, Stichwörter" value="Folgt" soon />
-        <Fact label="Dokument schützen" value="Folgt" soon />
       </dl>
     </Section>
   );
@@ -237,7 +229,6 @@ function OptionsPage() {
       </div>
 
       <Heading>Schreiben</Heading>
-      <Setting title="Standardschrift" sub="Schrift und Größe für neue Dokumente" value="Calibri 11" />
       <div className="bs-setting">
         <div className="bs-setting-text">
           <div className="bs-setting-title">Automatisch sichern</div>
@@ -252,7 +243,6 @@ function OptionsPage() {
         </div>
         <span className="bs-setting-value">Deutsch (Schweiz), Englisch</span>
       </div>
-      <Setting title="Maßeinheit" sub="Für Ränder und Abstände" value="Zentimeter" />
     </Section>
   );
 }
@@ -281,15 +271,13 @@ interface OptionProps {
   title: string;
   text: string;
   shortcut?: string;
-  /** Noch nicht programmiert: ausgegraut, mit "Bald" */
-  soon?: boolean;
-  onClick?: () => void;
+  onClick: () => void;
 }
 
-/** Eine Zeile mit Symbol, Titel und Erklärung; anklickbar, oder ein Platzhalter */
-function Option({ icon: Icon, title, text, shortcut, soon, onClick }: OptionProps) {
+/** Eine anklickbare Zeile mit Symbol, Titel und Erklärung */
+function Option({ icon: Icon, title, text, shortcut, onClick }: OptionProps) {
   return (
-    <button type="button" className="bs-option" disabled={soon} onClick={onClick} title={soon ? "Folgt in einer späteren Phase" : undefined}>
+    <button type="button" className="bs-option" onClick={onClick}>
       <span className="bs-option-icon">
         <Icon size={20} strokeWidth={1.6} />
       </span>
@@ -297,30 +285,16 @@ function Option({ icon: Icon, title, text, shortcut, soon, onClick }: OptionProp
         <span className="bs-option-title">{title}</span>
         <span className="bs-option-sub">{text}</span>
       </span>
-      {soon ? <span className="bs-badge">Bald</span> : shortcut && <kbd className="bs-kbd">{shortcut}</kbd>}
+      {shortcut && <kbd className="bs-kbd">{shortcut}</kbd>}
     </button>
   );
 }
 
-function Fact({ label, value, soon }: { label: string; value: string; soon?: boolean }) {
+function Fact({ label, value }: { label: string; value: string }) {
   return (
-    <div className={`bs-fact${soon ? " soon" : ""}`}>
+    <div className="bs-fact">
       <dt>{label}</dt>
-      <dd>{soon ? <span className="bs-badge">Bald</span> : value}</dd>
-    </div>
-  );
-}
-
-/** Eine Einstellung, die noch nicht wirkt: der Wert steht da, ist aber ausgegraut */
-function Setting({ title, sub, value }: { title: string; sub: string; value: string }) {
-  return (
-    <div className="bs-setting soon" aria-disabled="true">
-      <div className="bs-setting-text">
-        <div className="bs-setting-title">{title}</div>
-        <div className="bs-setting-sub">{sub}</div>
-      </div>
-      <span className="bs-setting-value">{value}</span>
-      <span className="bs-badge">Bald</span>
+      <dd>{value}</dd>
     </div>
   );
 }

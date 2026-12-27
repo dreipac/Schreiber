@@ -87,7 +87,7 @@ Im Entwicklungsmodus gibt es in der Browser-Konsole Prüfhelfer: `__fill(24)` un
 | `src/components/layout/` | Titelleiste mit Fenstersteuerung |
 | `src/components/ribbon/` | Menüband (Start, Layout) und Formatvorlagen |
 | `src/components/statusbar/` | Statusleiste |
-| `src/components/backstage/` | Datei-Ansicht mit Seitenleiste; noch nicht programmierte Funktionen als Platzhalter („Bald“) |
+| `src/components/backstage/` | Datei-Ansicht mit Seitenleiste |
 | `src/document/` | Dateiformat `.schreiber`, Öffnen und Speichern, automatisches Sichern, zuletzt verwendet, Zustand des geöffneten Dokuments |
 | `src/export/` | Export nach `.docx` |
 | `src/import/` | Import von `.docx` (XML-Leser und Umwandlung in das Dokument des Editors) |

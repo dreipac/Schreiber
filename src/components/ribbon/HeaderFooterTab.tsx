@@ -119,19 +119,6 @@ export function HeaderFooterTab({ actions, hfEditor, contentWidth, onError }: { 
         <RibbonRow>
           <Checkbox label="Erste Seite anders" title="Die erste Seite (Titelblatt) hat eigene Kopf- und Fußzeile" checked={actions.differentFirst} onChange={actions.toggleFirst} />
         </RibbonRow>
-        <RibbonRow>
-          <Checkbox
-            label={
-              <>
-                Gerade und ungerade <span className="rb-badge">Bald</span>
-              </>
-            }
-            title="Folgt in einer späteren Phase"
-            checked={false}
-            disabled
-            onChange={() => undefined}
-          />
-        </RibbonRow>
       </RibbonGroup>
 
       <RibbonGroup label="Schließen">
