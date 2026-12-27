@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/react";
 import type * as Docx from "docx";
+import { cleanColor } from "../editor/colors";
 import { findFont } from "../editor/fonts";
 import { EMPTY_HEADER_FOOTER, HEADER_DISTANCE_TWIPS, ZONES, hasContent, type HeaderFooter, type PartContent } from "../editor/headerFooter";
 import type { PageSetup } from "../editor/page";
@@ -61,6 +62,8 @@ interface Fmt {
   underline?: boolean;
   font?: string;
   sizePt?: number;
+  /** Hex ohne "#" oder "auto" */
+  color?: string;
 }
 
 type Align = "left" | "center" | "right" | "justify";
@@ -113,6 +116,8 @@ function fmtOf(node: JSONContent): Fmt {
       if (mark.attrs?.italicOff === true && fmt.italics === undefined) fmt.italics = false;
       const size = mark.attrs?.fontSize;
       if (typeof size === "number" && size > 0) fmt.sizePt = size;
+      const color = cleanColor(mark.attrs?.color);
+      if (color) fmt.color = color;
     } else throw new Error(`Die Formatierung „${mark.type}“ kann noch nicht nach Word exportiert werden.`);
   }
   return fmt;
@@ -131,6 +136,7 @@ function textRun(ctx: Ctx, node: JSONContent): Docx.TextRun {
     underline: f.underline ? { type: ctx.d.UnderlineType.SINGLE } : undefined,
     font: f.font ? fontOptions(f.font) : undefined,
     size: f.sizePt ? half(f.sizePt) : undefined,
+    color: f.color,
   });
 }
 
@@ -138,7 +144,7 @@ function textRun(ctx: Ctx, node: JSONContent): Docx.TextRun {
  * Die Absatzmarke bekommt Schrift und Größe des Textes, wenn alle Läufe dieselben haben. So verhält sich Word, wenn man
  * einen ganzen Absatz markiert und umstellt; sonst bliebe die Marke bei 11 pt und machte die letzte Zeile höher.
  */
-function markFormat(nodes: JSONContent[]): Pick<Fmt, "font" | "sizePt"> {
+function markFormat(nodes: JSONContent[]): Pick<Fmt, "font" | "sizePt" | "color"> {
   const texts = nodes.filter((n) => n.type === "text");
   if (texts.length === 0) return {};
   const first = fmtOf(texts[0]);
@@ -146,7 +152,14 @@ function markFormat(nodes: JSONContent[]): Pick<Fmt, "font" | "sizePt"> {
     const f = fmtOf(t);
     return f.font === first.font && f.sizePt === first.sizePt;
   });
-  return same ? { font: first.font, sizePt: first.sizePt } : {};
+  const color = texts.every((t) => fmtOf(t).color === first.color) ? first.color : undefined;
+  return { ...(same ? { font: first.font, sizePt: first.sizePt } : {}), color };
+}
+
+/** Die Formatierung der Absatzmarke für die Bibliothek, oder nichts */
+function markRun(mark: Pick<Fmt, "font" | "sizePt" | "color">): Docx.IParagraphOptions["run"] {
+  if (!mark.font && !mark.sizePt && !mark.color) return undefined;
+  return { font: mark.font ? fontOptions(mark.font) : undefined, size: mark.sizePt ? half(mark.sizePt) : undefined, color: mark.color };
 }
 
 /** Seitenzahl und Seitenanzahl: Felder (PAGE und NUMPAGES), die Word beim Öffnen selbst ausrechnet */
@@ -160,6 +173,7 @@ function fieldRun(ctx: Ctx, node: JSONContent): Docx.TextRun {
     underline: f.underline ? { type: ctx.d.UnderlineType.SINGLE } : undefined,
     font: f.font ? fontOptions(f.font) : undefined,
     size: f.sizePt ? half(f.sizePt) : undefined,
+    color: f.color,
   });
 }
 
@@ -192,7 +206,7 @@ function paragraphOptions(ctx: Ctx, node: JSONContent): Docx.IParagraphOptions {
     pageBreakBefore: !ctx.inCell && node.attrs?.pageBreakBefore === true ? true : undefined,
     // In Tabellenzellen wie im Editor: einfacher Zeilenabstand, kein Abstand nach dem Absatz
     spacing: ctx.inCell ? { before: 0, after: 0, line: 240, lineRule: ctx.d.LineRuleType.AUTO } : undefined,
-    run: mark.font || mark.sizePt ? { font: mark.font ? fontOptions(mark.font) : undefined, size: mark.sizePt ? half(mark.sizePt) : undefined } : undefined,
+    run: markRun(mark),
   };
 }
 
@@ -517,7 +531,7 @@ function headerFooterParagraphs(ctx: Ctx, part: PartContent, style: "Header" | "
             { type: d.TabStopType.RIGHT, position: width },
           ],
           spacing: { before: 0, after: 0, line: 240, lineRule: d.LineRuleType.AUTO },
-          run: mark.font || mark.sizePt ? { font: mark.font ? fontOptions(mark.font) : undefined, size: mark.sizePt ? half(mark.sizePt) : undefined } : undefined,
+          run: markRun(mark),
         }),
       );
     }

@@ -93,8 +93,8 @@ interface DropdownProps {
   children: (close: () => void) => ReactNode;
 }
 
-/** Großer Knopf, der eine schwebende Fläche öffnet (z. B. die Auswahl der Tabellengröße) */
-export function RibbonBigDropdown({ icon: Icon, label, disabled, children }: DropdownProps) {
+/** Eine schwebende Fläche unter einem Knopf: schließt bei Klick daneben, Esc und wenn sich das Fenster ändert */
+export function useDropdown() {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -102,7 +102,7 @@ export function RibbonBigDropdown({ icon: Icon, label, disabled, children }: Dro
   const close = () => setOpen(false);
 
   useLayoutEffect(() => {
-    if (!open || !trigger.current || !panel.current) return;
+    if (!open || !trigger.current || !panel.current) return setPos(null);
     const r = trigger.current.getBoundingClientRect();
     const w = panel.current.offsetWidth;
     setPos({ left: Math.max(12, Math.min(r.left, window.innerWidth - w - 12)), top: r.bottom + 6 });
@@ -127,6 +127,23 @@ export function RibbonBigDropdown({ icon: Icon, label, disabled, children }: Dro
     };
   }, [open]);
 
+  /** Die Fläche selbst; bis ihre Lage gemessen ist, bleibt sie unsichtbar */
+  const render = (content: ReactNode) =>
+    open &&
+    createPortal(
+      <div ref={panel} className="rb-pop" style={pos ? { left: pos.left, top: pos.top } : { left: 0, top: 0, visibility: "hidden" }} onMouseDown={(e) => e.preventDefault()}>
+        {content}
+      </div>,
+      document.body,
+    );
+
+  return { open, trigger, toggle: () => setOpen((o) => !o), close, render };
+}
+
+/** Großer Knopf, der eine schwebende Fläche öffnet (z. B. die Auswahl der Tabellengröße) */
+export function RibbonBigDropdown({ icon: Icon, label, disabled, children }: DropdownProps) {
+  const { open, trigger, toggle, close, render } = useDropdown();
+
   return (
     <>
       <button
@@ -137,18 +154,12 @@ export function RibbonBigDropdown({ icon: Icon, label, disabled, children }: Dro
         aria-expanded={open}
         disabled={disabled}
         onMouseDown={(e) => e.preventDefault()}
-        onClick={() => setOpen((o) => !o)}
+        onClick={toggle}
       >
         <Icon size={22} strokeWidth={1.6} />
         <span>{label}</span>
       </button>
-      {open &&
-        createPortal(
-          <div ref={panel} className="rb-pop" style={pos ? { left: pos.left, top: pos.top } : { left: 0, top: 0, visibility: "hidden" }} onMouseDown={(e) => e.preventDefault()}>
-            {children(close)}
-          </div>,
-          document.body,
-        )}
+      {open && render(children(close))}
     </>
   );
 }

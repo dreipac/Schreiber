@@ -298,6 +298,15 @@ describe("Word-Export", () => {
     });
   });
 
+  it("schreibt die Textfarbe an den Text und, wenn einheitlich, an die Absatzmarke", async () => {
+    const color = (value: string) => [{ type: "textStyle", attrs: { color: value } }];
+    const zip = await JSZip.loadAsync(await buildDocx(doc(p("rot", undefined, color("C00000")), p("schwarz", undefined, color("auto")), p("ohne", undefined, color("unsinn"))), DEFAULT_PAGE_SETUP));
+    const xml = (await zip.file("word/document.xml")?.async("string")) ?? "";
+    expect(xml.match(/<w:color w:val="C00000"\/>/g)).toHaveLength(2);
+    expect(xml.match(/<w:color w:val="auto"\/>/g)).toHaveLength(2);
+    expect(xml).not.toContain("unsinn");
+  });
+
   describe("Formatvorlagen", () => {
     const withStyles = async (styles: DocStyles, content: JSONContent = doc(p("x"))) => {
       const zip = await JSZip.loadAsync(await buildDocx(content, DEFAULT_PAGE_SETUP, { styles }));

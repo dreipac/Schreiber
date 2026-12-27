@@ -1,6 +1,7 @@
 import type { JSONContent } from "@tiptap/react";
 import { DocumentFormatError } from "../document/format";
 import { TOC_EMPTY, TOC_TITLE } from "../editor/extensions/TableOfContents";
+import { AUTO_COLOR } from "../editor/colors";
 import { clampSize, findFont } from "../editor/fonts";
 import { MAX_NUM_START, MAX_NUM_TEXT, type NumFollow, type NumFormat, type NumberingDef } from "../editor/numbering";
 import { EMPTY_HEADER_FOOTER, ZONES, normalizePart, zones, type HeaderFooter, type PartContent, type Zone } from "../editor/headerFooter";
@@ -339,7 +340,6 @@ interface Walk {
   base: StyleDef;
   paraRun: RunProps;
   mode: Mode;
-  inLink: boolean;
   blocks: JSONContent[];
   inline: JSONContent[];
   /** Schließt den Absatz davor ab (ein Bild beendet ihn) */
@@ -349,7 +349,6 @@ interface Walk {
 }
 
 const FLAGS: [string, string][] = [
-  ["color", "Textfarben"],
   ["highlight", "Texthervorhebungen"],
   ["strike", "Durchgestrichener Text"],
   ["script", "Hoch- und tiefgestellter Text"],
@@ -878,7 +877,6 @@ class Importer {
       base,
       paraRun,
       mode,
-      inLink: false,
       blocks: [],
       inline: [],
       flush: () => {
@@ -933,9 +931,10 @@ class Importer {
     }
     if (eff.bold === false && base.bold) style.boldOff = true;
     if (eff.italic === false && base.italic) style.italicOff = true;
+    // Schwarz und "Automatisch" sind null; weicht das von einer farbigen Vorlage ab, gilt ausdrücklich "Automatisch"
+    if (eff.color !== undefined && eff.color !== base.color) style.color = eff.color ?? AUTO_COLOR;
     if (Object.keys(style).length) marks.push({ type: "textStyle", attrs: style });
 
-    if (eff.color !== undefined && (eff.color ?? null) !== base.color && !w.inLink) this.flags.add("color");
     if (eff.highlight) this.flags.add("highlight");
     if (eff.strike) this.flags.add("strike");
     if (eff.script) this.flags.add("script");
@@ -968,10 +967,7 @@ class Importer {
           break;
         case "w:hyperlink": {
           this.flags.add("links");
-          const before = w.inLink;
-          w.inLink = true;
           this.inlineChildren(c.children, w, attrs);
-          w.inLink = before;
           break;
         }
         case "w:ins":

@@ -1,5 +1,6 @@
 import { Extension } from "@tiptap/core";
 import type { Editor } from "@tiptap/core";
+import { cleanColor, colorCss, pastedColor } from "../colors";
 import { MAX_SIZE_PT, MIN_SIZE_PT, clampSize, findFont, fontCss, spaceShrinkEm } from "../fonts";
 
 declare module "@tiptap/core" {
@@ -9,6 +10,8 @@ declare module "@tiptap/core" {
       setDocFont: (name: string) => ReturnType;
       /** Setzt die Schriftgröße in Punkt */
       setDocFontSize: (pt: number) => ReturnType;
+      /** Setzt die Textfarbe (Hex ohne "#" oder "auto"); null: wieder die Farbe der Formatvorlage */
+      setDocColor: (color: string | null) => ReturnType;
       /** Schaltet fett bzw. kursiv um; berücksichtigt, was die Formatvorlage des Absatzes schon vorgibt */
       toggleEmphasis: (kind: Emphasis) => ReturnType;
     };
@@ -51,9 +54,9 @@ export function emphasisState(editor: Editor, kind: Emphasis): { styleHas: boole
 }
 
 /**
- * Schriftart und Schriftgröße als Eigenschaften der Textformatierung (`textStyle`).
+ * Schriftart, Schriftgröße und Textfarbe als Eigenschaften der Textformatierung (`textStyle`).
  *
- * Gespeichert werden Word-Namen und Punkt: `{ fontFamily: "Arial", fontSize: 12 }`. Das Dokument kennt nur die
+ * Gespeichert werden Word-Namen, Punkt und Hex-Farbe: `{ fontFamily: "Arial", fontSize: 12, color: "C00000" }`. Das Dokument kennt nur die
  * Schriften aus fonts.ts. Beim Anzeigen kommt die Zeilenhöhe der Schrift dazu (`--lhf`), damit Zeilen wie in Word
  * umbrechen (siehe editor.css).
  */
@@ -71,6 +74,18 @@ export const TextFormat = Extension.create({
             renderHTML: (attrs) => {
               const font = findFont(attrs.fontFamily);
               return font ? { style: `font-family: ${fontCss(font)}; --lhf: ${font.lineFactor}; --shrink: ${spaceShrinkEm(font)}` } : {};
+            },
+          },
+          color: {
+            default: null,
+            parseHTML: (el) => {
+              const own = (el as HTMLElement).dataset.color;
+              return own ? cleanColor(own) : pastedColor((el as HTMLElement).style.color);
+            },
+            renderHTML: (attrs) => {
+              const color = cleanColor(attrs.color);
+              // Unterstrichen nimmt wie in Word die Farbe des Textes, auch wenn die Formatvorlage unterstreicht
+              return color ? { "data-color": color, style: `color: ${colorCss(color)}; text-decoration-line: inherit` } : {};
             },
           },
           boldOff: {
@@ -128,6 +143,10 @@ export const TextFormat = Extension.create({
         (pt) =>
         ({ chain }) =>
           chain().setMark("textStyle", { fontSize: clampSize(pt) }).run(),
+      setDocColor:
+        (color) =>
+        ({ chain }) =>
+          chain().setMark("textStyle", { color: cleanColor(color) }).removeEmptyTextStyle().run(),
     };
   },
 });

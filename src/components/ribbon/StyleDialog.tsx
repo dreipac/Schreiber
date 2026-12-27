@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Bold, IndentIncrease, Italic, ListOrdered, Type, Underline, UnfoldVertical, X } from "lucide-react";
+import { TEXT_COLORS } from "../../editor/colors";
 import { DOC_FONTS, MAX_SIZE_PT, MIN_SIZE_PT, clampSize, findFont, fontCss } from "../../editor/fonts";
 import {
   DEFAULT_NUMBER_HANGING,
@@ -61,22 +62,6 @@ const FOLLOW_OPTIONS = NUM_FOLLOWS.map((f) => ({ value: f, label: f === "none" ?
 /** Die üblichen Schreibweisen der Nummer: "1", "1.", "1)" und ab der zweiten Ebene "1.1", "1.1." und nur die eigene Zahl */
 const patternsFor = (level: number) => (level === 1 ? ["%1", "%1.", "%1)"] : [defaultNumberText(level), `${defaultNumberText(level)}.`, `%${level}.`, `%${level})`]);
 
-/** Die Textfarben: Automatisch (Schwarz auf Weiß) und die Standardfarben von Word */
-const COLORS: { hex: string | null; label: string }[] = [
-  { hex: null, label: "Automatisch" },
-  { hex: "000000", label: "Schwarz" },
-  { hex: "595959", label: "Dunkelgrau" },
-  { hex: "2F5496", label: "Blau, Akzent 1, dunkler" },
-  { hex: "1F3763", label: "Dunkelblau" },
-  { hex: "0070C0", label: "Blau" },
-  { hex: "00B0F0", label: "Hellblau" },
-  { hex: "00B050", label: "Grün" },
-  { hex: "FFC000", label: "Gelb" },
-  { hex: "ED7D31", label: "Orange" },
-  { hex: "C00000", label: "Dunkelrot" },
-  { hex: "7030A0", label: "Lila" },
-];
-
 /** Eine Zeile des Dialogs: ein Symbol sagt, worum es geht, daneben die Felder */
 function Line({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
   return (
@@ -135,7 +120,7 @@ export function StyleDialog({ id, styles, onApply, onCancel }: StyleDialogProps)
 
   const lines = [...new Set([...LINE_PRESETS, value.lineSpacing, draft.lineSpacing])].sort((a, b) => a - b).map((v) => ({ value: v, label: lineText(v) }));
   const font = findFont(draft.fontFamily) ?? DOC_FONTS[0];
-  const inList = COLORS.some((c) => c.hex === draft.color);
+  const inList = TEXT_COLORS.some((c) => c.hex === draft.color);
 
   // Das Lineal ist so breit wie das Papier darunter
   const [width, setWidth] = useState(0);
@@ -218,7 +203,7 @@ export function StyleDialog({ id, styles, onApply, onCancel }: StyleDialogProps)
               </button>
             </div>
             <div className="sd-colors" role="group" aria-label="Textfarbe">
-              {COLORS.map((c) => (
+              {TEXT_COLORS.map((c) => (
                 <button
                   key={c.label}
                   type="button"

@@ -18,9 +18,11 @@ Danach: Rechtsklick auf eine Formatvorlage ändert Schrift, Größe, Auszeichnun
 
 Seitenumbruch: Einfügen → Seitenumbruch oder Strg+Eingabe.
 
-Phase 4: Strg+O öffnet auch Word-Dateien (`.docx`) und liest Text, Überschriften, Listen, Tabellen, Bilder, Seite, Kopf- und Fußzeile und Formatvorlagen ein; was der Editor nicht kennt (z. B. Textfarben, Fußnoten), meldet er nach dem Öffnen.
+Phase 4: Strg+O öffnet auch Word-Dateien (`.docx`) und liest Text, Überschriften, Listen, Tabellen, Bilder, Seite, Kopf- und Fußzeile und Formatvorlagen ein; was der Editor nicht kennt (z. B. Hervorhebungen, Fußnoten), meldet er nach dem Öffnen.
 
-Noch nicht dabei: Zoom, Textfarbe, Links, „Erste Seite anders“.
+Textfarbe gibt es unter Start neben den Schriftknöpfen. Zoom: 50 bis 200 % (Statusleiste oder Strg + Mausrad).
+
+Noch nicht dabei: Suchen und Ersetzen, Drucken und PDF, Links, „Erste Seite anders“.
 
 ## Voraussetzungen (Arch Linux)
 

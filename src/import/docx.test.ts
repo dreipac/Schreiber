@@ -119,11 +119,11 @@ describe("Word-Import: Ablauf eines Rundlaufs mit dem Export", () => {
           { type: "tocEntry", attrs: { level: 1, page: null, index: 2 }, content: [t("Nicht fett")] },
         ],
       },
-      { type: "paragraph", content: [t("Normal, "), t("fett", { type: "bold" }), t(" "), t("kursiv", { type: "italic" }), t(" "), t("unterstrichen", { type: "underline" }), t(" und "), t("groß", { type: "textStyle", attrs: { fontFamily: "Courier New", fontSize: 18 } })] },
+      { type: "paragraph", content: [t("Normal, "), t("fett", { type: "bold" }), t(" "), t("kursiv", { type: "italic" }), t(" "), t("unterstrichen", { type: "underline" }), t(" und "), t("groß", { type: "textStyle", attrs: { fontFamily: "Courier New", fontSize: 18 } }), t(" "), t("blau", { type: "textStyle", attrs: { color: "0070C0" } })] },
       { type: "paragraph", attrs: { textAlign: "center" }, content: [t("Zentriert"), { type: "hardBreak" }, t("zweite Zeile")] },
       { type: "paragraph", attrs: { textAlign: "justify" }, content: [t("Blocksatz")] },
       { type: "heading", attrs: { level: 2 }, content: [t("Unterpunkt")] },
-      { type: "heading", attrs: { level: 1 }, content: [t("Nicht fett", { type: "textStyle", attrs: { boldOff: true } })] },
+      { type: "heading", attrs: { level: 1 }, content: [t("Nicht fett", { type: "textStyle", attrs: { boldOff: true, color: "auto" } })] },
       {
         type: "bulletList",
         content: [
@@ -389,9 +389,13 @@ describe("Word-Import: Dateien, wie Word sie schreibt", () => {
           `<w:hyperlink r:id="rId1"><w:r><w:t> Link</w:t></w:r></w:hyperlink><w:r><w:footnoteReference w:id="2"/></w:r></w:p>`,
       }),
     );
-    expect(r.content.content![0].content).toEqual([{ type: "text", text: "rot gestrichen Link" }]);
+    expect(r.content.content![0].content).toEqual([
+      { type: "text", text: "rot", marks: [{ type: "textStyle", attrs: { color: "FF0000" } }] },
+      { type: "text", text: " gestrichen Link" },
+    ]);
     const w = r.warnings.join("\n");
-    for (const part of ["Textfarben", "Texthervorhebungen", "Durchgestrichener Text", "Hyperlinks", "Fußnoten"]) expect(w).toContain(part);
+    expect(w).not.toContain("Textfarben");
+    for (const part of ["Texthervorhebungen", "Durchgestrichener Text", "Hyperlinks", "Fußnoten"]) expect(w).toContain(part);
   });
 
   it("liest Bilder samt Größe, auch als frei positioniertes Bild", async () => {

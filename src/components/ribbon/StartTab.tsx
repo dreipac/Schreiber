@@ -20,6 +20,7 @@ import { DOC_FONTS, findFont, fontCss, stepSize } from "../../editor/fonts";
 import type { DocStyles } from "../../editor/styles";
 import { Select } from "../ui/Select";
 import { RibbonButton, RibbonGroup, RibbonRow } from "./RibbonParts";
+import { FontColorButton } from "./FontColorButton";
 import { SizeBox } from "./SizeBox";
 import { StyleGallery } from "./StyleGallery";
 import { useRibbonState, type Align } from "./useRibbonState";
@@ -75,6 +76,7 @@ export function StartTab({ editor, styles, onStyles }: { editor: Editor | null; 
           <RibbonButton icon={Underline} label="Unterstrichen" shortcut="Strg+U" active={s.underline} onClick={() => run((c) => c.toggleUnderline())} />
           <RibbonButton icon={AArrowUp} label="Schrift vergrößern" shortcut="Strg+Umschalt+>" onClick={() => run((c) => c.setDocFontSize(stepSize(s.size, 1)))} />
           <RibbonButton icon={AArrowDown} label="Schrift verkleinern" shortcut="Strg+Umschalt+<" onClick={() => run((c) => c.setDocFontSize(stepSize(s.size, -1)))} />
+          <FontColorButton current={s.color} disabled={!editor} onPick={(color) => run((c) => c.setDocColor(color))} />
         </RibbonRow>
       </RibbonGroup>
 

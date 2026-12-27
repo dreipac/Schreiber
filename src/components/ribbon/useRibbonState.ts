@@ -1,4 +1,5 @@
 import { useEditorState, type Editor } from "@tiptap/react";
+import { cleanColor } from "../../editor/colors";
 import { DEFAULT_FONT, DEFAULT_SIZE_PT, findFont } from "../../editor/fonts";
 import { emphasisState } from "../../editor/extensions/TextFormat";
 
@@ -15,6 +16,8 @@ export interface RibbonState {
   style: ParagraphStyle | null;
   family: string;
   size: number;
+  /** Ausdrücklich gesetzte Textfarbe (Hex oder "auto"); null: die der Formatvorlage */
+  color: string | null;
   canUndo: boolean;
   canRedo: boolean;
   canSink: boolean;
@@ -31,14 +34,15 @@ const INITIAL: RibbonState = {
   style: "paragraph",
   family: DEFAULT_FONT,
   size: DEFAULT_SIZE_PT,
+  color: null,
   canUndo: false,
   canRedo: false,
   canSink: false,
   canLift: false,
 };
 
-/** Schrift und Größe an der Schreibmarke bzw. am Anfang der Auswahl */
-function formatAtSelection(editor: Editor): { family: string; size: number } {
+/** Schrift, Größe und Farbe an der Schreibmarke bzw. am Anfang der Auswahl */
+function formatAtSelection(editor: Editor): { family: string; size: number; color: string | null } {
   const { state, view } = editor;
   const sel = state.selection;
 
@@ -61,7 +65,7 @@ function formatAtSelection(editor: Editor): { family: string; size: number } {
   const family = findFont(attrs?.fontFamily as string | undefined)?.name ?? findFont(cs?.fontFamily)?.name ?? DEFAULT_FONT;
   const size =
     typeof attrs?.fontSize === "number" ? attrs.fontSize : cs ? Math.round(parseFloat(cs.fontSize) * 0.75 * 2) / 2 : DEFAULT_SIZE_PT;
-  return { family, size: Number.isFinite(size) ? size : DEFAULT_SIZE_PT };
+  return { family, size: Number.isFinite(size) ? size : DEFAULT_SIZE_PT, color: cleanColor(attrs?.color) };
 }
 
 /** Der Zustand des Menübands: aktualisiert sich bei jeder Änderung von Text oder Auswahl */

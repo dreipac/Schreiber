@@ -421,6 +421,8 @@
   position: relative;
   margin: 0;
   padding: 0;
+  /* je Eintrag neu, sonst erbte ein Unterpunkt die Farbe des Zeichens darüber (siehe ParagraphMark.ts) */
+  --marker-color: initial;
 }
 
 .doc li > p {
@@ -434,6 +436,7 @@
   position: absolute;
   top: 0;
   left: -0.25in;
+  color: var(--marker-color, inherit);
   font: inherit;
   line-height: inherit;
   white-space: pre;

@@ -119,11 +119,6 @@
   margin-left: 0.5rem;
 }
 
-/* "Automatisch": halb weiß, halb schwarz, wie das Papier und die Schrift darauf */
-.rb-swatch.auto {
-  background: linear-gradient(135deg, #ffffff 50%, #000000 50%);
-}
-
 .sd-native {
   position: absolute;
   right: 0;
