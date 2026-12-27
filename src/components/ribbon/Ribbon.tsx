@@ -7,13 +7,15 @@ import { ImageTab } from "./ImageTab";
 import { InsertTab } from "./InsertTab";
 import { LayoutTab } from "./LayoutTab";
 import { ReferencesTab } from "./ReferencesTab";
+import { ShapeTab } from "./ShapeTab";
 import { StartTab } from "./StartTab";
 import { TableTab } from "./TableTab";
 import { TocTab } from "./TocTab";
+import { selectedShape } from "../../editor/extensions/Shapes";
 import { isTocSelected } from "../../editor/extensions/TableOfContents";
 import "./Ribbon.css";
 
-type TabId = "start" | "insert" | "layout" | "references" | "table" | "image" | "toc" | "headerfooter";
+type TabId = "start" | "insert" | "layout" | "references" | "table" | "image" | "toc" | "shape" | "headerfooter";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "start", label: "Start" },
@@ -25,6 +27,7 @@ const TABS: { id: TabId; label: string }[] = [
 const TABLE_TAB = { id: "table" as const, label: "Tabelle" };
 const IMAGE_TAB = { id: "image" as const, label: "Bild" };
 const TOC_TAB = { id: "toc" as const, label: "Inhaltsverzeichnis" };
+const SHAPE_TAB = { id: "shape" as const, label: "Form" };
 const HF_TAB = { id: "headerfooter" as const, label: "Kopf- und Fußzeile" };
 
 interface RibbonProps {
@@ -51,13 +54,14 @@ export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFoot
   const inTable = useEditorState({ editor, selector: ({ editor }) => editor?.isActive("table") ?? false }) ?? false;
   const imageSelected = useEditorState({ editor, selector: ({ editor }) => editor?.isActive("image") ?? false }) ?? false;
   const inToc = useEditorState({ editor, selector: ({ editor }) => (editor ? isTocSelected(editor.state) : false) }) ?? false;
-  // Die Reiter "Tabelle", "Bild", "Inhaltsverzeichnis" und "Kopf- und Fußzeile" gehören zu ihrer Sache und kommen nur dazu, solange sie gebraucht
+  const shapeSelected = useEditorState({ editor, selector: ({ editor }) => (editor ? selectedShape(editor.state) !== null : false) }) ?? false;
+  // Die Reiter "Tabelle", "Bild", "Form", "Inhaltsverzeichnis" und "Kopf- und Fußzeile" gehören zu ihrer Sache und kommen nur dazu, solange sie gebraucht
   // werden. Beim Bearbeiten von Kopf- oder Fußzeile ist der Text gesperrt: Tabelle und Bild gibt es dann nicht.
   const editingHf = headerFooter.editing !== null;
-  const gone = (tab === "table" && (!inTable || editingHf)) || (tab === "image" && (!imageSelected || editingHf)) || (tab === "toc" && (!inToc || editingHf)) || (tab === "headerfooter" && !editingHf);
+  const gone = (tab === "table" && (!inTable || editingHf)) || (tab === "image" && (!imageSelected || editingHf)) || (tab === "toc" && (!inToc || editingHf)) || (tab === "shape" && (!shapeSelected || editingHf)) || (tab === "headerfooter" && !editingHf);
   const shown: TabId = gone ? "start" : tab;
-  const tabs = [...TABS, ...(editingHf ? [HF_TAB] : [...(inTable ? [TABLE_TAB] : []), ...(imageSelected ? [IMAGE_TAB] : []), ...(inToc ? [TOC_TAB] : [])])];
-  const temporary = (id: TabId) => id === "table" || id === "image" || id === "toc" || id === "headerfooter";
+  const tabs = [...TABS, ...(editingHf ? [HF_TAB] : [...(inTable ? [TABLE_TAB] : []), ...(imageSelected ? [IMAGE_TAB] : []), ...(inToc ? [TOC_TAB] : []), ...(shapeSelected ? [SHAPE_TAB] : [])])];
+  const temporary = (id: TabId) => id === "table" || id === "image" || id === "toc" || id === "shape" || id === "headerfooter";
   // Der Text, an dem die Reiter arbeiten: beim Bearbeiten von Kopf- oder Fußzeile deren Editor (Einfügen und Referenzen gelten für den Text)
   const textEditor = editingHf ? null : editor;
   // Wer Kopf- oder Fußzeile öffnet, landet im passenden Reiter
@@ -71,6 +75,10 @@ export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFoot
   useEffect(() => {
     if (inToc) setTab("toc");
   }, [inToc]);
+  // Wer eine Form markiert (oder gerade gezeichnet hat), will meist an ihr weiterarbeiten
+  useEffect(() => {
+    if (shapeSelected) setTab("shape");
+  }, [shapeSelected]);
   useEffect(() => {
     if (!editor) return;
     let frame = 0;
@@ -154,6 +162,8 @@ export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFoot
           <ImageTab editor={textEditor} setup={setup} />
         ) : shown === "toc" ? (
           <TocTab editor={textEditor} />
+        ) : shown === "shape" ? (
+          <ShapeTab editor={textEditor} />
         ) : (
           <LayoutTab setup={setup} onSetup={onSetup} />
         )}

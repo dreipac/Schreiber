@@ -48,12 +48,14 @@ interface TextButtonProps {
   label: string;
   disabled?: boolean;
   onClick: () => void;
+  /** Gedrückt, wenn die Einstellung gilt */
+  active?: boolean;
 }
 
 /** Kleiner Knopf mit Symbol und Beschriftung nebeneinander, für Befehle in zwei Zeilen übereinander */
-export function RibbonTextButton({ icon: Icon, label, disabled, onClick }: TextButtonProps) {
+export function RibbonTextButton({ icon: Icon, label, disabled, active, onClick }: TextButtonProps) {
   return (
-    <button type="button" className="rb-btn rb-wide" disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>
+    <button type="button" className={`rb-btn rb-wide${active ? " active" : ""}`} aria-pressed={active} disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>
       <Icon size={16} strokeWidth={1.75} />
       <span>{label}</span>
     </button>

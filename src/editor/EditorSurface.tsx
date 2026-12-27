@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { EditorContent, type Editor } from "@tiptap/react";
 import { HeaderFooterLayer } from "./HeaderFooterLayer";
+import { ImageMenu } from "./ImageMenu";
 import { PageRuler } from "./PageRuler";
 import { ShapeLayer } from "./ShapeLayer";
 import { TableHandle } from "./TableHandle";
@@ -26,6 +27,8 @@ interface EditorSurfaceProps {
   onHeights: (heights: { header: number; footer: number }) => void;
   /** Zoom der Ansicht (1 = 100 %) */
   zoom: number;
+  /** Meldet einen Fehler (z. B. ein Bild, das sich nicht austauschen lässt) */
+  onError: (message: string) => void;
 }
 
 /**
@@ -35,7 +38,7 @@ interface EditorSurfaceProps {
  *  3. die Umbruchzonen (vorn): unterer Rand, Lücke und oberer Rand zwischen zwei Seiten. Sie decken ab, was der Text
  *     dort an Auswahl oder Schreibmarke zeichnet, und lassen Klicks zum Text durch.
  */
-export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, styles, editing, onEditPart, onEditZone, onExitEdit, onHeights, zoom }: EditorSurfaceProps) {
+export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, styles, editing, onEditPart, onEditZone, onExitEdit, onHeights, zoom, onError }: EditorSurfaceProps) {
   const pageH = twipsToPx(setup.height);
   const stride = pageH + PAGE_GAP_PX;
   const indices = Array.from({ length: pages }, (_, i) => i);
@@ -63,6 +66,8 @@ export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, st
 
   /** Ein Doppelklick in den oberen oder unteren Rand öffnet Kopf- bzw. Fußzeile dieser Seite, einer in den Text schließt sie */
   const onDoubleClick = (e: React.MouseEvent) => {
+    // Ein Doppelklick auf eine Form im Rand meint die Form
+    if ((e.target as Element).closest(".shape-selection, .shape-hit")) return;
     const at = marginAt(e);
     if (at === "text" && editing) onExitEdit();
     else if (at && at !== "text") onEditPart(at.part, at.page, at.zone);
@@ -108,6 +113,7 @@ export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, st
         </div>
 
         <ShapeLayer editor={editor} wrap={wrap} />
+        <ImageMenu editor={editor} wrap={wrap} maxWidth={twipsToPx(setup.width - setup.marginLeft - setup.marginRight)} onError={onError} />
 
         <HeaderFooterLayer editor={editor} hfEditor={hfEditor} setup={setup} headerFooter={headerFooter} pages={pages} editing={editing} onEditZone={onEditZone} onHeights={onHeights} />
       </div>

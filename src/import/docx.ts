@@ -4,7 +4,8 @@ import type { JSONContent } from "@tiptap/react";
 import { DocumentFormatError } from "../document/format";
 import { DEFAULT_TOC, TOC_EMPTY, TOC_TITLE, type TocLeader, type TocOptions } from "../editor/extensions/TableOfContents";
 import { PARA_KEYS, cleanPara, type ParaFormat } from "../editor/extensions/ParagraphFormat";
-import type { Shape } from "../editor/shapes";
+import { cleanCrop, type Crop } from "../editor/crop";
+import { isShapeKind, type Shape, type ShapeKind } from "../editor/shapes";
 import { AUTO_COLOR } from "../editor/colors";
 import { clampSize, findFont } from "../editor/fonts";
 import { MAX_NUM_START, MAX_NUM_TEXT, type NumFollow, type NumFormat, type NumberingDef } from "../editor/numbering";
@@ -1315,8 +1316,8 @@ class Importer {
   // ---- Formen
 
   /**
-   * Ein frei verankertes, einfarbig gefülltes Rechteck oder eine gerade Linie ohne Text; sonst null. Die senkrechte Lage
-   * muss sich auf den Absatz beziehen, waagrecht gehen Papier, Ränder und Spalte.
+   * Eine frei verankerte Form, die Schreiber kennt (shapes.ts): einfarbig oder gar nicht gefüllt, nicht gedreht, ohne
+   * Text; sonst null. Die senkrechte Lage muss sich auf den Absatz beziehen, waagrecht gehen Papier, Ränder und Spalte.
    */
   private shape(drawing: XmlElement, w: Walk): Shape | null {
     const anchor = el(drawing, "wp:anchor");
@@ -1326,27 +1327,47 @@ class Importer {
     if (text && (textOf(text).trim() || findDesc(text, "w:drawing"))) return null;
     const properties = el(wsp, "wps:spPr");
     const preset = el(properties, "a:prstGeom")?.attrs.prst;
-    const isLine = preset === "line" || preset === "straightConnector1";
-    if (preset !== "rect" && !isLine) return null;
+    const straight = preset === "line" || preset === "straightConnector1";
+    if (!straight && !isShapeKind(preset)) return null;
+    const xfrm = el(properties, "a:xfrm");
+    if (Number(xfrm?.attrs.rot)) return null;
+    let flipH = xfrm?.attrs.flipH === "1" || xfrm?.attrs.flipH === "true";
+    let flipV = xfrm?.attrs.flipV === "1" || xfrm?.attrs.flipV === "true";
     const extent = el(anchor, "wp:extent");
-    let width = (Number(extent?.attrs.cx) || 0) / 9525;
-    let height = (Number(extent?.attrs.cy) || 0) / 9525;
+    const width = (Number(extent?.attrs.cx) || 0) / 9525;
+    const height = (Number(extent?.attrs.cy) || 0) / 9525;
 
+    // Kontur: die eigene Angabe, sonst die aus der Formart ("style"), deren Stärke aus dem Design kommt
     const line = el(properties, "a:ln");
-    let color: string | null;
-    if (isLine) {
-      // Waagrecht oder senkrecht; schräge Linien gibt es nicht
-      if (width > 0.5 && height > 0.5) return null;
-      const thickness = (Number(line?.attrs.w) || 9525) / 9525;
-      if (width <= 0.5) width = thickness;
-      else height = thickness;
-      color = drawingColor(el(line, "a:solidFill"), this.theme) ?? drawingColor(findDesc(el(wsp, "wps:style"), "a:lnRef"), this.theme);
+    const style = el(wsp, "wps:style");
+    const lineRef = el(style, "a:lnRef");
+    const themed = lineRef && lineRef.attrs.idx !== "0" ? lineRef : undefined;
+    const stroke = el(line, "a:noFill") ? null : drawingColor(el(line, "a:solidFill") ?? themed, this.theme);
+    const themeWidth = themed?.attrs.idx === "1" ? 6350 : themed?.attrs.idx === "3" ? 19050 : themed ? 12700 : 9525;
+    const strokeWidth = (Number(line?.attrs.w) || themeWidth) / 9525;
+
+    let kind: ShapeKind;
+    let fill: string | null = null;
+    if (straight) {
+      const arrow = (name: string) => (el(line, name)?.attrs.type ?? "none") !== "none";
+      const head = arrow("a:headEnd");
+      const tail = arrow("a:tailEnd");
+      kind = head && tail ? "lineDouble" : head || tail ? "lineArrow" : "line";
+      // Unsere Pfeilspitze sitzt am Ende: eine am Anfang dreht die Linie um
+      if (head && !tail) [flipH, flipV] = [!flipH, !flipV];
+      if (!stroke || (width <= 0 && height <= 0)) return null;
     } else {
-      if (el(properties, "a:noFill") || el(properties, "a:gradFill") || el(properties, "a:blipFill") || el(properties, "a:pattFill")) return null;
-      const fill = el(properties, "a:solidFill");
-      color = fill ? drawingColor(fill, this.theme) : drawingColor(findDesc(el(wsp, "wps:style"), "a:fillRef"), this.theme);
+      kind = preset as ShapeKind;
+      if (el(properties, "a:gradFill") || el(properties, "a:blipFill") || el(properties, "a:pattFill")) return null;
+      if (!el(properties, "a:noFill")) {
+        const own = el(properties, "a:solidFill");
+        const fillRef = el(style, "a:fillRef");
+        fill = drawingColor(own ?? (fillRef && fillRef.attrs.idx !== "0" ? fillRef : undefined), this.theme);
+        // eine Füllung, die wir nicht lesen können, lieber nicht durch eine leere Form ersetzen
+        if (own && !fill) return null;
+      }
+      if ((!fill && !stroke) || !(width > 0 && height > 0)) return null;
     }
-    if (!color || !(width > 0 && height > 0)) return null;
 
     const position = (name: string) => {
       const p = el(anchor, name);
@@ -1364,7 +1385,19 @@ class Importer {
     const x =
       horizontal.offset !== undefined ? box.start + horizontal.offset : horizontal.align === "right" ? box.start + box.size - width : horizontal.align === "center" ? box.start + (box.size - width) / 2 : box.start;
     const round = (n: number) => Math.round(n * 100) / 100;
-    return { x: round(x), y: round(vertical.offset ?? 0), width: round(width), height: round(height), color, behind: anchor.attrs.behindDoc === "1" };
+    return {
+      kind,
+      x: round(x),
+      y: round(vertical.offset ?? 0),
+      width: round(width),
+      height: round(height),
+      fill,
+      stroke,
+      strokeWidth: round(strokeWidth),
+      behind: anchor.attrs.behindDoc === "1",
+      ...(flipH ? { flipH } : {}),
+      ...(flipV ? { flipV } : {}),
+    };
   }
 
   // ---- Bilder
@@ -1374,6 +1407,7 @@ class Importer {
     let widthPx = 0;
     let heightPx = 0;
     let alt = "";
+    let crop: Crop | null = null;
     if (node.name === "w:drawing") {
       const holder = el(node, "wp:inline") ?? el(node, "wp:anchor");
       const blip = findDesc(holder, "a:blip");
@@ -1383,6 +1417,9 @@ class Importer {
         return null;
       }
       if (holder.name === "wp:anchor") this.flags.add("floating");
+      // Zuschnitt in Tausendstel Prozent je Kante
+      const source = findDesc(holder, "a:srcRect")?.attrs;
+      if (source) crop = cleanCrop({ l: Number(source.l ?? 0) / 100000, t: Number(source.t ?? 0) / 100000, r: Number(source.r ?? 0) / 100000, b: Number(source.b ?? 0) / 100000 });
       const extent = el(holder, "wp:extent");
       widthPx = (Number(extent?.attrs.cx) || 0) / 9525;
       heightPx = (Number(extent?.attrs.cy) || 0) / 9525;
@@ -1436,6 +1473,7 @@ class Importer {
         height: round(heightPx),
         naturalWidth: natural?.width ?? round(widthPx),
         naturalHeight: natural?.height ?? round(heightPx),
+        ...(crop ? { crop } : {}),
       },
     };
   }

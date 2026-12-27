@@ -1,9 +1,94 @@
 import { Extension } from "@tiptap/core";
-import { cleanShapes } from "../shapes";
+import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
+import { cleanShapes, type Shape, type ShapeKind } from "../shapes";
 
-/** Die an einem Absatz verankerten Formen (siehe shapes.ts). Gezeichnet werden sie von ShapeLayer.tsx. */
+/** Wo eine Form steht: an welchem Absatz und als wievielte seiner Liste */
+export interface ShapeRef {
+  pos: number;
+  index: number;
+}
+
+export interface ShapeState {
+  /** Die markierte Form */
+  selected: ShapeRef | null;
+  /** Die Art, die gerade aufgezogen werden soll ("Einfügen → Formen") */
+  draw: ShapeKind | null;
+}
+
+const IDLE: ShapeState = { selected: null, draw: null };
+export const shapeKey = new PluginKey<ShapeState>("shapes");
+const CLIPBOARD = "text/x-schreiber-shape";
+
+export const shapeState = (state: EditorState): ShapeState => shapeKey.getState(state) ?? IDLE;
+
+export function shapeAt(state: EditorState, ref: ShapeRef): Shape | null {
+  if (ref.pos >= state.doc.content.size) return null;
+  return cleanShapes(state.doc.nodeAt(ref.pos)?.attrs.shapes)?.[ref.index] ?? null;
+}
+
+export function selectedShape(state: EditorState): (ShapeRef & { shape: Shape }) | null {
+  const ref = shapeState(state).selected;
+  const shape = ref && shapeAt(state, ref);
+  return ref && shape ? { ...ref, shape } : null;
+}
+
+const meta = (tr: Transaction, patch: Partial<ShapeState>) => tr.setMeta(shapeKey, patch);
+
+/** Schreibt die Formen eines Absatzes neu */
+function setList(tr: Transaction, pos: number, list: Shape[]): Transaction {
+  const node = tr.doc.nodeAt(pos);
+  return node ? tr.setNodeMarkup(pos, undefined, { ...node.attrs, shapes: list.length ? list : null }) : tr;
+}
+
+const listAt = (state: EditorState, pos: number): Shape[] => cleanShapes(state.doc.nodeAt(pos)?.attrs.shapes) ?? [];
+
+export function selectShape(view: EditorView, ref: ShapeRef | null) {
+  view.dispatch(meta(view.state.tr, { selected: ref, draw: null }));
+}
+
+export function startDrawing(view: EditorView, kind: ShapeKind | null) {
+  view.dispatch(meta(view.state.tr, { selected: null, draw: kind }));
+}
+
+export function updateShape(view: EditorView, ref: ShapeRef, patch: Partial<Shape>) {
+  const list = listAt(view.state, ref.pos);
+  if (!list[ref.index]) return;
+  const next = list.map((s, i) => (i === ref.index ? { ...s, ...patch } : s));
+  view.dispatch(meta(setList(view.state.tr, ref.pos, next), { selected: ref }));
+}
+
+export function addShape(view: EditorView, pos: number, shape: Shape) {
+  const list = listAt(view.state, pos);
+  view.dispatch(meta(setList(view.state.tr, pos, [...list, shape]), { selected: { pos, index: list.length }, draw: null }));
+}
+
+export function removeShape(view: EditorView, ref: ShapeRef) {
+  const list = listAt(view.state, ref.pos);
+  view.dispatch(meta(setList(view.state.tr, ref.pos, list.filter((_, i) => i !== ref.index)), { selected: null }));
+}
+
+/** Legt eine verschobene Form ab, wenn nötig an einem anderen Absatz (Word verankert sie beim Ziehen auch neu) */
+export function placeShape(view: EditorView, ref: ShapeRef, pos: number, shape: Shape) {
+  if (pos === ref.pos) return updateShape(view, ref, shape);
+  const from = listAt(view.state, ref.pos);
+  const to = listAt(view.state, pos);
+  if (!from[ref.index]) return;
+  let tr = setList(view.state.tr, ref.pos, from.filter((_, i) => i !== ref.index));
+  tr = setList(tr, pos, [...to, shape]);
+  view.dispatch(meta(tr, { selected: { pos, index: to.length } }));
+}
+
+export function duplicateShape(view: EditorView, ref: ShapeRef) {
+  const shape = shapeAt(view.state, ref);
+  if (shape) addShape(view, ref.pos, { ...shape, x: shape.x + 16, y: shape.y + 16 });
+}
+
+/** Die an einem Absatz verankerten Formen (siehe shapes.ts). Gezeichnet und gezogen werden sie von ShapeLayer.tsx. */
 export const Shapes = Extension.create({
   name: "shapes",
+  // Tasten gehören der markierten Form, bevor der Text sie bekommt
+  priority: 200,
 
   addGlobalAttributes() {
     return [
@@ -28,6 +113,96 @@ export const Shapes = Extension.create({
           },
         },
       },
+    ];
+  },
+
+  addProseMirrorPlugins() {
+    /** Strg+C und Strg+X nehmen die markierte Form; der Text bleibt, wie er ist */
+    const copy = (view: EditorView, event: ClipboardEvent, cut: boolean) => {
+      const sel = selectedShape(view.state);
+      if (!sel || !event.clipboardData) return false;
+      event.preventDefault();
+      event.clipboardData.setData(CLIPBOARD, JSON.stringify(sel.shape));
+      if (cut) removeShape(view, sel);
+      return true;
+    };
+
+    return [
+      new Plugin<ShapeState>({
+        key: shapeKey,
+        state: {
+          init: () => IDLE,
+          apply(tr, value, _old, state) {
+            const patch = tr.getMeta(shapeKey) as Partial<ShapeState> | undefined;
+            if (patch) return { ...value, ...patch };
+            let { selected } = value;
+            if (!selected) return value;
+            // Ein Klick in den Text hebt die Markierung der Form auf
+            if (tr.selectionSet && !tr.docChanged) selected = null;
+            else if (tr.docChanged) {
+              const mapped = tr.mapping.mapResult(selected.pos);
+              selected = mapped.deleted ? null : { pos: mapped.pos, index: selected.index };
+              if (selected && !shapeAt(state, selected)) selected = null;
+            }
+            return { ...value, selected };
+          },
+        },
+        props: {
+          attributes: (state): Record<string, string> => (shapeState(state).selected ? { "data-shape-selected": "" } : {}),
+          handleKeyDown(view, event) {
+            const { selected, draw } = shapeState(view.state);
+            if (draw && event.key === "Escape") {
+              startDrawing(view, null);
+              return true;
+            }
+            const sel = selectedShape(view.state);
+            if (!selected || !sel) return false;
+            if (event.ctrlKey || event.metaKey || event.altKey) return false;
+            if (event.key === "Delete" || event.key === "Backspace") {
+              removeShape(view, sel);
+              return true;
+            }
+            if (event.key === "Escape") {
+              selectShape(view, null);
+              return true;
+            }
+            const step = event.shiftKey ? 10 : 1;
+            const move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key];
+            if (move) {
+              updateShape(view, sel, { x: sel.shape.x + move[0], y: sel.shape.y + move[1] });
+              return true;
+            }
+            // Wer weiterschreibt, meint den Text
+            if (event.key.length === 1 || event.key === "Enter") selectShape(view, null);
+            return false;
+          },
+          handleDOMEvents: {
+            mousedown(view) {
+              if (shapeState(view.state).selected) selectShape(view, null);
+              return false;
+            },
+            copy: (view, event) => copy(view, event, false),
+            cut: (view, event) => copy(view, event, true),
+            paste(view, event) {
+              const data = event.clipboardData?.getData(CLIPBOARD);
+              if (!data) return false;
+              event.preventDefault();
+              let shape: Shape | undefined;
+              try {
+                shape = cleanShapes([JSON.parse(data)])?.[0];
+              } catch {
+                shape = undefined;
+              }
+              const sel = selectedShape(view.state);
+              const $from = view.state.selection.$from;
+              const pos = sel?.pos ?? ($from.depth ? $from.before($from.depth) : null);
+              const node = pos === null ? null : view.state.doc.nodeAt(pos);
+              if (shape && pos !== null && node?.isTextblock) addShape(view, pos, { ...shape, x: shape.x + 16, y: shape.y + 16 });
+              return true;
+            },
+          },
+        },
+      }),
     ];
   },
 });

@@ -1,5 +1,7 @@
 import { useEditorState, type Editor } from "@tiptap/react";
-import { Maximize2, RotateCcw } from "lucide-react";
+import { Crop, Maximize2, RotateCcw, Scan } from "lucide-react";
+import { cleanCrop } from "../../editor/crop";
+import { croppingPos } from "../../editor/extensions/Images";
 import { twipsToPx, type PageSetup } from "../../editor/page";
 import { NumberField } from "./NumberField";
 import { RibbonGroup, RibbonRow, RibbonTextButton } from "./RibbonParts";
@@ -11,13 +13,18 @@ interface ImageInfo {
   height: number;
   naturalWidth: number | null;
   alt: string;
+  /** Anteil der Breite, der nach dem Zuschneiden noch zu sehen ist */
+  shown: number;
+  cropped: boolean;
+  cropping: boolean;
 }
 
 /** Das markierte Bild, oder null */
 function selectedImage(editor: Editor | null): ImageInfo | null {
   if (!editor || !editor.isActive("image")) return null;
   const a = editor.getAttributes("image");
-  return { width: a.width, height: a.height, naturalWidth: a.naturalWidth ?? null, alt: a.alt ?? "" };
+  const crop = cleanCrop(a.crop);
+  return { width: a.width, height: a.height, naturalWidth: a.naturalWidth ?? null, alt: a.alt ?? "", shown: crop ? 1 - crop.l - crop.r : 1, cropped: crop !== null, cropping: croppingPos(editor.state) !== null };
 }
 
 const cm = (px: number) => (Math.round((px / PX_PER_CM) * 100) / 100).toString().replace(".", ",");
@@ -51,9 +58,21 @@ export function ImageTab({ editor, setup }: { editor: Editor | null; setup: Page
         </RibbonRow>
       </RibbonGroup>
 
+      <RibbonGroup label="Zuschneiden">
+        <RibbonRow>
+          {/* data-crop-keep: der Klick hier soll nicht als "daneben geklickt" gelten */}
+          <span data-crop-keep="">
+            <RibbonTextButton icon={Crop} label="Zuschneiden" active={info.cropping} onClick={() => (info.cropping ? editor.chain().focus().endCrop(true).run() : editor.chain().focus().startCrop().run())} />
+          </span>
+        </RibbonRow>
+        <RibbonRow>
+          <RibbonTextButton icon={Scan} label="Zurücksetzen" disabled={!info.cropped || info.cropping} onClick={() => editor.chain().focus().resetCrop().run()} />
+        </RibbonRow>
+      </RibbonGroup>
+
       <RibbonGroup label="Anpassen">
         <RibbonRow>
-          <RibbonTextButton icon={RotateCcw} label="Originalgröße" disabled={!info.naturalWidth} onClick={() => info.naturalWidth && setWidthPx(info.naturalWidth)} />
+          <RibbonTextButton icon={RotateCcw} label="Originalgröße" disabled={!info.naturalWidth} onClick={() => info.naturalWidth && setWidthPx(info.naturalWidth * info.shown)} />
         </RibbonRow>
         <RibbonRow>
           <RibbonTextButton icon={Maximize2} label="Auf Textbreite" onClick={() => setWidthPx(contentWidth)} />

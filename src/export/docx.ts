@@ -7,7 +7,8 @@ import { cleanColor } from "../editor/colors";
 import { paraFormatOf, type ParaFormat } from "../editor/extensions/ParagraphFormat";
 import { findFont } from "../editor/fonts";
 import { tocOptions } from "../editor/extensions/TableOfContents";
-import { cleanShapes } from "../editor/shapes";
+import { cleanCrop } from "../editor/crop";
+import { cleanShapes, type ShapeKind } from "../editor/shapes";
 import { EMPTY_HEADER_FOOTER, HEADER_DISTANCE_TWIPS, ZONES, hasContent, type HeaderFooter, type PartContent } from "../editor/headerFooter";
 import type { PageSetup } from "../editor/page";
 import { DEFAULT_STYLES, type DocStyles, type StyleDef } from "../editor/styles";
@@ -231,23 +232,46 @@ function indentOf(own: ParaFormat): Docx.IParagraphOptions["indent"] {
 
 const EMU_PER_PX = 9525;
 
-/** Die verankerten Formen eines Absatzes als frei stehende Rechtecke (Lage zum Papierrand und zur Oberkante des Absatzes) */
+/** Die Namen der Formen bei der Bibliothek, wo sie anders heißen als in der Word-Datei */
+const SHAPE_TYPES: Partial<Record<ShapeKind, string>> = {
+  lineArrow: "line",
+  lineDouble: "line",
+  rect: "rectangle",
+  roundRect: "roundedRectangle",
+  rtTriangle: "rightTriangle",
+  plus: "cross",
+  homePlate: "pentagonArrow",
+  wedgeRectCallout: "rectangularCallout",
+  wedgeRoundRectCallout: "roundedRectangularCallout",
+  wedgeEllipseCallout: "ellipticalCallout",
+};
+
+/** Die verankerten Formen eines Absatzes als frei stehende Word-Formen (Lage zum Papierrand und zur Oberkante des Absatzes) */
 function shapeRuns(ctx: Ctx, node: JSONContent): Docx.ParagraphChild[] {
   const { d, shapes } = ctx;
   return (cleanShapes(node.attrs?.shapes) ?? []).map(
-    (s) =>
+    (s, index) =>
       new shapes.ShapeRun({
-        type: "rectangle",
-        transformation: { width: s.width, height: s.height },
+        type: (SHAPE_TYPES[s.kind] ?? s.kind) as "rectangle",
+        transformation: { width: s.width, height: s.height, ...(s.flipH || s.flipV ? { flip: { horizontal: !!s.flipH, vertical: !!s.flipV } } : {}) },
         floating: {
           horizontalPosition: { relative: d.HorizontalPositionRelativeFrom.PAGE, offset: Math.round(s.x * EMU_PER_PX) },
           verticalPosition: { relative: d.VerticalPositionRelativeFrom.PARAGRAPH, offset: Math.round(s.y * EMU_PER_PX) },
           behindDocument: s.behind,
+          // spätere Formen liegen wie im Editor oben
+          zIndex: index + 1,
           allowOverlap: true,
           wrap: { type: d.TextWrappingType.NONE },
         },
-        fill: s.color,
-        line: "none",
+        ...(s.fill ? { fill: s.fill } : {}),
+        line: s.stroke
+          ? {
+              color: s.stroke,
+              width: Math.round(s.strokeWidth * 75) / 100,
+              ...(s.kind === "lineArrow" || s.kind === "lineDouble" ? { endArrow: "triangle" as const } : {}),
+              ...(s.kind === "lineDouble" ? { startArrow: "triangle" as const } : {}),
+            }
+          : "none",
       }) as unknown as Docx.ParagraphChild,
   );
 }
@@ -360,6 +384,7 @@ function imageParagraph(ctx: Ctx, node: JSONContent): Docx.Paragraph {
   const h = Number(height);
   if (!(w > 0 && h > 0)) throw new Error("Ein Bild hat keine Größe.");
   const { type, data } = decodeDataUrl(src);
+  const crop = cleanCrop(node.attrs?.crop);
   return new ctx.d.Paragraph({
     alignment: alignmentOf(ctx, node),
     spacing: { before: 0, after: ctx.inCell ? 0 : undefined, line: 240, lineRule: ctx.d.LineRuleType.AUTO },
@@ -368,6 +393,8 @@ function imageParagraph(ctx: Ctx, node: JSONContent): Docx.Paragraph {
         type,
         data,
         transformation: { width: w, height: h },
+        // Anteile in Prozent, die an jeder Kante wegfallen (a:srcRect)
+        ...(crop ? { crop: { left: crop.l * 100, top: crop.t * 100, right: crop.r * 100, bottom: crop.b * 100 } } : {}),
         altText: { name: typeof alt === "string" && alt ? alt : "Bild", description: typeof alt === "string" ? alt : "", title: "" },
       }),
     ],

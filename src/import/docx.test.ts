@@ -195,7 +195,15 @@ describe("Word-Import: Ablauf eines Rundlaufs mit dem Export", () => {
           },
         ],
       },
-      { type: "paragraph", attrs: { shapes: [{ x: 0, y: -94.47, width: 69.6, height: 1142.4, color: "000000", behind: true }, { x: 100, y: 10, width: 200, height: 2, color: "C00000", behind: false }] }, content: [t("Mit Balken")] },
+      { type: "image", attrs: { src: png, alt: "Ausschnitt", width: 90, height: 60, naturalWidth: 1, naturalHeight: 1, crop: { l: 0.25, t: 0.1, r: 0, b: 0.125 } } },
+      { type: "paragraph", attrs: { shapes: [
+        { kind: "rect", x: 0, y: -94.47, width: 69.6, height: 1142.4, fill: "000000", stroke: null, strokeWidth: 1, behind: true },
+        { kind: "rect", x: 100, y: 10, width: 200, height: 2, fill: "C00000", stroke: null, strokeWidth: 1, behind: false },
+        { kind: "star5", x: 40, y: 20, width: 90, height: 80, fill: "FFC000", stroke: "0070C0", strokeWidth: 4, behind: false },
+        { kind: "wedgeRectCallout", x: 200, y: 20, width: 144, height: 96, fill: null, stroke: "000000", strokeWidth: 2, behind: false },
+        { kind: "lineArrow", x: 100, y: 130, width: 120, height: 60, fill: null, stroke: "156082", strokeWidth: 2, behind: false, flipV: true },
+        { kind: "lineDouble", x: 100, y: 200, width: 120, height: 0, fill: null, stroke: "156082", strokeWidth: 2, behind: false },
+      ] }, content: [t("Mit Balken")] },
     ],
   };
 

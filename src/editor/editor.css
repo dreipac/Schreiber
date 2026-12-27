@@ -103,21 +103,72 @@
   mix-blend-mode: multiply;
 }
 
-.doc-shape-remove {
+.doc-shape svg {
+  display: block;
+  overflow: visible;
+}
+
+.doc-shape .shape-hit {
+  cursor: move;
+}
+
+/* Markierung, Griffe und die Fläche zum Aufziehen liegen über allem auf dem Blatt */
+.pages-shapes-ui {
   position: absolute;
-  z-index: 4;
-  display: flex;
-  width: 22px;
-  height: 22px;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 1px solid #c9c9c9;
-  border-radius: 4px;
-  background: #ffffff;
-  color: #333333;
-  cursor: pointer;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.shape-draw {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
   pointer-events: auto;
+}
+
+.shape-selection {
+  position: absolute;
+  outline: 1px solid var(--paper-mark);
+  cursor: move;
+  pointer-events: auto;
+}
+
+/* hinter dem Text: ein Klick auf die Schrift soll in den Text gehen (verschoben wird sie dort, wo keine steht) */
+.shape-selection.behind {
+  pointer-events: none;
+}
+
+/* eine Linie hat nur ihre zwei Enden; der Rahmen um sie wäre im Weg */
+.shape-selection.line {
+  outline: none;
+  pointer-events: none;
+}
+
+.shape-handle {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  margin: -5px 0 0 -5px;
+  border: 1px solid var(--paper-mark);
+  border-radius: 50%;
+  background-color: var(--paper);
+  pointer-events: auto;
+}
+
+.shape-handle.nw { left: 0; top: 0; cursor: nwse-resize; }
+.shape-handle.n { left: 50%; top: 0; cursor: ns-resize; }
+.shape-handle.ne { left: 100%; top: 0; cursor: nesw-resize; }
+.shape-handle.e { left: 100%; top: 50%; cursor: ew-resize; }
+.shape-handle.se { left: 100%; top: 100%; cursor: nwse-resize; }
+.shape-handle.s { left: 50%; top: 100%; cursor: ns-resize; }
+.shape-handle.sw { left: 0; top: 100%; cursor: nesw-resize; }
+.shape-handle.w { left: 0; top: 50%; cursor: ew-resize; }
+.shape-handle.end { cursor: crosshair; }
+
+/* Ist eine Form markiert, gehört ihr die Tastatur: keine Schreibmarke im Text */
+.doc[data-shape-selected] {
+  caret-color: transparent;
 }
 
 /* ---------- Der Text ---------- */
@@ -126,7 +177,7 @@
   background-color: rgba(0, 0, 0, 0.18);
 }
 
-.pages-wrap > div:not(.pages-bg):not(.pages-fg):not(.pages-hf):not(.pages-shapes) {
+.pages-wrap > div:not(.pages-bg):not(.pages-fg):not(.pages-hf):not(.pages-shapes):not(.pages-shapes-ui) {
   position: relative;
   z-index: 1;
 }
@@ -730,11 +781,69 @@ body.row-dragging * {
   margin-bottom: var(--img-descent, 0px);
 }
 
+.doc .img-frame {
+  position: relative;
+  display: block;
+  overflow: hidden;
+}
+
 .doc .img-box img {
+  position: absolute;
   display: block;
   max-width: none;
   user-select: none;
 }
+
+/* Zuschneiden: das ganze Bild liegt blass um den Ausschnitt, mit den schwarzen Winkeln von Word */
+.doc .img-box.cropping {
+  z-index: 6;
+  outline: none;
+}
+
+.doc .img-box.cropping > .img-handle,
+.doc .img-box.cropping > .img-frame {
+  visibility: hidden;
+}
+
+.doc .img-crop {
+  position: absolute;
+  display: block;
+}
+
+.doc .img-crop .img-crop-ghost {
+  left: 0;
+  top: 0;
+  opacity: 0.35;
+}
+
+.doc .img-crop-view {
+  position: absolute;
+  display: block;
+  overflow: hidden;
+}
+
+.doc .img-crop-rect {
+  position: absolute;
+  display: block;
+  outline: 1px solid rgba(0, 0, 0, 0.5);
+}
+
+.doc .crop-handle {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border: 0 solid #000000;
+  filter: drop-shadow(0 0 1px #ffffff);
+}
+
+.doc .crop-handle.nw { left: -2px; top: -2px; border-width: 4px 0 0 4px; cursor: nwse-resize; }
+.doc .crop-handle.ne { right: -2px; top: -2px; border-width: 4px 4px 0 0; cursor: nesw-resize; }
+.doc .crop-handle.se { right: -2px; bottom: -2px; border-width: 0 4px 4px 0; cursor: nwse-resize; }
+.doc .crop-handle.sw { left: -2px; bottom: -2px; border-width: 0 0 4px 4px; cursor: nesw-resize; }
+.doc .crop-handle.n { left: calc(50% - 8px); top: -2px; height: 8px; border-top-width: 4px; cursor: ns-resize; }
+.doc .crop-handle.s { left: calc(50% - 8px); bottom: -2px; height: 8px; border-bottom-width: 4px; cursor: ns-resize; }
+.doc .crop-handle.w { left: -2px; top: calc(50% - 8px); width: 8px; border-left-width: 4px; cursor: ew-resize; }
+.doc .crop-handle.e { right: -2px; top: calc(50% - 8px); width: 8px; border-right-width: 4px; cursor: ew-resize; }
 
 .doc .img-box.selected {
   outline: 2px solid var(--paper-mark);

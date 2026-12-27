@@ -194,6 +194,7 @@ export default function App() {
         onEditZone={(part, zone, page) => setHfEdit({ part, zone, page })}
         onExitEdit={exitEdit}
         onHeights={onHeights}
+        onError={(message) => reportError.current(message)}
         zoom={zoom}
       />
       </div>

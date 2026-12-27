@@ -1,15 +1,17 @@
 import { useRef } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
-import { Hash, ImagePlus, PanelBottom, PanelTop, SeparatorHorizontal, Table, Trash2 } from "lucide-react";
+import { Hash, ImagePlus, PanelBottom, PanelTop, SeparatorHorizontal, Shapes, Table, Trash2 } from "lucide-react";
 import { ImageError, insertImage, loadImageFile } from "../../editor/extensions/Images";
+import { startDrawing } from "../../editor/extensions/Shapes";
 import { insertTable } from "../../editor/extensions/Tables";
 import { twipsToPx, type PageSetup } from "../../editor/page";
 import { PAGE_NUMBER_PRESETS } from "../../editor/headerFooter";
 import type { HeaderFooterActions } from "./HeaderFooterTab";
 import { RibbonBigButton, RibbonBigDropdown, RibbonGroup } from "./RibbonParts";
+import { ShapeGallery } from "./ShapeGallery";
 import { SizePicker } from "./SizePicker";
 
-/** Reiter "Einfügen": Tabelle, Bild, Kopf- und Fußzeile, Seitenzahl */
+/** Reiter "Einfügen": Tabelle, Bild, Formen, Kopf- und Fußzeile, Seitenzahl */
 export function InsertTab({ editor, setup, onError, hf }: { editor: Editor | null; setup: PageSetup; onError: (message: string) => void; hf: HeaderFooterActions }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const inTable = useEditorState({ editor, selector: ({ editor }) => editor?.isActive("table") ?? false }) ?? false;
@@ -48,6 +50,19 @@ export function InsertTab({ editor, setup, onError, hf }: { editor: Editor | nul
     <RibbonGroup label="Illustrationen">
       <div className="rb-row rb-row-big">
         <RibbonBigButton icon={ImagePlus} label="Bild" disabled={!editor} onClick={() => fileInput.current?.click()} />
+        <RibbonBigDropdown icon={Shapes} label="Formen" disabled={!editor}>
+          {(close) => (
+            <ShapeGallery
+              onPick={(kind) => {
+                close();
+                if (!editor) return;
+                // Esc bricht das Aufziehen ab: dafür braucht der Text die Tastatur
+                startDrawing(editor.view, kind);
+                editor.view.focus();
+              }}
+            />
+          )}
+        </RibbonBigDropdown>
         <input
           ref={fileInput}
           type="file"

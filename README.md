@@ -12,7 +12,7 @@ Phase 1: A4-Seiten mit echten Umbrüchen, Menüband mit Start und Layout, Absatz
 
 Phase 2: „Datei“ öffnet wie in Word eine eigene Ansicht über Menüband und Seite (Seitenleiste links, Optionen unten) mit Neu, Öffnen, Speichern, Speichern unter (Strg+N, O, S, Umschalt+S) und Export als Word. Das eigene Format ist `.schreiber` (JSON mit Dokument und Seiteneinrichtung). Ungespeicherte Änderungen zeigt ein Punkt neben dem Namen; beim Verwerfen und beim Schließen fragt die App nach. Der Export nach `.docx` baut Word-Dateien direkt aus dem Dokument (echte Überschriften und Listen, Papier und Ränder in Twips).
 
-Phase 3: Tabellen (Reiter „Einfügen“ mit Größenraster, Reiter „Tabelle“ für Zeilen, Spalten, Verbinden und Teilen von Zellen, Rahmen und Schattierung, Spalten und Zeilen ziehen, Zellgröße, Ausrichtung und Abstände, Verschieben am Griff links oben, Seitenumbruch zwischen Zeilen), Bilder (Dialog, Einfügen/Ziehen, Größe, Ausrichtung, Alternativtext) und Kopf-/Fußzeile mit Seitenzahl und Seitenanzahl (Doppelklick in den Seitenrand). Alles wird nach Word exportiert.
+Phase 3: Tabellen (Reiter „Einfügen“ mit Größenraster, Reiter „Tabelle“ für Zeilen, Spalten, Verbinden und Teilen von Zellen, Rahmen und Schattierung, Spalten und Zeilen ziehen, Zellgröße, Ausrichtung und Abstände, Verschieben am Griff links oben, Seitenumbruch zwischen Zeilen), Bilder (Dialog, Einfügen/Ziehen, Größe, Ausrichtung, Alternativtext, Zuschneiden, Rechtsklick-Menü), Formen (Einfügen → Formen) und Kopf-/Fußzeile mit Seitenzahl und Seitenanzahl (Doppelklick in den Seitenrand). Alles wird nach Word exportiert.
 
 Danach: Rechtsklick auf eine Formatvorlage ändert Schrift, Größe, Auszeichnung und Farbe (gilt im Editor und im Word-Export), und der Reiter „Referenzen“ erzeugt ein Inhaltsverzeichnis aus den Überschriften mit Seitenzahlen (in Word ein echtes `TOC`-Feld). Ein Klick auf das Verzeichnis öffnet den Reiter „Inhaltsverzeichnis“ (aktualisieren, Ebenen, Seitenzahlen, Füllzeichen, entfernen).
 
@@ -22,7 +22,7 @@ Phase 4: Strg+O öffnet auch Word-Dateien (`.docx`) und liest Text, Überschrift
 
 Textfarbe gibt es unter Start neben den Schriftknöpfen. Zoom: 50 bis 200 % (Statusleiste oder Strg + Mausrad).
 
-Aus Word kommen auch eigene Abstände und Einzüge einzelner Absätze, Bilder in Tabellen, Tabellen ohne Rahmen, „Erste Seite anders“ (auch im Reiter „Kopf- und Fußzeile“ schaltbar) und verankerte Balken und Linien.
+Aus Word kommen auch eigene Abstände und Einzüge einzelner Absätze, Bilder in Tabellen, Tabellen ohne Rahmen, „Erste Seite anders“ (auch im Reiter „Kopf- und Fußzeile“ schaltbar) und verankerte Formen und Linien.
 
 Noch nicht dabei: Suchen und Ersetzen, Drucken und PDF, Links, Textfelder, Diagramme, Gleichungen, Bilder in Kopf- und Fußzeile.
 
