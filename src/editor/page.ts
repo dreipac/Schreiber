@@ -69,6 +69,21 @@ export function pageGeometry(setup: PageSetup): PageGeometry {
   };
 }
 
+/** Zoom der Ansicht: 50 % bis 200 %. Er skaliert nur die Darstellung; Umbrüche und Maße des Dokuments bleiben dieselben. */
+export const MIN_ZOOM = 0.5;
+export const MAX_ZOOM = 2;
+
+/**
+ * Um wie viel ein Element auf dem Bildschirm größer oder kleiner gezeichnet wird als sein Layout (Zoom der Ansicht). Maße
+ * aus `getBoundingClientRect` und Mauskoordinaten sind in Bildschirm-px, die Maße des Dokuments in Layout-px; geteilt durch
+ * diesen Wert werden sie zu Layout-px.
+ */
+export function layoutScale(el: Element | null | undefined): number {
+  const box = el as HTMLElement | null | undefined;
+  if (!box || !box.offsetWidth) return 1;
+  return box.getBoundingClientRect().width / box.offsetWidth || 1;
+}
+
 /** Höhe der Fläche für `pages` Seiten samt Lücken */
 export function stackHeight(setup: PageSetup, pages: number) {
   return pages * twipsToPx(setup.height) + (pages - 1) * PAGE_GAP_PX;

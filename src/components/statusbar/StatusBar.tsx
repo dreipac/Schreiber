@@ -1,6 +1,6 @@
-import { PanelLeft } from "lucide-react";
+import { Minus, PanelLeft, Plus } from "lucide-react";
 import { useEditorState, type Editor } from "@tiptap/react";
-import { PAGE_GAP_PX, twipsToPx, type PageSetup } from "../../editor/page";
+import { MAX_ZOOM, MIN_ZOOM, PAGE_GAP_PX, layoutScale, twipsToPx, type PageSetup } from "../../editor/page";
 import "./StatusBar.css";
 
 interface StatusBarProps {
@@ -12,6 +12,9 @@ interface StatusBarProps {
   /** Ist die Gliederung links offen? Der Knopf links in der Leiste schaltet sie */
   outlineOpen: boolean;
   onToggleOutline: () => void;
+  /** Zoom der Ansicht (1 = 100 %) */
+  zoom: number;
+  onZoom: (zoom: number) => void;
 }
 
 interface Stats {
@@ -30,7 +33,7 @@ function pageOfCaret(editor: Editor, setup: PageSetup, pages: number): number {
   try {
     const stride = twipsToPx(setup.height) + PAGE_GAP_PX;
     const caret = editor.view.coordsAtPos(editor.state.selection.head);
-    const y = (caret.top + caret.bottom) / 2 - editor.view.dom.getBoundingClientRect().top;
+    const y = ((caret.top + caret.bottom) / 2 - editor.view.dom.getBoundingClientRect().top) / layoutScale(editor.view.dom);
     return Math.min(pages, Math.max(1, Math.floor(y / stride) + 1));
   } catch {
     return 1;
@@ -38,7 +41,7 @@ function pageOfCaret(editor: Editor, setup: PageSetup, pages: number): number {
 }
 
 /** Die Leiste unten: Gliederung ein/aus, Seite x von y, Wörter, Papierformat */
-export function StatusBar({ editor, setup, pages, message, outlineOpen, onToggleOutline }: StatusBarProps) {
+export function StatusBar({ editor, setup, pages, message, outlineOpen, onToggleOutline, zoom, onZoom }: StatusBarProps) {
   const stats = useEditorState({
     editor,
     selector: ({ editor }): Stats => {
@@ -65,6 +68,18 @@ export function StatusBar({ editor, setup, pages, message, outlineOpen, onToggle
         </span>
       )}
       <span className="statusbar-end">A4</span>
+      <div className="zoom-control" role="group" aria-label="Zoom">
+        <button type="button" className="statusbar-toggle" aria-label="Verkleinern" title="Verkleinern" disabled={zoom <= MIN_ZOOM} onClick={() => onZoom(zoom - 0.1)}>
+          <Minus size={13} />
+        </button>
+        <input className="zoom-slider" type="range" min={MIN_ZOOM * 100} max={MAX_ZOOM * 100} step={5} value={Math.round(zoom * 100)} aria-label="Zoom" onChange={(e) => onZoom(Number(e.target.value) / 100)} />
+        <button type="button" className="statusbar-toggle" aria-label="Vergrößern" title="Vergrößern" disabled={zoom >= MAX_ZOOM} onClick={() => onZoom(zoom + 0.1)}>
+          <Plus size={13} />
+        </button>
+        <button type="button" className="zoom-value" title="Auf 100 % zurücksetzen" onClick={() => onZoom(1)}>
+          {Math.round(zoom * 100)} %
+        </button>
+      </div>
     </footer>
   );
 }

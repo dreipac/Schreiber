@@ -22,6 +22,16 @@
   min-height: 0;
 }
 
+/* Zoom: Die Seiten werden nur skaliert gezeichnet, ihr Layout bleibt gleich (siehe layoutScale in editor/page.ts) */
+.zoom-box {
+  position: relative;
+  margin: 0 auto;
+}
+
+.zoom-scale {
+  transform-origin: 0 0;
+}
+
 /* Die tiefe Fläche um die Seite */
 .workspace {
   flex: 1;

@@ -147,10 +147,15 @@ export const Pagination = Extension.create<PaginationOptions>({
 
       const t0 = performance.now();
       wrap.classList.add("measuring");
+      // Gemessen wird im Layout ohne Zoom: Die Umbrüche hängen nicht von der Ansicht ab
+      const scaled = wrap.closest<HTMLElement>(".zoom-scale");
+      const zoomTransform = scaled?.style.transform ?? "";
+      if (scaled) scaled.style.transform = "none";
       let blocks;
       try {
         blocks = measureBlocks(view);
       } finally {
+        if (scaled) scaled.style.transform = zoomTransform;
         wrap.classList.remove("measuring");
       }
       const t1 = performance.now();

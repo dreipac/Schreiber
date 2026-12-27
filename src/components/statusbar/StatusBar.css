@@ -45,3 +45,77 @@
 .statusbar-toggle.active {
   color: var(--accent-text);
 }
+
+.statusbar-toggle:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.zoom-control {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: 0.5rem;
+}
+
+.zoom-control .statusbar-toggle {
+  margin: 0;
+}
+
+.zoom-value {
+  min-width: 3.1rem;
+  padding: 0 0.3rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  cursor: pointer;
+}
+
+.zoom-value:hover {
+  background-color: var(--bg-hover);
+  color: var(--text);
+}
+
+/* Der Regler: dünne Schiene, kleiner runder Griff, Akzent nur am Griff beim Ziehen */
+.zoom-slider {
+  width: 110px;
+  height: 14px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.zoom-slider::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 2px;
+  background-color: var(--border-strong);
+}
+
+.zoom-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 11px;
+  height: 11px;
+  margin-top: -4.5px;
+  border: none;
+  border-radius: 50%;
+  background-color: var(--text-muted);
+  transition: background-color 0.15s;
+}
+
+.zoom-slider:hover::-webkit-slider-thumb,
+.zoom-slider:active::-webkit-slider-thumb {
+  background-color: var(--accent);
+}
+
+.zoom-slider:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}

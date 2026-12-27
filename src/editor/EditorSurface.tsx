@@ -2,7 +2,7 @@ import { useRef } from "react";
 import { EditorContent, type Editor } from "@tiptap/react";
 import { HeaderFooterLayer } from "./HeaderFooterLayer";
 import type { HeaderFooter, HeaderFooterPart, Zone } from "./headerFooter";
-import { PAGE_GAP_PX, pageCssVars, twipsToPx, type PageSetup } from "./page";
+import { PAGE_GAP_PX, layoutScale, pageCssVars, stackHeight, twipsToPx, type PageSetup } from "./page";
 import { styleCssVars, type DocStyles } from "./styles";
 
 interface EditorSurfaceProps {
@@ -21,6 +21,8 @@ interface EditorSurfaceProps {
   onEditZone: (part: HeaderFooterPart, zone: Zone, page: number) => void;
   onExitEdit: () => void;
   onHeights: (heights: { header: number; footer: number }) => void;
+  /** Zoom der Ansicht (1 = 100 %) */
+  zoom: number;
 }
 
 /**
@@ -30,7 +32,7 @@ interface EditorSurfaceProps {
  *  3. die Umbruchzonen (vorn): unterer Rand, Lücke und oberer Rand zwischen zwei Seiten. Sie decken ab, was der Text
  *     dort an Auswahl oder Schreibmarke zeichnet, und lassen Klicks zum Text durch.
  */
-export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, styles, editing, onEditPart, onEditZone, onExitEdit, onHeights }: EditorSurfaceProps) {
+export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, styles, editing, onEditPart, onEditZone, onExitEdit, onHeights, zoom }: EditorSurfaceProps) {
   const pageH = twipsToPx(setup.height);
   const stride = pageH + PAGE_GAP_PX;
   const indices = Array.from({ length: pages }, (_, i) => i);
@@ -40,14 +42,16 @@ export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, st
   const marginAt = (e: React.MouseEvent): { part: HeaderFooterPart; page: number; zone: Zone } | "text" | null => {
     const rect = wrap.current?.getBoundingClientRect();
     if (!rect) return null;
-    const y = e.clientY - rect.top;
+    // Mauskoordinaten sind in Bildschirm-px, die Maße der Seite in Layout-px
+    const scale = layoutScale(wrap.current);
+    const y = (e.clientY - rect.top) / scale;
     const page = Math.floor(y / stride);
     const inPage = y - page * stride;
     if (page < 0 || page >= pages || inPage > pageH) return null;
     // Der Platzhalter ergibt sich aus der Stelle: das linke, mittlere oder rechte Drittel der Textbreite
     const textLeft = twipsToPx(setup.marginLeft);
     const third = twipsToPx(setup.width - setup.marginLeft - setup.marginRight) / 3;
-    const x = e.clientX - rect.left - textLeft;
+    const x = (e.clientX - rect.left) / scale - textLeft;
     const zone: Zone = x < third ? "left" : x < 2 * third ? "center" : "right";
     if (inPage < twipsToPx(setup.marginTop)) return { part: "header", page, zone };
     if (inPage >= pageH - twipsToPx(setup.marginBottom)) return { part: "footer", page, zone };
@@ -77,6 +81,8 @@ export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, st
 
   return (
     <div className="workspace">
+      <div className="zoom-box" style={{ width: twipsToPx(setup.width) * zoom, height: stackHeight(setup, pages) * zoom }}>
+      <div className="zoom-scale" style={{ width: twipsToPx(setup.width), transform: zoom === 1 ? undefined : `scale(${zoom})` }}>
       <div ref={wrap} className={`pages-wrap${editing ? " hf-editing" : ""}`} style={{ ...pageCssVars(setup, pages), ...styleCssVars(styles) }} onDoubleClick={onDoubleClick} onMouseDownCapture={onMouseDownCapture}>
         <div className="pages-bg">
           {indices.map((i) => (
@@ -97,6 +103,8 @@ export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, st
         </div>
 
         <HeaderFooterLayer editor={editor} hfEditor={hfEditor} setup={setup} headerFooter={headerFooter} pages={pages} editing={editing} onEditZone={onEditZone} onHeights={onHeights} />
+      </div>
+      </div>
       </div>
     </div>
   );

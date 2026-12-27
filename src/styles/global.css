@@ -82,3 +82,18 @@ button {
   line-height: 16px;
   color: var(--text-faint);
 }
+
+/* Tastaturfokus: ein ruhiger Ring in der Akzentfarbe, nur bei Bedienung per Tastatur */
+.rb-btn:focus-visible,
+.rb-big:focus-visible,
+.rb-tab:focus-visible,
+.rb-style:focus-visible,
+.outline-item:focus-visible,
+.statusbar-toggle:focus-visible,
+.zoom-value:focus-visible,
+.window-control:focus-visible,
+.titlebar-search:focus-visible,
+.icon-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}

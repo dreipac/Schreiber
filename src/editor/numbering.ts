@@ -87,6 +87,19 @@ export function formatNumber(format: NumFormat, n: number): string {
 
 const HEADINGS: StyleId[] = ["h1", "h2", "h3"];
 
+/** Die Nummer, wie sie bei der ersten Überschrift dieser Ebene aussähe (für Vorschauen); null ohne Nummerierung */
+export function sampleLabel(id: StyleId, styles: DocStyles): string | null {
+  const level = levelOfStyle(id);
+  const def = level ? styles[id].numbering : null;
+  if (!level || !def) return null;
+  return def.text.replace(/%([1-3])/g, (_all, k: string) => {
+    const at = Number(k);
+    if (at > level) return "";
+    const own = styles[HEADINGS[at - 1]].numbering;
+    return formatNumber(own?.format ?? "decimal", at === level ? def.start : (own?.start ?? 1));
+  });
+}
+
 /**
  * Die Nummern der Überschriften in Lesereihenfolge. `levels` sind die Ebenen (1 bis 3) der Überschriften; das Ergebnis
  * hat je Überschrift den Text der Nummer ("2.3") oder null, wenn ihre Vorlage nicht nummeriert.

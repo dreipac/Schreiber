@@ -1,6 +1,7 @@
 import type { Editor } from "@tiptap/core";
 import Image from "@tiptap/extension-image";
 import { Plugin } from "@tiptap/pm/state";
+import { layoutScale } from "../page";
 
 /**
  * Bilder wie in Word: ein Bild steht allein in einem Absatz (in Word ein Bild "mit Text in Zeile", in einem eigenen
@@ -187,12 +188,14 @@ export const DocImage = Image.extend<DocImageOptions>({
         event.preventDefault();
         event.stopPropagation();
         const startX = event.clientX;
+        // Die Maus bewegt sich in Bildschirm-px, die Breite des Bildes ist in Layout-px (Zoom der Ansicht)
+        const scale = layoutScale(dom) || 1;
         const { width, height } = node.attrs as { width: number; height: number };
         const ratio = height / width;
         const max = options.getMaxWidth();
         let current = width;
         const move = (e: MouseEvent) => {
-          current = Math.min(max, Math.max(MIN_SIZE, width + (e.clientX - startX)));
+          current = Math.min(max, Math.max(MIN_SIZE, width + (e.clientX - startX) / scale));
           img.style.width = `${current}px`;
           img.style.height = `${current * ratio}px`;
         };

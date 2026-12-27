@@ -281,12 +281,12 @@
   flex-direction: column;
   align-items: stretch;
   justify-content: space-between;
-  width: 84px;
-  height: 56px;
-  padding: 5px 6px 4px;
-  border: 1px solid var(--border-soft);
+  width: 100px;
+  height: 58px;
+  padding: 6px 8px 5px;
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
-  background-color: var(--bg-app);
+  background-color: rgba(var(--wash), 0.04);
   color: var(--text);
   text-align: left;
   cursor: pointer;
@@ -294,12 +294,22 @@
 }
 
 .rb-style:hover:not(:disabled) {
-  border-color: var(--border-strong-hover);
+  background-color: rgba(var(--wash), 0.08);
 }
 
 .rb-style.active {
   border-color: var(--accent);
   background-color: var(--accent-wash);
+}
+
+.rb-style:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.rb-style-num {
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
 }
 
 .rb-style-sample {
@@ -314,7 +324,7 @@
 }
 
 .rb-style-sample.h1 {
-  font-size: 15pt;
+  font-size: 14pt;
   color: var(--bucket-blue);
 }
 

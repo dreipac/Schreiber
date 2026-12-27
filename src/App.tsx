@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { TitleBar } from "./components/layout/TitleBar";
 import { Backstage } from "./components/backstage/Backstage";
@@ -9,7 +9,7 @@ import { ConfirmDialog } from "./components/ui/ConfirmDialog";
 import { useDocumentFile } from "./document/useDocumentFile";
 import { EditorSurface } from "./editor/EditorSurface";
 import { EMPTY_HEADER_FOOTER, HEADER_DISTANCE_TWIPS, PAGE_NUMBER_PRESETS, ZONES, hasContent, normalizePart, zones, type HeaderFooter, type HeaderFooterPart, type PartContent, type Zone } from "./editor/headerFooter";
-import { DEFAULT_PAGE_SETUP, type PageSetup } from "./editor/page";
+import { DEFAULT_PAGE_SETUP, MAX_ZOOM, MIN_ZOOM, type PageSetup } from "./editor/page";
 import { DEFAULT_STYLES, type DocStyles } from "./editor/styles";
 import { useDocumentEditor } from "./editor/useDocumentEditor";
 import { useHeaderFooterEditor } from "./editor/useHeaderFooterEditor";
@@ -126,6 +126,28 @@ export default function App() {
   }, []);
   const [fileOpen, setFileOpen] = useState(false);
   const appRef = useRef<HTMLDivElement>(null);
+
+  // Zoom der Ansicht (Statusleiste oder Strg + Mausrad). Die Mitte der sichtbaren Fläche bleibt beim Zoomen an ihrer Stelle.
+  const [zoom, setZoomState] = useState(1);
+  const setZoom = useCallback((value: number) => setZoomState(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(value * 100) / 100))), []);
+  const previousZoom = useRef(1);
+  useLayoutEffect(() => {
+    const surface = appRef.current?.querySelector<HTMLElement>(".workspace");
+    const ratio = zoom / previousZoom.current;
+    previousZoom.current = zoom;
+    if (surface && ratio !== 1) surface.scrollTop = (surface.scrollTop + surface.clientHeight / 2) * ratio - surface.clientHeight / 2;
+  }, [zoom]);
+  useEffect(() => {
+    const surface = appRef.current?.querySelector<HTMLElement>(".workspace");
+    if (!surface) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      setZoomState((z) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round((z - Math.sign(e.deltaY) * 0.05) * 100) / 100)));
+    };
+    surface.addEventListener("wheel", onWheel, { passive: false });
+    return () => surface.removeEventListener("wheel", onWheel);
+  }, []);
   const closeFile = useCallback(() => setFileOpen(false), []);
 
   // Solange die Datei-Ansicht offen ist, bleibt der Rest für Tastatur und Maus unerreichbar
@@ -163,9 +185,10 @@ export default function App() {
         onEditZone={(part, zone, page) => setHfEdit({ part, zone, page })}
         onExitEdit={exitEdit}
         onHeights={onHeights}
+        zoom={zoom}
       />
       </div>
-      <StatusBar editor={editor} setup={setup} pages={pages} message={doc.status} outlineOpen={outlineOpen} onToggleOutline={toggleOutline} />
+      <StatusBar editor={editor} setup={setup} pages={pages} message={doc.status} outlineOpen={outlineOpen} onToggleOutline={toggleOutline} zoom={zoom} onZoom={setZoom} />
       {fileOpen && <Backstage doc={doc} setup={setup} pages={pages} onClose={closeFile} />}
       {doc.question && <ConfirmDialog title={doc.question.title} message={doc.question.message} choices={doc.question.choices} onChoose={doc.answer} />}
     </div>

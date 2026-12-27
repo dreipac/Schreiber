@@ -3,7 +3,7 @@ import { EditorContent, type Editor, type JSONContent } from "@tiptap/react";
 import { DOMSerializer } from "@tiptap/pm/model";
 import { paragraphMarkStyle } from "./extensions/ParagraphMark";
 import { HEADER_DISTANCE_TWIPS, PART_LABELS, ZONES, ZONE_LABELS, zoneHasContent, type HeaderFooter, type HeaderFooterPart, type Zone } from "./headerFooter";
-import { PAGE_GAP_PX, twipsToPx, type PageSetup } from "./page";
+import { PAGE_GAP_PX, layoutScale, twipsToPx, type PageSetup } from "./page";
 
 interface Props {
   /** Der Editor des Textes; sein Schema stellt den Inhalt dar */
@@ -81,7 +81,7 @@ export function HeaderFooterLayer({ editor, hfEditor, setup, headerFooter, pages
       const h = (part: HeaderFooterPart) => {
         const present = headerFooter[part] || editing?.part === part;
         const el = root.current?.querySelector<HTMLElement>(`[data-part="${part}"][data-page="${editing?.part === part ? editing.page : 0}"]`);
-        return present && el ? el.getBoundingClientRect().height : 0;
+        return present && el ? el.getBoundingClientRect().height / layoutScale(el) : 0;
       };
       onHeights({ header: h("header"), footer: h("footer") });
     };

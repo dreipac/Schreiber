@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Pencil, RotateCcw } from "lucide-react";
 import type { Editor } from "@tiptap/react";
 import { DOC_FONTS, findFont, fontCss } from "../../editor/fonts";
+import { sampleLabel } from "../../editor/numbering";
 import { DEFAULT_STYLES, STYLE_LABELS, sameStyle, type DocStyles, type StyleDef, type StyleId } from "../../editor/styles";
 import { StyleDialog } from "./StyleDialog";
 import type { ParagraphStyle } from "./useRibbonState";
@@ -16,7 +17,7 @@ function apply(editor: Editor, style: ParagraphStyle) {
 }
 
 /** Größe der Vorschau in der Kachel: die der Vorlage im Verhältnis zur von Word, damit die Kachel nicht überläuft */
-const SAMPLE_PT: Record<StyleId, number> = { paragraph: 11, h1: 15, h2: 12.5, h3: 11.5 };
+const SAMPLE_PT: Record<StyleId, number> = { paragraph: 11, h1: 14, h2: 12, h3: 11.5 };
 
 /** Die Vorschau einer Kachel folgt der Vorlage: Schrift, Größe, Auszeichnung; die Farbe nur, wenn sie geändert wurde */
 function sampleStyle(id: StyleId, s: StyleDef): CSSProperties {
@@ -93,6 +94,7 @@ export function StyleGallery({ editor, current, styles, onStyles }: GalleryProps
           }}
         >
           <span className={`rb-style-sample ${id}`} style={sampleStyle(id, styles[id])}>
+            {sampleLabel(id, styles) !== null && <span className="rb-style-num">{sampleLabel(id, styles)} </span>}
             AaBbCc
           </span>
           <span className="rb-style-name">{STYLE_LABELS[id]}</span>
