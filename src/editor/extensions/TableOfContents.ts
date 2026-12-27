@@ -54,12 +54,12 @@ function findToc(doc: PMNode): { node: PMNode; pos: number } | null {
 export const hasToc = (state: EditorState) => findToc(state.doc) !== null;
 
 /** Baut den Block für diese Überschriften; `pages` sind die Seitenzahlen in derselben Reihenfolge (soweit bekannt) */
-function buildToc(schema: Schema, headings: TocHeading[], pages: (number | null | undefined)[]): PMNode {
+function buildToc(schema: Schema, headings: TocHeading[], pages: (number | null | undefined)[], attrs: Record<string, unknown> | null = null): PMNode {
   const { tableOfContents, tocTitle, tocEntry } = schema.nodes;
   const entries = headings.length
     ? headings.map((h, i) => tocEntry.create({ level: h.level, index: h.index, page: pages[i] ?? null }, schema.text(h.text)))
     : [tocEntry.create({ level: 0, index: 0, page: null }, schema.text(TOC_EMPTY))];
-  return tableOfContents.create(null, [tocTitle.create(null, schema.text(TOC_TITLE)), ...entries]);
+  return tableOfContents.create(attrs, [tocTitle.create(null, schema.text(TOC_TITLE)), ...entries]);
 }
 
 /** Die Einträge (Text, Ebene) eines vorhandenen Blocks */
@@ -175,6 +175,10 @@ export const TableOfContents = Node.create({
   selectable: true,
   isolating: true,
   draggable: false,
+  addAttributes() {
+    // "Seitenumbruch davor" (aus einer Word-Datei, in der der Titel des Verzeichnisses auf einer neuen Seite beginnt)
+    return { pageBreakBefore: { default: false, rendered: false } };
+  },
   parseHTML: () => [{ tag: "div.toc" }],
   renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { class: "toc", contenteditable: "false" }), 0],
 
@@ -225,7 +229,7 @@ export const TableOfContents = Node.create({
           if (same) return null;
           // Seitenzahlen bleiben, solange es dieselbe Zahl an Einträgen ist; die Umbruchrechnung gleicht sie danach ab
           const pages = current.map((c) => c.page);
-          const next = buildToc(state.schema, headings, headings.length === current.length ? pages : []);
+          const next = buildToc(state.schema, headings, headings.length === current.length ? pages : [], found.node.attrs);
           return state.tr.replaceWith(found.pos, found.pos + found.node.nodeSize, next).setMeta("addToHistory", false).setMeta(key, true);
         },
         props: {

@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
-import { Hash, ImagePlus, PanelBottom, PanelTop, Table, Trash2 } from "lucide-react";
+import { Hash, ImagePlus, PanelBottom, PanelTop, SeparatorHorizontal, Table, Trash2 } from "lucide-react";
 import { ImageError, insertImage, loadImageFile } from "../../editor/extensions/Images";
 import { insertTable } from "../../editor/extensions/Tables";
 import { twipsToPx, type PageSetup } from "../../editor/page";
@@ -84,6 +84,11 @@ export function InsertTab({ editor, setup, onError, hf }: { editor: Editor | nul
             void pickImage(file);
           }}
         />
+      </div>
+    </RibbonGroup>
+    <RibbonGroup label="Seiten">
+      <div className="rb-row rb-row-big">
+        <RibbonBigButton icon={SeparatorHorizontal} label="Seitenumbruch" shortcut="Strg+Eingabe" disabled={!editor || inTable} onClick={() => editor?.chain().focus().insertPageBreak().run()} />
       </div>
     </RibbonGroup>
     <RibbonGroup label="Kopf- und Fußzeile">

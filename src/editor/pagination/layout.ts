@@ -46,6 +46,8 @@ export interface BlockBox {
   keepLines?: boolean;
   /** Schusterjungen und Hurenkinder vermeiden; Standard: an */
   widowControl?: boolean;
+  /** Beginnt immer oben auf einer Seite ("Seitenumbruch davor", Strg+Eingabe) */
+  breakBefore?: boolean;
 }
 
 export interface PageGeometry {
@@ -153,14 +155,16 @@ export function paginate(blocks: BlockBox[], g: PageGeometry): Layout {
 
   while (i < n) {
     const line = items[i].line;
+    // Ein Block mit "Seitenumbruch davor" beginnt eine Seite, auch wenn die Zeile noch passen würde
+    const forced = i !== first && items[i].idx === 0 && blocks[items[i].block].breakBefore === true;
     // Die erste Zeile einer Seite bleibt immer, auch wenn sie höher ist als die Seite
-    if (i === first || line.bottom + shift <= pageTop(page) + content + EPS) {
+    if (!forced && (i === first || line.bottom + shift <= pageTop(page) + content + EPS)) {
       itemPage[i] = page;
       i++;
       continue;
     }
 
-    const b = constrain(i, first + 1);
+    const b = forced ? i : constrain(i, first + 1);
     const prev = items[b - 1];
     const cur = items[b];
     const wanted = pageTop(page + 1) - cur.line.top;

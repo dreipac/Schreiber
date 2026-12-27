@@ -65,6 +65,8 @@ interface ParaProps {
   after?: number;
   line?: number;
   lineRule?: string;
+  /** "Seitenumbruch davor" */
+  pageBreakBefore?: boolean;
 }
 
 interface StyleInfo {
@@ -159,6 +161,8 @@ function readPara(pPr: XmlElement | undefined): ParaProps {
     const lvl = el(numPr, "w:ilvl")?.attrs["w:val"];
     if (lvl !== undefined) p.ilvl = Math.max(0, Number(lvl) || 0);
   }
+  const pageBreak = el(pPr, "w:pageBreakBefore");
+  if (pageBreak) p.pageBreakBefore = onOff(pageBreak);
   const outline = el(pPr, "w:outlineLvl")?.attrs["w:val"];
   if (outline !== undefined && Number.isFinite(Number(outline))) p.outline = Number(outline);
   const spacing = el(pPr, "w:spacing");
@@ -223,6 +227,32 @@ function resolvePath(base: string, target: string): string {
 
 // --- Der Import ----------------------------------------------------------------------------------
 
+interface NumLevel {
+  fmt: string;
+  start: number;
+  /** Aufbau der Zahl, z. B. "%1.%2" */
+  text: string;
+}
+
+const ROMAN: [number, string][] = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]];
+
+/** Eine Zahl in der Zählart einer Nummerierung von Word */
+function formatNumber(n: number, fmt: string): string {
+  if (fmt === "lowerLetter" || fmt === "upperLetter") {
+    let s = "";
+    for (let v = n; v > 0; v = Math.floor((v - 1) / 26)) s = String.fromCharCode(97 + ((v - 1) % 26)) + s;
+    return fmt === "upperLetter" ? s.toUpperCase() : s;
+  }
+  if (fmt === "lowerRoman" || fmt === "upperRoman") {
+    let s = "";
+    let v = n;
+    for (const [value, sym] of ROMAN) while (v >= value) { s += sym; v -= value; }
+    return fmt === "upperRoman" ? s.toUpperCase() : s;
+  }
+  if (fmt === "decimalZero") return String(n).padStart(2, "0");
+  return String(n);
+}
+
 interface ListItem {
   ilvl: number;
   ordered: boolean;
@@ -261,6 +291,8 @@ interface Walk {
   inline: JSONContent[];
   /** Schließt den Absatz davor ab (ein Bild beendet ihn) */
   flush: () => void;
+  /** Leerraum am Anfang des nächsten Textes weglassen (hinter einer Überschriftennummer, die schon ein Leerzeichen hat) */
+  trimLead?: boolean;
 }
 
 const FLAGS: [string, string][] = [
@@ -278,13 +310,12 @@ const FLAGS: [string, string][] = [
   ["imageFormat", "Bilder in Formaten außer PNG, JPEG, GIF und BMP"],
   ["imageInCell", "Bilder in Tabellen sowie in Kopf- und Fußzeile"],
   ["floating", "Frei positionierte Bilder (sie stehen jetzt im Text)"],
-  ["pagebreak", "Seiten- und Abschnittsumbrüche"],
+  ["columnbreak", "Spaltenumbrüche"],
   ["sections", "Mehrere Abschnitte (es gelten die Seitenmaße des letzten)"],
   ["tabs", "Tabulatoren (sie werden zu Leerzeichen)"],
   ["layout", "Absatzabstände, Einzüge und Zeilenabstände (der Editor rechnet mit denen von Word: 8 pt nach dem Absatz, Zeilenabstand 1,08)"],
   ["heading4", "Überschriften ab Ebene 4 (sie sind jetzt normaler Text)"],
-  ["headingNumbers", "Nummerierung von Überschriften"],
-  ["nestedTable", "Verschachtelte Tabellen (ihr Text steht jetzt in der äußeren Zelle)"],
+    ["nestedTable", "Verschachtelte Tabellen (ihr Text steht jetzt in der äußeren Zelle)"],
   ["headerFirst", "Andere Kopf- und Fußzeilen für die erste Seite oder gerade Seiten"],
 ];
 
@@ -297,7 +328,10 @@ class Importer {
   private defaultParaStyle = "Normal";
   private theme: Theme = {};
   private numbering = new Map<string, { abstractId: string; overrides: Map<number, number> }>();
-  private abstracts = new Map<string, Map<number, { fmt: string; start: number }>>();
+  private abstracts = new Map<string, Map<number, NumLevel>>();
+  private headingCounters = new Map<string, number[]>();
+  /** Ein Seitenumbruch steht aus: der nächste Absatz beginnt oben auf einer Seite */
+  private breakPending = false;
   private media = new Map<string, Media>();
   readonly styles: DocStyles = { paragraph: { ...DEFAULT_STYLES.paragraph }, h1: { ...DEFAULT_STYLES.h1 }, h2: { ...DEFAULT_STYLES.h2 }, h3: { ...DEFAULT_STYLES.h3 } };
   private contentWidthPx = 624;
@@ -341,9 +375,13 @@ class Importer {
 
   setNumbering(xml: XmlElement | undefined) {
     for (const a of els(xml, "w:abstractNum")) {
-      const levels = new Map<number, { fmt: string; start: number }>();
+      const levels = new Map<number, NumLevel>();
       for (const l of els(a, "w:lvl")) {
-        levels.set(Number(l.attrs["w:ilvl"]) || 0, { fmt: el(l, "w:numFmt")?.attrs["w:val"] ?? "decimal", start: Number(el(l, "w:start")?.attrs["w:val"] ?? 1) || 1 });
+        levels.set(Number(l.attrs["w:ilvl"]) || 0, {
+          fmt: el(l, "w:numFmt")?.attrs["w:val"] ?? "decimal",
+          start: Number(el(l, "w:start")?.attrs["w:val"] ?? 1) || 1,
+          text: el(l, "w:lvlText")?.attrs["w:val"] ?? "",
+        });
       }
       this.abstracts.set(a.attrs["w:abstractNumId"] ?? "", levels);
     }
@@ -465,15 +503,27 @@ class Importer {
               if (res.tocStarted && !this.tocEmitted && mode === "body") {
                 flushList();
                 this.tocEmitted = true;
-                const title = held as { text: string; flags: Set<string> } | null;
+                const title = held as { node: JSONContent; text: string; flags: Set<string> } | null;
                 this.tocTitle = title?.text.trim() || TOC_TITLE;
+                let breakBefore = this.breakPending || title?.node.attrs?.pageBreakBefore === true;
+                this.breakPending = false;
+                if (!title) {
+                  // Der Titel steht oft als gewöhnlicher Absatz davor ("Inhaltsverzeichnis"): er wird der Titel des Verzeichnisses
+                  const prev = out[out.length - 1];
+                  const prevText = (prev?.content ?? []).map((t) => t.text ?? "").join("").trim();
+                  if ((prev?.type === "paragraph" || prev?.type === "heading") && /^(inhaltsverzeichnis|inhaltsübersicht|inhalt|table of contents|contents)$/i.test(prevText)) {
+                    out.pop();
+                    this.tocTitle = prevText;
+                    breakBefore ||= prev.attrs?.pageBreakBefore === true;
+                  }
+                }
                 if (title) {
                   // Der Titel wird zum Text des Verzeichnisses: seine Farbe und Abstände gehen nicht verloren
                   this.flags.clear();
                   title.flags.forEach((f) => this.flags.add(f));
                 }
                 held = null;
-                out.push({ type: "tableOfContents", attrs: undefined, content: [] });
+                out.push({ type: "tableOfContents", attrs: breakBefore ? { pageBreakBefore: true } : undefined, content: [] });
               }
               break;
             }
@@ -485,6 +535,10 @@ class Importer {
             }
             flushHeld();
             if (res.list && res.blocks.length === 1 && res.blocks[0].type === "paragraph" && mode !== "part") {
+              if (this.breakPending && mode === "body") {
+                flushList();
+                this.breakParagraph(out);
+              }
               list.push({ ...res.list, paragraph: res.blocks[0] });
             } else {
               flushList();
@@ -496,6 +550,7 @@ class Importer {
             flushList();
             flushHeld();
             if (mode === "body") {
+              this.breakParagraph(out);
               const table = this.table(c);
               if (table) out.push(table);
             } else {
@@ -524,6 +579,13 @@ class Importer {
     return out;
   }
 
+  /** Steht ein Seitenumbruch aus und der nächste Block kann ihn nicht tragen (Tabelle, Liste): ein leerer Absatz trägt ihn */
+  private breakParagraph(out: JSONContent[]): void {
+    if (!this.breakPending) return;
+    this.breakPending = false;
+    out.push({ type: "paragraph", attrs: { pageBreakBefore: true } });
+  }
+
   /** Ein Inhaltsverzeichnis aus den Überschriften des Textes */
   fillToc(content: JSONContent[]): void {
     const headings: { level: number; text: string }[] = [];
@@ -541,6 +603,24 @@ class Importer {
           : [{ type: "tocEntry", attrs: { level: 0, page: null, index: 0 }, content: [{ type: "text", text: TOC_EMPTY }] }]),
       ];
     }
+  }
+
+  /**
+   * Die Nummer einer nummerierten Überschrift ("1.2"): Der Editor kennt keine automatische Nummerierung von Überschriften,
+   * also wird die Nummer, wie Word sie zählt, als Text vor die Überschrift gesetzt.
+   */
+  private headingLabel(numId: string, ilvl: number): string {
+    const num = this.numbering.get(numId);
+    const levels = num ? this.abstracts.get(num.abstractId) : undefined;
+    const level = levels?.get(ilvl);
+    if (!num || !levels || !level || level.fmt === "bullet" || level.fmt === "none" || !level.text) return "";
+    const start = (l: number) => num.overrides.get(l) ?? levels.get(l)?.start ?? 1;
+    const counters = this.headingCounters.get(numId) ?? [];
+    for (let l = 0; l < ilvl; l++) counters[l] ??= start(l);
+    counters[ilvl] = counters[ilvl] === undefined ? start(ilvl) : counters[ilvl] + 1;
+    counters.length = ilvl + 1;
+    this.headingCounters.set(numId, counters);
+    return level.text.replace(/%(\d)/g, (_, d: string) => formatNumber(counters[Number(d) - 1] ?? 1, levels.get(Number(d) - 1)?.fmt ?? "decimal")).trim();
   }
 
   // ---- Listen
@@ -602,7 +682,10 @@ class Importer {
     const para = merge(merge(this.docPara, this.chainPara(styleId)), direct);
     const tocHeading = styleId === "TOCHeading" || style?.name.toLowerCase() === "toc heading";
 
-    if (el(pPr, "w:sectPr") || el(pPr, "w:pageBreakBefore")) this.flags.add("pagebreak");
+    // Ein Abschnittswechsel auf eine neue Seite wirkt nach diesem Absatz; "Seitenumbruch davor" gilt für ihn selbst
+    const sect = el(pPr, "w:sectPr");
+    const sectionBreak = !!sect && (el(sect, "w:type")?.attrs["w:val"] ?? "nextPage") !== "continuous";
+    if (mode === "body" && para.pageBreakBefore) this.breakPending = true;
 
     // Überschrift: aus dem Namen der Vorlage oder der Gliederungsebene
     let level: number | undefined;
@@ -629,9 +712,15 @@ class Importer {
     const insideToc = this.fields.some((f) => f.kind === "toc");
     this.tocStarted = false;
 
+    const numbered = !!para.numId && para.numId !== "0" && kind !== "heading" && !!this.levelInfo(para.numId, para.ilvl ?? 0);
     const attrs = (extra?: Record<string, unknown>) => {
       const a: Record<string, unknown> = { ...extra };
       if (para.align && para.align !== "left") a.textAlign = para.align;
+      // Listeneinträge tragen keinen Umbruch; blocks() setzt dafür einen leeren Absatz davor
+      if (this.breakPending && mode === "body" && !numbered && !insideToc && !this.tocStarted) {
+        a.pageBreakBefore = true;
+        this.breakPending = false;
+      }
       return Object.keys(a).length ? a : undefined;
     };
     const walk: Walk = {
@@ -647,6 +736,14 @@ class Importer {
         walk.inline = [];
       },
     };
+    // Nummerierte Überschrift: die Nummer wird Text
+    if (kind === "heading" && para.numId && para.numId !== "0") {
+      const label = this.headingLabel(para.numId, Math.min(para.ilvl ?? 0, 8));
+      if (label) {
+        this.addText(walk, `${label} `, []);
+        walk.trimLead = true;
+      }
+    }
     this.inlineChildren(p.children, walk, attrs);
     walk.flush();
     if (walk.blocks.length === 0) walk.blocks.push(kind === "heading" ? { type: "heading", attrs: attrs({ level }) } : { type: "paragraph", attrs: attrs() });
@@ -654,13 +751,13 @@ class Importer {
     // Liste?
     let list: ParagraphResult["list"];
     if (para.numId && para.numId !== "0") {
-      if (kind === "heading") this.flags.add("headingNumbers");
-      else {
+      if (kind !== "heading") {
         const info = this.levelInfo(para.numId, para.ilvl ?? 0);
         if (info) list = { numId: para.numId, ilvl: Math.min(para.ilvl ?? 0, 8), ordered: info.ordered, start: info.start };
       }
     }
 
+    if (sectionBreak && mode === "body") this.breakPending = true;
     return { blocks: walk.blocks, list, dropped: insideToc || this.tocStarted, tocStarted: this.tocStarted, tocHeading };
   }
 
@@ -693,6 +790,10 @@ class Importer {
   }
 
   private addText(w: Walk, text: string, marks: Mark[]) {
+    if (w.trimLead) {
+      text = text.replace(/^\s+/, "");
+      if (text) w.trimLead = false;
+    }
     if (!text) return;
     const last = w.inline[w.inline.length - 1];
     if (last?.type === "text" && JSON.stringify(last.marks ?? []) === JSON.stringify(marks)) last.text += text;
@@ -797,8 +898,16 @@ class Importer {
           break;
         case "w:br":
         case "w:cr":
-          if (c.attrs["w:type"] === "page" || c.attrs["w:type"] === "column") this.flags.add("pagebreak");
-          else if (this.visible) w.inline.push({ type: "hardBreak" });
+          if (c.attrs["w:type"] === "column") this.flags.add("columnbreak");
+          else if (c.attrs["w:type"] === "page") {
+            // Was danach kommt, beginnt eine neue Seite; steht der Umbruch allein im Absatz, bleibt dieser leer auf der alten Seite
+            if (w.mode === "body" && this.visible) {
+              const had = w.inline.length > 0;
+              w.flush();
+              if (!had && w.blocks.length === 0) w.blocks.push({ type: "paragraph", attrs: attrs() });
+              this.breakPending = true;
+            }
+          } else if (this.visible) w.inline.push({ type: "hardBreak" });
           break;
         case "w:instrText": {
           const top = this.fields[this.fields.length - 1];

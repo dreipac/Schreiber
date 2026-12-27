@@ -205,4 +205,33 @@ describe("paginate", () => {
       expect(r.blockPages).toEqual([0, 0, 1, 1, 2]);
     });
   });
+
+  describe("Seitenumbruch davor", () => {
+    it("beginnt eine neue Seite, auch wenn der Block noch passen würde", () => {
+      const a = block(20, 2);
+      const b = block(60, 2, { breakBefore: true });
+      const c = block(100, 2);
+      const r = paginate([a, b, c], G);
+      expect(r.pages).toBe(2);
+      expect(r.blockPages).toEqual([0, 1, 1]);
+      expect(r.breaks).toHaveLength(1);
+      expect(r.breaks[0]).toMatchObject({ mode: "inline", page: 1 });
+    });
+
+    it("macht keine leere Seite, wenn der Block ohnehin oben auf einer Seite steht", () => {
+      const r = paginate([block(20, 8), block(180, 2, { breakBefore: true })], G);
+      expect(r.pages).toBe(2);
+      expect(r.blockPages).toEqual([0, 1]);
+    });
+
+    it("gilt für den ersten Block des Dokuments nicht", () => {
+      const r = paginate([block(20, 2, { breakBefore: true })], G);
+      expect(r.pages).toBe(1);
+    });
+
+    it("zwei Umbrüche hintereinander ergeben zwei Seiten", () => {
+      const r = paginate([block(20, 1), block(40, 1, { breakBefore: true }), block(60, 1, { breakBefore: true })], G);
+      expect(r.blockPages).toEqual([0, 1, 2]);
+    });
+  });
 });

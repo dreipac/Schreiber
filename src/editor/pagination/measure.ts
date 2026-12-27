@@ -222,9 +222,11 @@ function measureLines(view: EditorView, el: HTMLElement, blockPos: number, block
 }
 
 /** Wie sich ein Block gegenüber dem Seitenumbruch verhält (wie in Word) */
-function blockRules(node: PMNode): Pick<BlockBox, "keepNext" | "keepLines"> {
+function blockRules(node: PMNode): Pick<BlockBox, "keepNext" | "keepLines" | "breakBefore"> {
   // Überschriften: Absatz nicht trennen, mit dem nächsten zusammenhalten
-  return node.type.name === "heading" ? { keepNext: true, keepLines: true } : {};
+  const rules: Pick<BlockBox, "keepNext" | "keepLines" | "breakBefore"> = node.type.name === "heading" ? { keepNext: true, keepLines: true } : {};
+  if (node.attrs.pageBreakBefore === true) rules.breakBefore = true;
+  return rules;
 }
 
 /** Ein Block, der nicht in Zeilen zerfällt (Bild, Tabellenzeile): sein ganzes Rechteck ist eine einzige Zeile */
@@ -268,7 +270,9 @@ export function measureBlocks(view: EditorView): BlockBox[] {
     if (name === "tocEntry" || name === "tocTitle") {
       const el = view.nodeDOM(pos);
       if (el instanceof HTMLElement) {
-        blocks.push({ kind: "object", start: pos, end: pos + node.nodeSize, lines: [wholeBox(el, rootTop, pos)], ...(name === "tocTitle" ? { keepNext: true } : {}) });
+        // Das Verzeichnis kann "Seitenumbruch davor" haben: dann gilt es für seinen Titel
+        const breakBefore = name === "tocTitle" && view.state.doc.resolve(pos).parent.attrs.pageBreakBefore === true;
+        blocks.push({ kind: "object", start: pos, end: pos + node.nodeSize, lines: [wholeBox(el, rootTop, pos)], ...(name === "tocTitle" ? { keepNext: true } : {}), ...(breakBefore ? { breakBefore } : {}) });
       }
       return false;
     }

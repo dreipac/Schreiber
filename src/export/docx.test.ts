@@ -323,6 +323,12 @@ describe("Word-Export", () => {
     });
   });
 
+  it("schreibt Seitenumbruch davor", async () => {
+    const f = await files(doc(p("eins"), p("zwei", { pageBreakBefore: true }), { type: "heading", attrs: { level: 1, pageBreakBefore: true }, content: [{ type: "text", text: "drei" }] }));
+    expect(f.document.match(/<w:pageBreakBefore\/>/g)).toHaveLength(2);
+    expect(f.document).toMatch(/<w:pStyle w:val="Heading1"\/><w:pageBreakBefore\/>|<w:pageBreakBefore\/><w:pStyle w:val="Heading1"\/>|<w:pageBreakBefore\/>[\s\S]*?drei/);
+  });
+
   describe("Inhaltsverzeichnis", () => {
     const h = (level: number, text: string): JSONContent => ({ type: "heading", attrs: { level }, content: [{ type: "text", text }] });
     const entry = (level: number, text: string, page: number | null, index: number): JSONContent => ({ type: "tocEntry", attrs: { level, page, index }, content: [{ type: "text", text }] });

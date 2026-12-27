@@ -6,6 +6,7 @@ import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import { DocumentFormatError } from "../document/format";
 import { DocImage } from "../editor/extensions/Images";
+import { PageBreak } from "../editor/extensions/PageBreak";
 import { PageCount, PageNumber } from "../editor/extensions/PageFields";
 import { ParagraphMark } from "../editor/extensions/ParagraphMark";
 import { DocTable, DocTableCell, DocTableRow } from "../editor/extensions/Tables";
@@ -32,6 +33,7 @@ const schema = getSchema([
   TextStyle,
   TextFormat,
   ParagraphMark,
+  PageBreak,
   TextAlign.configure({ types: ["paragraph", "heading", "image"], alignments: ["left", "center", "right", "justify"] }),
 ]);
 
@@ -402,6 +404,73 @@ describe("Word-Import: Dateien, wie Word sie schreibt", () => {
     );
     expect(r.page).toEqual({ width: 16838, height: 11906, marginTop: 720, marginRight: 1134, marginBottom: 720, marginLeft: 1134 });
     expect(r.warnings.join("\n")).toContain("Mehrere Abschnitte");
+  });
+
+  it("setzt Seitenumbrüche: im Lauf, vor dem Absatz und durch Abschnittswechsel", async () => {
+    const r = await importDocx(
+      await makeDocx({
+        body:
+          para("eins") +
+          // Umbruch allein im Absatz: der Absatz bleibt leer auf der alten Seite, der nächste beginnt oben
+          `<w:p><w:r><w:br w:type="page"/></w:r></w:p>` +
+          para("zwei") +
+          // Mitten im Absatz
+          `<w:p><w:r><w:t>vor </w:t></w:r><w:r><w:br w:type="page"/></w:r><w:r><w:t>nach</w:t></w:r></w:p>` +
+          para("drei", "<w:pageBreakBefore/>") +
+          // Abschnittswechsel auf die nächste Seite, und einer ohne Seitenwechsel
+          `<w:p><w:pPr><w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:pPr><w:r><w:t>ende</w:t></w:r></w:p>` +
+          para("vier") +
+          `<w:p><w:pPr><w:sectPr><w:type w:val="continuous"/></w:sectPr></w:pPr><w:r><w:t>fortlaufend</w:t></w:r></w:p>` +
+          para("fünf"),
+      }),
+    );
+    check(r.content);
+    const rows = r.content.content!.map((n) => [n.content?.map((t) => t.text).join("") ?? "", n.attrs?.pageBreakBefore === true]);
+    expect(rows).toEqual([
+      ["eins", false],
+      ["", false],
+      ["zwei", true],
+      ["vor ", false],
+      ["nach", true],
+      ["drei", true],
+      ["ende", false],
+      ["vier", true],
+      ["fortlaufend", false],
+      ["fünf", false],
+    ]);
+    expect(r.warnings.join("\n")).not.toContain("umbrüche");
+  });
+
+  it("schreibt Seitenumbrüche beim Export zurück", async () => {
+    const content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "a" }] }, { type: "heading", attrs: { level: 1, pageBreakBefore: true }, content: [{ type: "text", text: "b" }] }] };
+    const back = await importDocx(await buildDocx(content, { width: 11906, height: 16838, marginTop: 1440, marginRight: 1440, marginBottom: 1440, marginLeft: 1440 }));
+    expect(back.content.content![1].attrs).toMatchObject({ level: 1, pageBreakBefore: true });
+    expect(back.content.content![0].attrs?.pageBreakBefore).toBeFalsy();
+  });
+
+  it("macht aus der Nummerierung von Überschriften Text", async () => {
+    const numbering =
+      `<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1"/></w:lvl>` +
+      `<w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1.%2"/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>`;
+    const h = (text: string, style: string, lvl: number) => para(text, `<w:pStyle w:val="${style}"/><w:numPr><w:ilvl w:val="${lvl}"/><w:numId w:val="1"/></w:numPr>`);
+    const r = await importDocx(
+      await makeDocx({ theme: "Calibri", styles: WORD_STYLES, numbering, body: h("Einleitung", "berschrift1", 0) + h("Ziele", "berschrift2", 1) + h("Methoden", "berschrift2", 1) + h("Ergebnisse", "berschrift1", 0) + h("Zahlen", "berschrift2", 1) }),
+    );
+    expect(r.content.content!.map((n) => n.content![0].text)).toEqual(["1 Einleitung", "1.1 Ziele", "1.2 Methoden", "2 Ergebnisse", "2.1 Zahlen"]);
+    expect(r.warnings.join("\n")).not.toContain("Nummerierung");
+  });
+
+  it("übernimmt einen Absatz \"Inhaltsverzeichnis\" vor dem Verzeichnis als dessen Titel", async () => {
+    const fld = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+    const body =
+      para("Inhaltsverzeichnis", "<w:pageBreakBefore/>") +
+      `<w:p>${fld("begin")}<w:r><w:instrText> TOC \\o "1-3" </w:instrText></w:r>${fld("separate")}<w:r><w:t>Kapitel 1</w:t></w:r>${fld("end")}</w:p>` +
+      para("Kapitel", '<w:pStyle w:val="berschrift1"/>');
+    const r = await importDocx(await makeDocx({ theme: "Calibri", styles: WORD_STYLES, body }));
+    check(r.content);
+    expect(r.content.content!.map((n) => n.type)).toEqual(["tableOfContents", "heading"]);
+    expect(r.content.content![0].attrs).toEqual({ pageBreakBefore: true });
+    expect(r.content.content![0].content![0].content![0].text).toBe("Inhaltsverzeichnis");
   });
 
   it("ein leeres Dokument hat einen Absatz", async () => {

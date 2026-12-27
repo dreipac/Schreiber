@@ -196,6 +196,7 @@ function paragraphOptions(ctx: Ctx, node: JSONContent): Docx.IParagraphOptions {
   return {
     children: inlineContent(ctx, node),
     alignment: alignmentOf(ctx, node),
+    pageBreakBefore: !ctx.inCell && node.attrs?.pageBreakBefore === true ? true : undefined,
     // In Tabellenzellen wie im Editor: einfacher Zeilenabstand, kein Abstand nach dem Absatz
     spacing: ctx.inCell ? { after: 0, line: 240, lineRule: ctx.d.LineRuleType.AUTO } : undefined,
     run: mark.font || mark.sizePt ? { font: mark.font ? fontOptions(mark.font) : undefined, size: mark.sizePt ? half(mark.sizePt) : undefined } : undefined,
@@ -450,7 +451,7 @@ function tocBlocks(ctx: Ctx, node: JSONContent): Block[] {
   const title = (node.content ?? []).find((c) => c.type === "tocTitle");
   const entries = (node.content ?? []).filter((c) => c.type === "tocEntry" && Number(c.attrs?.level) > 0);
   const out: Block[] = [];
-  if (title) out.push(new d.Paragraph({ style: "TOCHeading", children: [new d.TextRun({ text: clean(textOf(title)) })] }));
+  if (title) out.push(new d.Paragraph({ style: "TOCHeading", pageBreakBefore: node.attrs?.pageBreakBefore === true ? true : undefined, children: [new d.TextRun({ text: clean(textOf(title)) })] }));
 
   // Die Bibliothek setzt den rechten Tabulator mit Punkten fest auf 9025 Twips; er gehört an den rechten Rand des Textes
   const proto = d.TableOfContents.prototype as unknown as { getTabStopsForLevel: (level: number, pageWidth?: number) => unknown };

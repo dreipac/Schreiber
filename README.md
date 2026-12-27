@@ -16,6 +16,8 @@ Phase 3: Tabellen (Reiter „Einfügen“ mit Größenraster, Reiter „Tabelle�
 
 Danach: Rechtsklick auf eine Formatvorlage ändert Schrift, Größe, Auszeichnung und Farbe (gilt im Editor und im Word-Export), und der Reiter „Referenzen“ erzeugt ein Inhaltsverzeichnis aus den Überschriften mit Seitenzahlen (in Word ein echtes `TOC`-Feld).
 
+Seitenumbruch: Einfügen → Seitenumbruch oder Strg+Eingabe.
+
 Phase 4: Strg+O öffnet auch Word-Dateien (`.docx`) und liest Text, Überschriften, Listen, Tabellen, Bilder, Seite, Kopf- und Fußzeile und Formatvorlagen ein; was der Editor nicht kennt (z. B. Textfarben, Fußnoten), meldet er nach dem Öffnen.
 
 Noch nicht dabei: Zoom, Textfarbe, Links, „Erste Seite anders“.
