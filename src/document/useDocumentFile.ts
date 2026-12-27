@@ -5,11 +5,11 @@ import { EMPTY_DOCUMENT, loadDocument } from "../editor/loadDocument";
 import { EMPTY_HEADER_FOOTER, type HeaderFooter } from "../editor/headerFooter";
 import { DEFAULT_PAGE_SETUP, type PageSetup } from "../editor/page";
 import { DEFAULT_STYLES, sameStyles, type DocStyles } from "../editor/styles";
-import { askSavePath, backupFile, decodeText, encodeText, inTauri, openFile, readFileAt, writeFileBytes, type FileKind, type OpenedFile } from "./files";
+import { askSavePath, backupFile, decodeText, encodeText, inTauri, openFile, readFileAt, startupFile, writeFileBytes, type FileKind, type OpenedFile } from "./files";
 import { DocumentFormatError, documentNameOf, parseDocument, serializeDocument, type DocumentData } from "./format";
 import { loadRecent, storeRecent, withRecent, withoutRecent, type RecentFile } from "./recent";
 import { buildPrintPages, sendToPrinter } from "./print";
-import { clearRecovery, orphanedRecoveries, removeRecovery, writeRecovery, type WordOrigin } from "./recovery";
+import { clearRecovery, orphanedRecoveries, removeRecovery, writeRecovery, type RecoveryEntry, type WordOrigin } from "./recovery";
 import { copyPathOf, isWordPath, withExtension } from "./saving";
 
 export const UNTITLED = "Unbenanntes Dokument";
@@ -470,44 +470,59 @@ export function useDocumentFile({ editor, setup, setSetup, headerFooter, setHead
     wasDirty.current = dirty;
   }, [dirty]);
 
-  const offered = useRef(false);
+  // Beim Start: liegen gebliebene Arbeit anbieten, dann die Datei öffnen, mit der die App gestartet wurde
+  const started = useRef(false);
   useEffect(() => {
-    if (!editor || offered.current) return;
-    offered.current = true;
+    if (!editor || started.current) return;
+    started.current = true;
+    /** Stellt einen gesicherten Stand wieder her, wenn gewünscht */
+    const offer = async (file: string, entry: RecoveryEntry): Promise<boolean> => {
+      const when = new Date(entry.savedAt).toLocaleString("de-CH", { dateStyle: "medium", timeStyle: "short" });
+      const choice = await ask({
+        title: "Nicht gespeicherte Arbeit gefunden",
+        message: `„${entry.name}“ wurde nicht gespeichert, bevor Schreiber beendet wurde. Automatisch gesichert: ${when}.`,
+        choices: [
+          { id: "restore", label: "Wiederherstellen", primary: true },
+          { id: "discard", label: "Verwerfen" },
+          { id: "later", label: "Später" },
+        ],
+      });
+      if (choice === "discard") await removeRecovery(file);
+      if (choice !== "restore") return false;
+      const data = parseDocument(entry.document);
+      loadDocument(editor, data.content);
+      reset({ path: entry.path, name: entry.name, word: entry.word }, data);
+      current.current.dirty = true;
+      setDocDirty(true);
+      // erst den neuen Stand sichern, dann den alten löschen
+      await writeRecovery(entry);
+      await removeRecovery(file);
+      editor.commands.focus("start");
+      return true;
+    };
     void (async () => {
       busy.current = true;
       try {
-        for (const { file, entry } of await orphanedRecoveries()) {
-          const when = new Date(entry.savedAt).toLocaleString("de-CH", { dateStyle: "medium", timeStyle: "short" });
-          const choice = await ask({
-            title: "Nicht gespeicherte Arbeit gefunden",
-            message: `„${entry.name}“ wurde nicht gespeichert, bevor Schreiber beendet wurde. Automatisch gesichert: ${when}.`,
-            choices: [
-              { id: "restore", label: "Wiederherstellen", primary: true },
-              { id: "discard", label: "Verwerfen" },
-              { id: "later", label: "Später" },
-            ],
-          });
-          if (choice === "discard") await removeRecovery(file);
-          if (choice !== "restore") continue;
-          const data = parseDocument(entry.document);
-          loadDocument(editor, data.content);
-          reset({ path: entry.path, name: entry.name, word: entry.word }, data);
-          current.current.dirty = true;
-          setDocDirty(true);
-          // erst den neuen Stand sichern, dann den alten löschen
-          await writeRecovery(entry);
-          await removeRecovery(file);
-          editor.commands.focus("start");
-          break;
+        const start = await startupFile();
+        let restored = false;
+        try {
+          for (const { file, entry } of await orphanedRecoveries()) {
+            // Wird eine Datei geöffnet, geht es nur um ihre Arbeit; anderes wird beim nächsten Start ohne Datei angeboten
+            if (start && entry.path !== start && entry.word?.path !== start) continue;
+            restored = await offer(file, entry);
+            if (restored) break;
+          }
+        } catch (e) {
+          await fail("Wiederherstellen nicht möglich", e);
         }
+        if (start && !restored) await show(await readFileAt(start));
       } catch (e) {
-        await fail("Wiederherstellen nicht möglich", e);
+        await fail("Öffnen nicht möglich", e);
       } finally {
         busy.current = false;
       }
     })();
-  }, [editor, ask, reset, fail]);
+  }, [editor, ask, reset, fail, show]);
 
   // Tastenkürzel wie in Word
   useEffect(() => {

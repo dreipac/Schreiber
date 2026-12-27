@@ -48,6 +48,11 @@ export async function openFile(kinds: FileKind[] = ["document", "word"]): Promis
 /** Der Text einer UTF-8-Datei; wirft einen Fehler, wenn sie kein gültiger Text ist */
 export const decodeText = (bytes: Uint8Array) => new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 
+/** Die Datei, mit der die App gestartet wurde (Doppelklick, "Öffnen mit"), sonst null */
+export async function startupFile(): Promise<string | null> {
+  return inTauri ? invoke<string | null>("startup_file") : null;
+}
+
 /** Liest die Datei unter diesem Pfad (nur in der App) */
 export async function readFileAt(path: string): Promise<OpenedFile> {
   return { path, bytes: new Uint8Array(await invoke<ArrayBuffer>("read_file", { path })) };
