@@ -10,7 +10,14 @@ Phase 1 (Schreiben), Phase 2 (Speichern und Export) und Phase 3 (Tabellen, Bilde
 
 Phase 1: A4-Seiten mit echten Umbrüchen, Menüband mit Start und Layout, Absatzformate (Standard, Überschrift 1 bis 3), fett, kursiv, unterstrichen, Schriftart und -größe, Listen mit Ebenen, Ausrichtung, Rückgängig und Wiederholen, Seitenränder (Normal, Schmal, Mäßig, Breit), Statusleiste mit Seite und Wörtern. Der Plan steht in [docs/PLAN.md](docs/PLAN.md).
 
-Phase 2: „Datei“ öffnet wie in Word eine eigene Ansicht über Menüband und Seite (Seitenleiste links, Optionen unten) mit Neu, Öffnen, Speichern, Speichern unter (Strg+N, O, S, Umschalt+S) und Export als Word. Das eigene Format ist `.schreiber` (JSON mit Dokument und Seiteneinrichtung). Ungespeicherte Änderungen zeigt ein Punkt neben dem Namen; beim Verwerfen und beim Schließen fragt die App nach. Der Export nach `.docx` baut Word-Dateien direkt aus dem Dokument (echte Überschriften und Listen, Papier und Ränder in Twips).
+Phase 2: „Datei“ öffnet wie in Word eine eigene Ansicht über Menüband und Seite (Seitenleiste links, Optionen unten) mit Neu, Öffnen, Speichern, Speichern unter (Strg+N, O, S, Umschalt+S) und Export. Gespeichert wird als Word-Dokument (`.docx`); das eigene Format `.schreiber` (JSON mit Dokument und Seiteneinrichtung) gibt es unter „Speichern unter“. Die Titelleiste zeigt, ob alles gespeichert ist; beim Verwerfen und beim Schließen fragt die App nach. Der Export baut Word-Dateien direkt aus dem Dokument (echte Überschriften und Listen, Papier und Ränder in Twips).
+
+**Damit nichts verloren geht:**
+
+- Eine geöffnete Word-Datei bleibt eine Word-Datei: Strg+S schreibt in sie zurück. Vor dem ersten Überschreiben wird das Original nach `~/.local/share/com.armin.schreiber/backups/` kopiert (diese Kopien löscht die App nicht).
+- Ging beim Öffnen etwas verloren (die App meldet, was), schlägt Speichern eine Kopie „Name (bearbeitet).docx“ vor. Wer das Original wählt, wird noch einmal gefragt.
+- Ungespeicherte Arbeit wird alle 10 Sekunden und beim Verlassen des Fensters nebenher gesichert (`…/recovery/`). Nach einem Absturz bietet die App sie beim nächsten Start an. Die Datei selbst ändert erst „Speichern“.
+- Öffnen zeigt die zehn zuletzt verwendeten Dokumente.
 
 Phase 3: Tabellen (Reiter „Einfügen“ mit Größenraster, Reiter „Tabelle“ für Zeilen, Spalten, Verbinden und Teilen von Zellen, Rahmen und Schattierung, Spalten und Zeilen ziehen, Zellgröße, Ausrichtung und Abstände, Verschieben am Griff links oben, Seitenumbruch zwischen Zeilen), Bilder (Dialog, Einfügen/Ziehen, Größe, Ausrichtung, Alternativtext, Zuschneiden, Rechtsklick-Menü), Formen (Einfügen → Formen) und Kopf-/Fußzeile mit Seitenzahl und Seitenanzahl (Doppelklick in den Seitenrand). Alles wird nach Word exportiert.
 
@@ -18,7 +25,7 @@ Danach: Rechtsklick auf eine Formatvorlage ändert Schrift, Größe, Auszeichnun
 
 Seitenumbruch: Einfügen → Seitenumbruch oder Strg+Eingabe; die Ansicht rollt zur neuen Seite.
 
-Phase 4: Strg+O öffnet auch Word-Dateien (`.docx`) und liest Text, Überschriften, Listen, Tabellen, Bilder, Seite, Kopf- und Fußzeile und Formatvorlagen ein; was der Editor nicht kennt (z. B. Hervorhebungen, Fußnoten), meldet er nach dem Öffnen.
+Phase 4: Strg+O öffnet auch Word-Dateien (`.docx`) und liest Text, Überschriften, Listen, Tabellen, Bilder, Seite, Kopf- und Fußzeile und Formatvorlagen ein; was der Editor nicht kennt (z. B. Hervorhebungen, Fußnoten), meldet er nach dem Öffnen und lässt das Original unverändert.
 
 Textfarbe gibt es unter Start neben den Schriftknöpfen. Zoom: 50 bis 200 % (Statusleiste oder Strg + Mausrad).
 
@@ -61,11 +68,11 @@ Im Entwicklungsmodus gibt es in der Browser-Konsole Prüfhelfer: `__fill(24)` un
 | `src/components/ribbon/` | Menüband (Start, Layout) und Formatvorlagen |
 | `src/components/statusbar/` | Statusleiste |
 | `src/components/backstage/` | Datei-Ansicht mit Seitenleiste; noch nicht programmierte Funktionen als Platzhalter („Bald“) |
-| `src/document/` | Dateiformat `.schreiber`, Öffnen und Speichern, Zustand des geöffneten Dokuments |
+| `src/document/` | Dateiformat `.schreiber`, Öffnen und Speichern, automatisches Sichern, zuletzt verwendet, Zustand des geöffneten Dokuments |
 | `src/export/` | Export nach `.docx` |
 | `src/import/` | Import von `.docx` (XML-Leser und Umwandlung in das Dokument des Editors) |
 | `tests/compare/` | Vergleichstest Editor gegen LibreOffice |
 | `src/editor/` | Editor (TipTap), Seitenmodell, Schriften, Umbruch-Rechnung |
 | `src/assets/fonts/` | Mitgelieferte Schriften (Carlito, Arimo, Tinos, Cousine, Caladea, Inter, Eudoxus Sans, OFL) |
-| `src-tauri/` | Rust-Teil: Fenster, später Dateien öffnen und speichern |
+| `src-tauri/` | Rust-Teil: Fenster, Dateien lesen und schreiben, Sicherungen |
 | `branding/` | Logo als SVG und PNG |

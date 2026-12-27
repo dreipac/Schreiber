@@ -1,7 +1,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use tauri::ipc::{InvokeBody, Request};
+use tauri::{AppHandle, Manager};
 
 /// Liest eine Datei als rohe Bytes (kein JSON, auch große Dateien sind schnell). Fehler kommen als lesbarer deutscher
 /// Text zurück. Schreiber-Dokumente (UTF-8-Text) und Word-Dateien (ZIP) werden beide so gelesen.
@@ -27,13 +29,115 @@ fn write_file(request: Request<'_>) -> Result<(), String> {
         .map(decode_path)
         .ok_or("Es wurde kein Dateipfad übergeben.")?;
 
-    let target = PathBuf::from(&path);
-    let tmp = temp_sibling(&target);
+    write_atomic(&PathBuf::from(&path), data)
+}
+
+/// Erst in eine Nachbardatei schreiben, dann umbenennen
+fn write_atomic(target: &Path, data: &[u8]) -> Result<(), String> {
+    let tmp = temp_sibling(target);
     fs::write(&tmp, data).map_err(|e| format!("Die Datei konnte nicht geschrieben werden: {e}"))?;
-    fs::rename(&tmp, &target).map_err(|e| {
+    fs::rename(&tmp, target).map_err(|e| {
         let _ = fs::remove_file(&tmp);
         format!("Die Datei konnte nicht gespeichert werden: {e}")
     })
+}
+
+/// Ein Ordner unter den Daten der Anwendung (~/.local/share/com.armin.schreiber/…)
+fn data_dir(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
+    let dir = app.path().app_data_dir().map_err(|e| format!("Kein Ordner für die Daten der Anwendung: {e}"))?.join(name);
+    fs::create_dir_all(&dir).map_err(|e| format!("Der Ordner {} konnte nicht angelegt werden: {e}", dir.display()))?;
+    Ok(dir)
+}
+
+fn now_millis() -> u128 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
+}
+
+/// Kopiert eine Datei in den Sicherungsordner, bevor Schreiber sie zum ersten Mal überschreibt. Gibt den Pfad der Kopie zurück.
+#[tauri::command]
+fn backup_file(app: AppHandle, path: String) -> Result<String, String> {
+    let source = PathBuf::from(&path);
+    let name = source.file_name().map(|n| n.to_string_lossy().into_owned()).ok_or("Das ist kein Dateiname.")?;
+    let target = data_dir(&app, "backups")?.join(format!("{}-{name}", now_millis()));
+    fs::copy(&source, &target).map_err(|e| format!("Das Original konnte nicht gesichert werden: {e}"))?;
+    Ok(target.to_string_lossy().into_owned())
+}
+
+// ---- Automatisches Sichern ---------------------------------------------------------------------------
+// Jedes laufende Schreiber sichert seinen ungespeicherten Stand in "<Prozessnummer>.json". Bleibt so eine Datei liegen,
+// obwohl der Prozess nicht mehr läuft, ist er abgestürzt oder wurde beendet: beim nächsten Start wird sie angeboten.
+
+#[derive(serde::Serialize)]
+struct Orphan {
+    file: String,
+    content: String,
+}
+
+#[tauri::command]
+fn recovery_write(app: AppHandle, request: Request<'_>) -> Result<(), String> {
+    let InvokeBody::Raw(data) = request.body() else {
+        return Err("Es wurden keine Daten übergeben.".into());
+    };
+    write_atomic(&data_dir(&app, "recovery")?.join(format!("{}.json", std::process::id())), data)
+}
+
+#[tauri::command]
+fn recovery_clear(app: AppHandle) -> Result<(), String> {
+    let file = data_dir(&app, "recovery")?.join(format!("{}.json", std::process::id()));
+    match fs::remove_file(file) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("Die Sicherung konnte nicht entfernt werden: {e}")),
+        _ => Ok(()),
+    }
+}
+
+/// Läuft unter dieser Nummer noch ein Schreiber?
+fn is_running(pid: u32) -> bool {
+    matches!((fs::read_to_string("/proc/self/comm"), fs::read_to_string(format!("/proc/{pid}/comm"))), (Ok(own), Ok(other)) if own == other)
+}
+
+/// Die liegen gebliebenen Sicherungen. Sie werden dabei in "orphan-…" umbenannt, damit sie niemand mehr überschreibt
+/// (auch die eigene Nummer zählt dazu: beim Start ist eine Datei mit ihr der Stand von vor einem Neuladen des Fensters).
+fn claim_orphans(dir: &Path, own: u32, running: impl Fn(u32) -> bool) -> Vec<Orphan> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .map(|entries| entries.filter_map(|e| e.ok()).filter_map(|e| e.file_name().into_string().ok()).collect())
+        .unwrap_or_default();
+    names.sort();
+    let mut out = Vec::new();
+    for name in names {
+        let Some(stem) = name.strip_suffix(".json") else { continue };
+        let file = if stem.starts_with("orphan-") {
+            name.clone()
+        } else {
+            match stem.parse::<u32>() {
+                Ok(pid) if pid == own || !running(pid) => {
+                    let claimed = format!("orphan-{}-{pid}.json", now_millis());
+                    if fs::rename(dir.join(&name), dir.join(&claimed)).is_err() {
+                        continue;
+                    }
+                    claimed
+                }
+                _ => continue,
+            }
+        };
+        if let Ok(content) = fs::read_to_string(dir.join(&file)) {
+            out.push(Orphan { file, content });
+        }
+    }
+    out
+}
+
+#[tauri::command]
+fn recovery_orphans(app: AppHandle) -> Result<Vec<Orphan>, String> {
+    Ok(claim_orphans(&data_dir(&app, "recovery")?, std::process::id(), is_running))
+}
+
+#[tauri::command]
+fn recovery_remove(app: AppHandle, file: String) -> Result<(), String> {
+    // nur Namen aus recovery_orphans, keine Pfade
+    if !file.starts_with("orphan-") || file.contains(['/', '\\']) {
+        return Err("Das ist keine Sicherung.".into());
+    }
+    fs::remove_file(data_dir(&app, "recovery")?.join(file)).map_err(|e| format!("Die Sicherung konnte nicht entfernt werden: {e}"))
 }
 
 fn temp_sibling(target: &Path) -> PathBuf {
@@ -68,7 +172,7 @@ fn decode_path(encoded: &str) -> String {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![read_file, write_file])
+        .invoke_handler(tauri::generate_handler![read_file, write_file, backup_file, recovery_write, recovery_clear, recovery_orphans, recovery_remove])
         .run(tauri::generate_context!())
         .expect("Schreiber konnte nicht gestartet werden");
 }
@@ -80,6 +184,25 @@ mod tests {
     #[test]
     fn decodes_umlauts_and_spaces() {
         assert_eq!(decode_path("%2Fhome%2Farmin%2FDokumente%2FBrief%20f%C3%BCr%20Anna.schreiber"), "/home/armin/Dokumente/Brief für Anna.schreiber");
+    }
+
+    #[test]
+    fn offers_only_recoveries_of_processes_that_are_gone() {
+        let dir = std::env::temp_dir().join(format!("schreiber-test-{}-{}", std::process::id(), now_millis()));
+        fs::create_dir_all(&dir).unwrap();
+        for name in ["10.json", "20.json", "30.json", "orphan-1-5.json", "notiz.txt"] {
+            fs::write(dir.join(name), name).unwrap();
+        }
+        // 10 läuft noch, 20 nicht mehr, 30 ist die eigene Nummer (Stand von vor einem Neuladen)
+        let found = claim_orphans(&dir, 30, |pid| pid == 10 || pid == 30);
+        let mut contents: Vec<&str> = found.iter().map(|o| o.content.as_str()).collect();
+        contents.sort();
+        assert_eq!(contents, ["20.json", "30.json", "orphan-1-5.json"]);
+        assert!(found.iter().all(|o| o.file.starts_with("orphan-")));
+        assert!(dir.join("10.json").exists() && !dir.join("20.json").exists() && !dir.join("30.json").exists());
+        // beim nächsten Mal sind es dieselben
+        assert_eq!(claim_orphans(&dir, 30, |_| false).len(), 4);
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

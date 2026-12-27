@@ -7,7 +7,7 @@ import { FILE_EXTENSION } from "./format";
  * (npm run dev, zum Testen) gibt es keinen Pfad: Öffnen geht über die Dateiauswahl des Browsers, Speichern lädt die
  * Datei herunter.
  */
-export const inTauri = "__TAURI_INTERNALS__" in window;
+export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 export type FileKind = "document" | "word";
 
@@ -29,7 +29,7 @@ export async function openFile(kinds: FileKind[] = ["document", "word"]): Promis
     const filters = kinds.length > 1 ? [{ name: "Alle Dokumente", extensions }, ...kinds.map((k) => FILTERS[k])] : kinds.map((k) => FILTERS[k]);
     const path = await open({ multiple: false, directory: false, filters });
     if (!path) return null;
-    return { path, bytes: new Uint8Array(await invoke<ArrayBuffer>("read_file", { path })) };
+    return readFileAt(path);
   }
   return new Promise((resolve) => {
     const input = document.createElement("input");
@@ -47,15 +47,28 @@ export async function openFile(kinds: FileKind[] = ["document", "word"]): Promis
 /** Der Text einer UTF-8-Datei; wirft einen Fehler, wenn sie kein gültiger Text ist */
 export const decodeText = (bytes: Uint8Array) => new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 
-/** Fragt, wohin gespeichert werden soll. `null`, wenn abgebrochen. Im Browser gilt der Vorschlag. */
-export async function askSavePath(suggestedName: string, kind: FileKind): Promise<string | null> {
-  const ext = FILTERS[kind].extensions[0];
-  const name = suggestedName.toLowerCase().endsWith(`.${ext}`) ? suggestedName : `${suggestedName}.${ext}`;
-  if (!inTauri) return name;
-  const path = await save({ defaultPath: name, filters: [FILTERS[kind]] });
-  if (!path) return null;
+/** Liest die Datei unter diesem Pfad (nur in der App) */
+export async function readFileAt(path: string): Promise<OpenedFile> {
+  return { path, bytes: new Uint8Array(await invoke<ArrayBuffer>("read_file", { path })) };
+}
+
+/**
+ * Fragt, wohin gespeichert werden soll; die erste Art gibt die Endung vor, wenn keine dasteht. `null`, wenn abgebrochen.
+ * Im Browser gilt der Vorschlag.
+ */
+export async function askSavePath(suggestedName: string, kinds: FileKind[]): Promise<string | null> {
+  const extensions = kinds.flatMap((k) => FILTERS[k].extensions);
+  const known = (name: string) => extensions.some((ext) => name.toLowerCase().endsWith(`.${ext}`));
+  const complete = (name: string) => (known(name) ? name : `${name}.${extensions[0]}`);
+  if (!inTauri) return complete(suggestedName);
+  const path = await save({ defaultPath: complete(suggestedName), filters: kinds.map((k) => FILTERS[k]) });
   // Manche Dialoge hängen die Endung nicht an
-  return path.toLowerCase().endsWith(`.${ext}`) ? path : `${path}.${ext}`;
+  return path ? complete(path) : null;
+}
+
+/** Kopiert eine Datei in den Sicherungsordner der App, bevor sie zum ersten Mal überschrieben wird; gibt die Kopie zurück */
+export async function backupFile(path: string): Promise<string | null> {
+  return inTauri ? invoke<string>("backup_file", { path }) : null;
 }
 
 /** Schreibt die Bytes in die Datei. Im Browser wird sie heruntergeladen. */

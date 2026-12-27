@@ -16,6 +16,11 @@ import {
 } from "lucide-react";
 import { useAppTheme } from "../../lib/appTheme";
 import { A4, type PageSetup } from "../../editor/page";
+import { documentNameOf } from "../../document/format";
+import type { RecentFile } from "../../document/recent";
+import type { WordOrigin } from "../../document/recovery";
+import { isWordPath } from "../../document/saving";
+import { AUTOSAVE_SECONDS } from "../../document/useDocumentFile";
 import "./Backstage.css";
 
 /** Was die Datei-Ansicht von der Dokumentverwaltung braucht */
@@ -23,10 +28,14 @@ export interface BackstageDocument {
   name: string;
   path: string | null;
   dirty: boolean;
+  /** Die Word-Datei, aus der das Dokument stammt */
+  word: WordOrigin | null;
+  recent: RecentFile[];
   newDocument: () => void;
   openDocument: (only?: "document" | "word") => void;
+  openRecent: (path: string) => void;
   save: () => void;
-  saveAs: () => void;
+  saveAs: (kind?: "document" | "word") => void;
   exportWord: () => void;
 }
 
@@ -126,23 +135,32 @@ export function Backstage({ doc, setup, pages, onClose }: BackstageProps) {
 
           {page === "open" && (
             <Section title="Öffnen">
-              <Option icon={FolderOpen} title="Dokument öffnen" text="Öffnet eine Schreiber-Datei (.schreiber) oder ein Word-Dokument (.docx)." shortcut="Strg+O" onClick={run(() => doc.openDocument())} />
-              <Option icon={FileType} title="Word-Dokument öffnen" text="Liest eine .docx-Datei ein, um darin weiterzuschreiben." onClick={run(() => doc.openDocument("word"))} />
+              <Option icon={FolderOpen} title="Dokument öffnen" text="Öffnet ein Word-Dokument (.docx) oder eine Schreiber-Datei (.schreiber)." shortcut="Strg+O" onClick={run(() => doc.openDocument())} />
               <Heading>Zuletzt verwendet</Heading>
-              <Empty>Hier erscheinen die zuletzt geöffneten Dokumente, sobald die Liste programmiert ist.</Empty>
+              {doc.recent.length === 0 && <Empty>Noch nichts. Hier stehen die Dokumente, die du geöffnet oder gespeichert hast.</Empty>}
+              {doc.recent.map((file) => (
+                <Option
+                  key={file.path}
+                  icon={isWordPath(file.path) ? FileType : FileText}
+                  title={documentNameOf(file.path)}
+                  text={`${file.path} · ${new Date(file.usedAt).toLocaleDateString("de-CH", { dateStyle: "medium" })}`}
+                  onClick={run(() => doc.openRecent(file.path))}
+                />
+              ))}
             </Section>
           )}
 
           {page === "saveas" && (
             <Section title="Speichern unter">
-              <Option icon={SaveAll} title="Schreiber-Dokument" text="Speichert als .schreiber an einem Ort deiner Wahl." shortcut="Strg+Umschalt+S" onClick={run(doc.saveAs)} />
+              <Option icon={SaveAll} title="Word-Dokument (.docx)" text="Zum Weitergeben und Weiterarbeiten in Word." shortcut="Strg+Umschalt+S" onClick={run(() => doc.saveAs("word"))} />
+              <Option icon={FileText} title="Schreiber-Dokument (.schreiber)" text="Das eigene Format von Schreiber; Word kann es nicht öffnen." onClick={run(() => doc.saveAs("document"))} />
               <Option icon={LayoutTemplate} title="Als Vorlage speichern" text="Macht aus dem Dokument eine wiederverwendbare Vorlage." soon />
             </Section>
           )}
 
           {page === "export" && (
             <Section title="Exportieren">
-              <Option icon={FileDown} title="Als Word-Dokument (.docx)" text="Die Datei sieht in Word genauso aus wie hier." onClick={run(doc.exportWord)} />
+              <Option icon={FileDown} title="Kopie als Word-Dokument (.docx)" text="Legt eine Kopie ab; du arbeitest an der bisherigen Datei weiter." onClick={run(doc.exportWord)} />
               <Option icon={FileText} title="Als PDF" text="Fertige Seiten zum Weitergeben und Drucken." soon />
               <Option icon={FileType} title="Als reiner Text (.txt)" text="Nur der Text, ohne Formatierung." soon />
             </Section>
@@ -178,7 +196,10 @@ function InfoPage({ doc, setup, pages }: { doc: BackstageDocument; setup: PageSe
       </div>
       <dl className="bs-facts">
         <Fact label="Speicherort" value={doc.path ?? "Noch nicht gespeichert"} />
-        <Fact label="Format" value="Schreiber-Dokument (.schreiber)" />
+        <Fact label="Format" value={!doc.path ? "Noch keines" : isWordPath(doc.path) ? "Word-Dokument (.docx)" : "Schreiber-Dokument (.schreiber)"} />
+        {doc.word && doc.word.path !== doc.path && <Fact label="Geöffnet aus" value={doc.word.path} />}
+        {doc.word?.backup && <Fact label="Original gesichert unter" value={doc.word.backup} />}
+        {!!doc.word?.losses.length && <Fact label="Nicht übernommen" value={doc.word.losses.join(", ")} />}
         <Fact label="Seiten" value={String(pages)} />
         <Fact label="Papierformat" value={isA4 ? "A4 (21 × 29,7 cm)" : "Benutzerdefiniert"} />
         <Fact label="Titel, Autor, Stichwörter" value="Folgt" soon />
@@ -216,7 +237,13 @@ function OptionsPage() {
 
       <Heading>Schreiben</Heading>
       <Setting title="Standardschrift" sub="Schrift und Größe für neue Dokumente" value="Calibri 11" />
-      <Setting title="Automatisch speichern" sub="Sichert das Dokument regelmäßig im Hintergrund" value="Aus" />
+      <div className="bs-setting">
+        <div className="bs-setting-text">
+          <div className="bs-setting-title">Automatisch sichern</div>
+          <div className="bs-setting-sub">Ungespeicherte Arbeit wird nebenher gesichert und nach einem Absturz angeboten. Die Datei selbst ändert erst „Speichern“.</div>
+        </div>
+        <span className="bs-setting-value">{`Alle ${AUTOSAVE_SECONDS} Sekunden`}</span>
+      </div>
       <Setting title="Rechtschreibung" sub="Sprache und Prüfung beim Schreiben" value="Deutsch" />
       <Setting title="Maßeinheit" sub="Für Ränder und Abstände" value="Zentimeter" />
     </Section>

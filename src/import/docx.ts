@@ -483,6 +483,8 @@ const FLAGS: [string, string][] = [
   ["imageInPart", "Bilder in Kopf- und Fußzeile"],
   ["floating", "Frei positionierte Bilder (sie stehen jetzt im Text)"],
   ["columnbreak", "Spaltenumbrüche"],
+  ["columns", "Spaltensatz (der Text steht in einer Spalte)"],
+  ["fields", "Felder wie Datum oder Querverweis (sie sind jetzt fester Text)"],
   ["sections", "Mehrere Abschnitte (es gelten die Seitenmaße des letzten)"],
   ["tabs", "Tabulatoren (sie werden zu Leerzeichen)"],
   ["numbering", "Nummerierung einzelner Überschriften, die von ihrer Formatvorlage abweicht (der Editor nummeriert alle Überschriften einer Vorlage gleich)"],
@@ -1173,7 +1175,10 @@ class Importer {
           }
           if (kind === "page" || kind === "pages") {
             if (this.visible) this.fieldNode(kind, c, w);
-          } else if (kind === "other") this.inlineChildren(c.children, w, attrs);
+          } else if (kind === "other") {
+            this.flagField(c.attrs["w:instr"] ?? "");
+            this.inlineChildren(c.children, w, attrs);
+          }
           break;
         }
         case "w:commentRangeStart":
@@ -1184,6 +1189,11 @@ class Importer {
           break;
       }
     }
+  }
+
+  /** Ein Feld, von dem nur das zuletzt berechnete Ergebnis bleibt. Verknüpfungen werden als Hyperlinks gemeldet. */
+  private flagField(instr: string) {
+    this.flags.add(/^\s*HYPERLINK/i.test(instr) ? "links" : "fields");
   }
 
   private classify(instr: string): FieldState["kind"] {
@@ -1270,6 +1280,7 @@ class Importer {
             const top = this.fields[this.fields.length - 1];
             if (top) {
               top.phase = "result";
+              if (top.kind === "other") this.flagField(top.instr);
               // Seitenzahl und Seitenanzahl: das Feld selbst, nicht sein zwischengespeichertes Ergebnis
               if ((top.kind === "page" || top.kind === "pages") && this.fields.slice(0, -1).every((f) => f.phase === "result" && f.kind === "other")) this.fieldNode(top.kind, r, w);
             }
@@ -1676,6 +1687,7 @@ export async function importDocx(input: Uint8Array): Promise<ImportedDocument> {
     if (candidate.width - candidate.marginLeft - candidate.marginRight >= 720 && candidate.height - candidate.marginTop - candidate.marginBottom >= 720) page = candidate;
   }
   imp.setPage(page);
+  if (Number(el(sectPr, "w:cols")?.attrs["w:num"]) > 1) imp.flags.add("columns");
   const sections = els(body, "w:p").filter((p) => el(el(p, "w:pPr"), "w:sectPr")).length;
   if (sections > 0) imp.flags.add("sections");
 

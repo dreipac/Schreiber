@@ -259,6 +259,18 @@ describe("Word-Import: Ablauf eines Rundlaufs mit dem Export", () => {
 });
 
 describe("Word-Import: Dateien, wie Word sie schreibt", () => {
+  it("meldet Felder und Spaltensatz, weil sie beim Speichern verloren gingen", async () => {
+    const fld = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+    const bytes = await makeDocx({
+      body:
+        `<w:p>${fld("begin")}<w:r><w:instrText> DATE </w:instrText></w:r>${fld("separate")}<w:r><w:t>27.12.2026</w:t></w:r>${fld("end")}</w:p>` +
+        `<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/><w:cols w:num="2"/></w:sectPr>`,
+    });
+    const r = await importDocx(bytes);
+    expect(r.content.content![0].content).toEqual([{ type: "text", text: "27.12.2026" }]);
+    expect(r.warnings.join("\n")).toMatch(/Spaltensatz[\s\S]*Felder|Felder[\s\S]*Spaltensatz/);
+  });
+
   it("liest Überschriften aus Vorlagen mit Gliederungsebene und Schrift aus dem Design", async () => {
     const bytes = await makeDocx({
       theme: "Calibri",

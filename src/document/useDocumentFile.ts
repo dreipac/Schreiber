@@ -5,10 +5,15 @@ import { EMPTY_DOCUMENT, loadDocument } from "../editor/loadDocument";
 import { EMPTY_HEADER_FOOTER, type HeaderFooter } from "../editor/headerFooter";
 import { DEFAULT_PAGE_SETUP, type PageSetup } from "../editor/page";
 import { DEFAULT_STYLES, sameStyles, type DocStyles } from "../editor/styles";
-import { askSavePath, decodeText, encodeText, inTauri, openFile, writeFileBytes, type FileKind } from "./files";
-import { DocumentFormatError, FILE_EXTENSION, documentNameOf, parseDocument, serializeDocument } from "./format";
+import { askSavePath, backupFile, decodeText, encodeText, inTauri, openFile, readFileAt, writeFileBytes, type FileKind, type OpenedFile } from "./files";
+import { DocumentFormatError, documentNameOf, parseDocument, serializeDocument, type DocumentData } from "./format";
+import { loadRecent, storeRecent, withRecent, withoutRecent, type RecentFile } from "./recent";
+import { clearRecovery, orphanedRecoveries, removeRecovery, writeRecovery, type WordOrigin } from "./recovery";
+import { copyPathOf, isWordPath, withExtension } from "./saving";
 
 export const UNTITLED = "Unbenanntes Dokument";
+/** So oft wird ein ungespeicherter Stand gesichert */
+export const AUTOSAVE_SECONDS = 10;
 
 export interface Question {
   title: string;
@@ -29,43 +34,61 @@ interface Options {
 const samePage = (a: PageSetup, b: PageSetup) =>
   a.width === b.width && a.height === b.height && a.marginTop === b.marginTop && a.marginRight === b.marginRight && a.marginBottom === b.marginBottom && a.marginLeft === b.marginLeft;
 
-/** Pfad mit anderer Endung: "/a/Brief.schreiber" → "/a/Brief.docx"; ohne Endung wird sie angehängt */
-function withExtension(path: string, ext: string): string {
-  return path.replace(/\.(schreiber|docx)$/i, "") + `.${ext}`;
+const fileNameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
+
+const lossList = (losses: string[]) => losses.map((w) => `• ${w}`).join("\n");
+
+/** Die Bytes des Dokuments in dem Format, das die Endung des Ziels verlangt */
+async function fileBytes(target: string, data: DocumentData): Promise<Uint8Array> {
+  if (!isWordPath(target)) return encodeText(serializeDocument(data));
+  const { buildDocx } = await import("../export/docx");
+  return buildDocx(data.content, data.page, { title: documentNameOf(target), headerFooter: data.headerFooter, styles: data.styles });
 }
 
 /**
  * Das geöffnete Dokument: Name, Pfad, ungespeicherte Änderungen, und die Befehle Neu, Öffnen, Speichern, Speichern unter
- * und Export als Word. Wer ungespeicherte Änderungen verwerfen würde, wird vorher gefragt.
+ * und Export als Word. Word-Dateien (.docx) sind das Hauptformat: Eine geöffnete wird wieder als .docx gespeichert. Ging
+ * beim Öffnen etwas verloren, wird nicht ungefragt in das Original geschrieben, sondern eine Kopie angelegt; und vor dem
+ * ersten Überschreiben eines Originals wird es gesichert. Wer ungespeicherte Änderungen verwerfen würde, wird vorher
+ * gefragt; bis dahin sichert das Programm den Stand selbst (recovery.ts).
  */
 export function useDocumentFile({ editor, setup, setSetup, headerFooter, setHeaderFooter, styles, setStyles }: Options) {
   const [path, setPath] = useState<string | null>(null);
   const [name, setName] = useState(UNTITLED);
-  /** Pfad der Word-Datei, aus der das Dokument stammt; nur als Vorschlag für Speichern unter (gespeichert wird nie in sie) */
-  const [source, setSource] = useState<string | null>(null);
+  /** Die Word-Datei, aus der das Dokument stammt */
+  const [word, setWord] = useState<WordOrigin | null>(null);
   const [docDirty, setDocDirty] = useState(false);
   const [savedSetup, setSavedSetup] = useState<PageSetup>(DEFAULT_PAGE_SETUP);
   const [savedStyles, setSavedStyles] = useState<DocStyles>(DEFAULT_STYLES);
   const [savedHf, setSavedHf] = useState<string>(() => JSON.stringify(EMPTY_HEADER_FOOTER));
   const [question, setQuestion] = useState<Question | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [recent, setRecent] = useState<RecentFile[]>(loadRecent);
   const busy = useRef(false);
 
   const hfJson = JSON.stringify(headerFooter);
   const dirty = docDirty || !samePage(setup, savedSetup) || hfJson !== savedHf || !sameStyles(styles, savedStyles);
-  const dirtyRef = useRef(dirty);
-  dirtyRef.current = dirty;
-  const setupRef = useRef(setup);
-  setupRef.current = setup;
-  const hfRef = useRef(headerFooter);
-  hfRef.current = headerFooter;
-  const stylesRef = useRef(styles);
-  stylesRef.current = styles;
+  // Was die Befehle brauchen, immer im neuesten Stand (auch mitten in einem Ablauf mit Rückfragen)
+  const current = useRef({ dirty, setup, headerFooter, styles, path, name, word });
+  Object.assign(current.current, { dirty, setup, headerFooter, styles });
+  /** Zählt die Änderungen am Text */
+  const revision = useRef(0);
+
+  /** Datei, Name und Herkunft zusammen setzen: für die Anzeige und sofort für die nächsten Schritte */
+  const identify = useCallback((next: { path: string | null; name: string; word: WordOrigin | null }) => {
+    Object.assign(current.current, next);
+    setPath(next.path);
+    setName(next.name);
+    setWord(next.word);
+  }, []);
 
   // Jede Änderung am Text macht das Dokument "ungespeichert"
   useEffect(() => {
     if (!editor) return;
-    const onUpdate = () => setDocDirty(true);
+    const onUpdate = () => {
+      revision.current++;
+      setDocDirty(true);
+    };
     editor.on("update", onUpdate);
     return () => void editor.off("update", onUpdate);
   }, [editor]);
@@ -98,43 +121,121 @@ export function useDocumentFile({ editor, setup, setSetup, headerFooter, setHead
     return ask({ title, message, choices: [{ id: "ok", label: "OK", primary: true }] });
   }, [ask]);
 
-  const writeDocument = useCallback(
+  const remember = useCallback((file: string) => {
+    // Im Browser gibt es keine Pfade, die sich wieder öffnen ließen
+    if (!inTauri) return;
+    const next = withRecent(loadRecent(), file, Date.now());
+    storeRecent(next);
+    setRecent(next);
+  }, []);
+
+  const forget = useCallback((file: string) => {
+    const next = withoutRecent(loadRecent(), file);
+    storeRecent(next);
+    setRecent(next);
+  }, []);
+
+  /** Das Dokument, wie es gerade ist */
+  const snapshotData = useCallback(
+    (): DocumentData => ({ content: editor!.getJSON(), page: current.current.setup, headerFooter: current.current.headerFooter, styles: current.current.styles }),
+    [editor],
+  );
+
+  // ---- Speichern
+
+  /** Nacheinander, nie zwei zugleich in dieselbe Datei */
+  const writing = useRef<Promise<unknown>>(Promise.resolve());
+
+  const writeNow = useCallback(
     async (target: string): Promise<boolean> => {
       if (!editor) return false;
+      const rev = revision.current;
+      const data = snapshotData();
+      let origin = current.current.word;
       try {
-        const text = serializeDocument({ content: editor.getJSON(), page: setupRef.current, headerFooter: hfRef.current, styles: stylesRef.current });
-        await writeFileBytes(target, encodeText(text));
+        const bytes = await fileBytes(target, data);
+        // Ein Original aus Word wird vor dem ersten Überschreiben gesichert; scheitert das, wird nicht gespeichert
+        if (origin && origin.path === target && !origin.backup) origin = { ...origin, backup: await backupFile(target) };
+        await writeFileBytes(target, bytes);
       } catch (e) {
         await fail("Speichern nicht möglich", e);
         return false;
       }
-      setPath(target);
-      setSource(null);
-      setName(documentNameOf(target));
-      setDocDirty(false);
-      setSavedSetup(setupRef.current);
-      setSavedHf(JSON.stringify(hfRef.current));
-      setSavedStyles(stylesRef.current);
-      notify(`Gespeichert: ${documentNameOf(target)}`);
+      identify({ path: target, name: documentNameOf(target), word: origin });
+      setSavedSetup(data.page);
+      setSavedHf(JSON.stringify(data.headerFooter));
+      setSavedStyles(data.styles);
+      // Was während des Schreibens dazukam, ist noch nicht gespeichert
+      if (revision.current === rev) {
+        setDocDirty(false);
+        await clearRecovery();
+      }
+      remember(target);
+      notify(`Gespeichert: ${fileNameOf(target)}`);
       return true;
     },
-    [editor, fail, notify],
+    [editor, snapshotData, identify, fail, remember, notify],
   );
 
-  const saveAs = useCallback(async (): Promise<boolean> => {
-    const suggestion = withExtension(path ?? source ?? name, FILE_EXTENSION);
-    const target = await askSavePath(suggestion, "document");
-    return target ? writeDocument(target) : false;
-  }, [path, source, name, writeDocument]);
+  const write = useCallback(
+    (target: string) => {
+      const next = writing.current.then(() => writeNow(target));
+      writing.current = next.catch(() => undefined);
+      return next;
+    },
+    [writeNow],
+  );
 
-  const save = useCallback(async (): Promise<boolean> => (path && inTauri ? writeDocument(path) : saveAs()), [path, saveAs, writeDocument]);
+  const saveAsRef = useRef<(kind?: FileKind) => Promise<boolean>>(async () => false);
+
+  /** Speichert in diese Datei; ist es ein Original, bei dem etwas verloren ginge, wird vorher gefragt */
+  const saveTo = useCallback(
+    async (target: string): Promise<boolean> => {
+      const origin = current.current.word;
+      if (origin && origin.path === target && origin.losses.length && !origin.confirmed) {
+        const choice = await ask({
+          title: "Original überschreiben?",
+          message: `In „${fileNameOf(target)}“ steht Inhalt, den Schreiber nicht kennt. Beim Überschreiben geht er verloren:\n\n${lossList(origin.losses)}\n\nDas Original wird vorher gesichert.`,
+          choices: [
+            { id: "copy", label: "Als Kopie speichern", primary: true },
+            { id: "overwrite", label: "Überschreiben" },
+            { id: "cancel", label: "Abbrechen" },
+          ],
+        });
+        if (choice === "copy") return saveAsRef.current();
+        if (choice !== "overwrite") return false;
+        identify({ path: current.current.path, name: current.current.name, word: { ...origin, confirmed: true } });
+      }
+      return write(target);
+    },
+    [ask, identify, write],
+  );
+
+  const saveAs = useCallback(
+    async (kind?: FileKind): Promise<boolean> => {
+      const { path, word, name } = current.current;
+      // Vorschlag: neben dem bisherigen; ein Original aus Word mit Verlusten bekommt den Namen einer Kopie
+      const base = path ?? (word ? (word.losses.length ? copyPathOf(word.path) : word.path) : name);
+      const kinds: FileKind[] = kind ? [kind] : ["word", "document"];
+      const ext = kind === "document" || (!kind && /\.schreiber$/i.test(base)) ? "schreiber" : "docx";
+      const target = await askSavePath(withExtension(base, ext), kinds);
+      return target ? saveTo(target) : false;
+    },
+    [saveTo],
+  );
+  saveAsRef.current = saveAs;
+
+  const save = useCallback(async (): Promise<boolean> => {
+    const { path } = current.current;
+    return path && inTauri ? saveTo(path) : saveAs();
+  }, [saveAs, saveTo]);
 
   /** Darf das aktuelle Dokument verlassen werden? Fragt nach, wenn es ungespeicherte Änderungen hat. */
   const confirmLeave = useCallback(async (): Promise<boolean> => {
-    if (!dirtyRef.current) return true;
+    if (!current.current.dirty) return true;
     const choice = await ask({
       title: "Änderungen speichern?",
-      message: `„${name}“ hat Änderungen, die noch nicht gespeichert sind.`,
+      message: `„${current.current.name}“ hat Änderungen, die noch nicht gespeichert sind.`,
       choices: [
         { id: "save", label: "Speichern", primary: true },
         { id: "discard", label: "Nicht speichern" },
@@ -142,23 +243,29 @@ export function useDocumentFile({ editor, setup, setSetup, headerFooter, setHead
       ],
     });
     if (choice === "save") return save();
-    return choice === "discard";
-  }, [ask, name, save]);
+    if (choice !== "discard") return false;
+    await clearRecovery();
+    return true;
+  }, [ask, save]);
+
+  // ---- Öffnen
+
+  /** Was zuletzt gesichert wurde, damit ein unveränderter Stand nicht noch einmal geschrieben wird */
+  const secured = useRef("");
 
   const reset = useCallback(
-    (nextPath: string | null, nextName: string, nextSetup: PageSetup, nextHf: HeaderFooter, nextStyles: DocStyles, nextSource: string | null = null) => {
-      setPath(nextPath);
-      setSource(nextSource);
-      setName(nextName);
-      setSetup(nextSetup);
-      setSavedSetup(nextSetup);
-      setHeaderFooter(nextHf);
-      setSavedHf(JSON.stringify(nextHf));
-      setStyles(nextStyles);
-      setSavedStyles(nextStyles);
+    (next: { path: string | null; name: string; word: WordOrigin | null }, data: Omit<DocumentData, "content">) => {
+      identify(next);
+      setSetup(data.page);
+      setSavedSetup(data.page);
+      setHeaderFooter(data.headerFooter);
+      setSavedHf(JSON.stringify(data.headerFooter));
+      setStyles(data.styles);
+      setSavedStyles(data.styles);
       setDocDirty(false);
+      secured.current = "";
     },
-    [setSetup, setHeaderFooter, setStyles],
+    [identify, setSetup, setHeaderFooter, setStyles],
   );
 
   const newDocument = useCallback(async () => {
@@ -167,93 +274,192 @@ export function useDocumentFile({ editor, setup, setSetup, headerFooter, setHead
     try {
       if (!(await confirmLeave())) return;
       loadDocument(editor, EMPTY_DOCUMENT);
-      reset(null, UNTITLED, DEFAULT_PAGE_SETUP, EMPTY_HEADER_FOOTER, DEFAULT_STYLES);
+      reset({ path: null, name: UNTITLED, word: null }, { page: DEFAULT_PAGE_SETUP, headerFooter: EMPTY_HEADER_FOOTER, styles: DEFAULT_STYLES });
       editor.commands.focus("start");
     } finally {
       busy.current = false;
     }
   }, [editor, confirmLeave, reset]);
 
-  const openDocument = useCallback(
-    async (only?: FileKind) => {
+  /** Lädt eine gelesene Datei in den Editor */
+  const show = useCallback(
+    async (opened: OpenedFile) => {
+      if (!editor) return;
+      // Word-Datei: Endung .docx, oder ein ZIP ("PK") ohne bekannte Endung
+      const isWord = isWordPath(opened.path) || (!/\.schreiber$/i.test(opened.path) && opened.bytes[0] === 0x50 && opened.bytes[1] === 0x4b);
+      if (isWord) {
+        notify("Word-Datei wird gelesen …");
+        let imported;
+        try {
+          const { importDocx } = await import("../import/docx");
+          imported = await importDocx(opened.bytes);
+          loadDocument(editor, imported.content);
+        } catch (e) {
+          setStatus(null);
+          await fail("Die Word-Datei lässt sich nicht öffnen", e instanceof DocumentFormatError ? e : new Error(`Der Inhalt passt nicht zum Aufbau von Schreiber-Dokumenten (${(e as Error).message}).`));
+          return;
+        }
+        const losses = imported.warnings;
+        const origin: WordOrigin = { path: opened.path, losses, backup: null, confirmed: false };
+        // Ohne Verluste schreibt Speichern wieder in die Datei; sonst fragt es nach einem Namen für eine Kopie
+        reset({ path: losses.length ? null : opened.path, name: documentNameOf(opened.path), word: origin }, imported);
+        editor.commands.focus("start");
+        remember(opened.path);
+        notify(`Word-Dokument geöffnet: ${documentNameOf(opened.path)}`);
+        if (losses.length) {
+          await ask({
+            title: "Nicht alles wurde übernommen",
+            message: `Das Word-Dokument enthält Dinge, die Schreiber noch nicht kennt:\n\n${lossList(losses)}\n\nDie Word-Datei bleibt unverändert: Beim Speichern legt Schreiber eine Kopie an.`,
+            choices: [{ id: "ok", label: "OK", primary: true }],
+          });
+        }
+        return;
+      }
+
+      try {
+        const data = parseDocument(decodeText(opened.bytes));
+        loadDocument(editor, data.content);
+        reset({ path: opened.path, name: documentNameOf(opened.path), word: null }, data);
+        editor.commands.focus("start");
+        remember(opened.path);
+      } catch (e) {
+        await fail("Die Datei lässt sich nicht öffnen", e instanceof DocumentFormatError ? e : new Error("Der Inhalt der Datei passt nicht zum Aufbau von Schreiber-Dokumenten."));
+      }
+    },
+    [editor, fail, reset, ask, notify, remember],
+  );
+
+  const openWith = useCallback(
+    async (read: () => Promise<OpenedFile | null>, onFail?: () => void) => {
       if (!editor || busy.current) return;
       busy.current = true;
       try {
         if (!(await confirmLeave())) return;
         let opened;
         try {
-          opened = await openFile(only ? [only] : ["document", "word"]);
+          opened = await read();
         } catch (e) {
+          onFail?.();
           await fail("Öffnen nicht möglich", e);
           return;
         }
-        if (!opened) return;
-
-        // Word-Datei: Endung .docx, oder ein ZIP ("PK") ohne bekannte Endung
-        const isWord = /\.docx$/i.test(opened.path) || (!/\.schreiber$/i.test(opened.path) && opened.bytes[0] === 0x50 && opened.bytes[1] === 0x4b);
-        if (isWord) {
-          notify("Word-Datei wird gelesen …");
-          let imported;
-          try {
-            const { importDocx } = await import("../import/docx");
-            imported = await importDocx(opened.bytes);
-            loadDocument(editor, imported.content);
-          } catch (e) {
-            setStatus(null);
-            await fail("Die Word-Datei lässt sich nicht öffnen", e instanceof DocumentFormatError ? e : new Error(`Der Inhalt passt nicht zum Aufbau von Schreiber-Dokumenten (${(e as Error).message}).`));
-            return;
-          }
-          // Das Dokument ist neu und noch nicht als Schreiber-Datei gespeichert: die Word-Datei bleibt unangetastet
-          reset(null, documentNameOf(opened.path), imported.page, imported.headerFooter, imported.styles, opened.path);
-          setDocDirty(true);
-          editor.commands.focus("start");
-          notify(`Word-Dokument geöffnet: ${documentNameOf(opened.path)}`);
-          if (imported.warnings.length) {
-            await ask({
-              title: "Nicht alles wurde übernommen",
-              message: `Das Word-Dokument enthält Dinge, die Schreiber noch nicht kennt:\n\n${imported.warnings.map((w) => `• ${w}`).join("\n")}\n\nDie Word-Datei selbst bleibt unverändert. Gespeichert wird als neues Schreiber-Dokument.`,
-              choices: [{ id: "ok", label: "OK", primary: true }],
-            });
-          }
-          return;
-        }
-
-        try {
-          const data = parseDocument(decodeText(opened.bytes));
-          loadDocument(editor, data.content);
-          reset(opened.path, documentNameOf(opened.path), data.page, data.headerFooter, data.styles);
-          editor.commands.focus("start");
-        } catch (e) {
-          await fail("Die Datei lässt sich nicht öffnen", e instanceof DocumentFormatError ? e : new Error("Der Inhalt der Datei passt nicht zum Aufbau von Schreiber-Dokumenten."));
-        }
+        if (opened) await show(opened);
       } finally {
         busy.current = false;
       }
     },
-    [editor, confirmLeave, fail, reset, ask, notify],
+    [editor, confirmLeave, fail, show],
   );
 
+  const openDocument = useCallback((only?: FileKind) => openWith(() => openFile(only ? [only] : ["word", "document"])), [openWith]);
+
+  /** Ein Eintrag aus "Zuletzt verwendet"; lässt er sich nicht lesen (gelöscht, verschoben), fliegt er aus der Liste */
+  const openRecent = useCallback((file: string) => openWith(() => readFileAt(file), () => forget(file)), [openWith, forget]);
+
+  /** Eine Kopie als Word-Datei; das Dokument bleibt an seiner bisherigen Datei */
   const exportWord = useCallback(async () => {
     if (!editor || busy.current) return;
     busy.current = true;
     try {
-      const target = await askSavePath(withExtension(path ?? source ?? name, "docx"), "word");
+      const { path, name, word } = current.current;
+      const base = path ?? word?.path ?? name;
+      const target = await askSavePath(isWordPath(base) ? `${base.replace(/\.docx$/i, "")} (Kopie).docx` : withExtension(base, "docx"), ["word"]);
       if (!target) return;
+      // Wer dabei die Datei des Dokuments oder das Original wählt, speichert: mit Rückfrage und Sicherung
+      if (target === path || target === word?.path) {
+        await saveTo(target);
+        return;
+      }
       notify("Word-Datei wird erstellt …");
       try {
-        const { buildDocx } = await import("../export/docx");
-        const bytes = await buildDocx(editor.getJSON(), setupRef.current, { title: name, headerFooter: hfRef.current, styles: stylesRef.current });
-        await writeFileBytes(target, bytes);
+        await writeFileBytes(target, await fileBytes(target, snapshotData()));
       } catch (e) {
         setStatus(null);
         await fail("Export nicht möglich", e);
         return;
       }
-      notify(`Als Word exportiert: ${documentNameOf(target)}.docx`);
+      notify(`Als Word exportiert: ${fileNameOf(target)}`);
     } finally {
       busy.current = false;
     }
-  }, [editor, path, source, name, notify, fail]);
+  }, [editor, saveTo, snapshotData, notify, fail]);
+
+  // ---- Automatisches Sichern und Wiederherstellen
+
+  const secure = useCallback(async () => {
+    const { dirty, setup, headerFooter, styles, path, name, word } = current.current;
+    if (!editor || editor.isDestroyed || !dirty) return;
+    const key = JSON.stringify([revision.current, setup, headerFooter, styles, path]);
+    if (key === secured.current) return;
+    try {
+      await writeRecovery({ name, path, word, savedAt: Date.now(), document: serializeDocument(snapshotData()) });
+      secured.current = key;
+      // inzwischen gespeichert oder verworfen: der Stand wird nicht mehr gebraucht
+      if (!current.current.dirty) await clearRecovery();
+    } catch (e) {
+      console.warn(e);
+      notify("Automatisches Sichern nicht möglich");
+    }
+  }, [editor, snapshotData, notify]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => void secure(), AUTOSAVE_SECONDS * 1000);
+    const onBlur = () => void secure();
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [secure]);
+
+  // Ist wieder alles gespeichert (etwa Ränder zurückgestellt), braucht es den gesicherten Stand nicht mehr
+  const wasDirty = useRef(false);
+  useEffect(() => {
+    if (wasDirty.current && !dirty) {
+      secured.current = "";
+      void clearRecovery();
+    }
+    wasDirty.current = dirty;
+  }, [dirty]);
+
+  const offered = useRef(false);
+  useEffect(() => {
+    if (!editor || offered.current) return;
+    offered.current = true;
+    void (async () => {
+      busy.current = true;
+      try {
+        for (const { file, entry } of await orphanedRecoveries()) {
+          const when = new Date(entry.savedAt).toLocaleString("de-CH", { dateStyle: "medium", timeStyle: "short" });
+          const choice = await ask({
+            title: "Nicht gespeicherte Arbeit gefunden",
+            message: `„${entry.name}“ wurde nicht gespeichert, bevor Schreiber beendet wurde. Automatisch gesichert: ${when}.`,
+            choices: [
+              { id: "restore", label: "Wiederherstellen", primary: true },
+              { id: "discard", label: "Verwerfen" },
+              { id: "later", label: "Später" },
+            ],
+          });
+          if (choice === "discard") await removeRecovery(file);
+          if (choice !== "restore") continue;
+          const data = parseDocument(entry.document);
+          loadDocument(editor, data.content);
+          reset({ path: entry.path, name: entry.name, word: entry.word }, data);
+          current.current.dirty = true;
+          setDocDirty(true);
+          // erst den neuen Stand sichern, dann den alten löschen
+          await writeRecovery(entry);
+          await removeRecovery(file);
+          editor.commands.focus("start");
+          break;
+        }
+      } catch (e) {
+        await fail("Wiederherstellen nicht möglich", e);
+      } finally {
+        busy.current = false;
+      }
+    })();
+  }, [editor, ask, reset, fail]);
 
   // Tastenkürzel wie in Word
   useEffect(() => {
@@ -262,7 +468,8 @@ export function useDocumentFile({ editor, setup, setSetup, headerFooter, setHead
       const key = e.key.toLowerCase();
       const run = (fn: () => void) => {
         e.preventDefault();
-        fn();
+        // Während eine Rückfrage offen ist, würde ein zweiter Ablauf sie verdrängen
+        if (!questionRef.current) fn();
       };
       if (key === "s") run(() => void (e.shiftKey ? saveAs() : save()));
       else if (key === "o" && !e.shiftKey) run(() => void openDocument());
@@ -278,19 +485,19 @@ export function useDocumentFile({ editor, setup, setSetup, headerFooter, setHead
   useEffect(() => {
     if (!inTauri) {
       const warn = (e: BeforeUnloadEvent) => {
-        if (dirtyRef.current) e.preventDefault();
+        if (current.current.dirty) e.preventDefault();
       };
       window.addEventListener("beforeunload", warn);
       return () => window.removeEventListener("beforeunload", warn);
     }
     const win = getCurrentWindow();
     const unlisten = win.onCloseRequested(async (event) => {
-      if (!dirtyRef.current) return;
+      if (!current.current.dirty) return;
       event.preventDefault();
       if (await confirmLeaveRef.current()) await win.destroy();
     });
     return () => void unlisten.then((off) => off());
   }, []);
 
-  return { name, path, dirty, status, question, answer, newDocument, openDocument, save, saveAs, exportWord, fail };
+  return { name, path, word, dirty, status, recent, question, answer, newDocument, openDocument, openRecent, save, saveAs, exportWord, fail };
 }
