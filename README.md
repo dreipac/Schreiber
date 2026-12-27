@@ -31,12 +31,26 @@ Textfarbe gibt es unter Start neben den Schriftknöpfen. Zoom: 50 bis 200 % (Sta
 
 Aus Word kommen auch eigene Abstände und Einzüge einzelner Absätze, Bilder in Tabellen, Tabellen ohne Rahmen, „Erste Seite anders“ (auch im Reiter „Kopf- und Fußzeile“ schaltbar) und verankerte Formen und Linien.
 
-Noch nicht dabei: Suchen und Ersetzen, Drucken und PDF, Links, Textfelder, Diagramme, Gleichungen, Bilder in Kopf- und Fußzeile.
+Suchen und Ersetzen: Strg+F und Strg+H (oder das Suchfeld in der Titelleiste), mit Groß/klein, ganzem Wort und „Alle ersetzen“.
+
+Drucken (Strg+P) und PDF (Datei → Exportieren): je Seite ein Blatt in Papiergröße, so wie der Editor sie zeigt, mit Text als Text.
+
+Rechtschreibung: Falsche Wörter werden beim Schreiben unterstrichen, Vorschläge gibt es mit Rechtsklick. Dafür braucht es `sudo pacman -S hunspell-de` (für Englisch `hunspell-en_us`). Die WebView prüft Text erst, wenn die Schreibmarke dort war: In einem gerade geöffneten Dokument erscheinen die Striche nach und nach.
+
+Noch nicht dabei: Links, Textfelder, Diagramme, Gleichungen, Bilder in Kopf- und Fußzeile.
+
+## Installieren
+
+```bash
+./scripts/install.sh
+```
+
+Baut das Programm und richtet es für den angemeldeten Benutzer ein: Startmenü-Eintrag und „Öffnen mit“ für `.docx` und `.schreiber`. Wer Word-Dateien per Doppelklick in Schreiber öffnen will, wählt es im Dateimanager als Standardprogramm. Nach Änderungen am Code noch einmal ausführen; `./scripts/install.sh --entfernen` nimmt es wieder weg.
 
 ## Voraussetzungen (Arch Linux)
 
 ```bash
-sudo pacman -S --needed nodejs npm rustup webkit2gtk-4.1 gtk3 libsoup3 base-devel librsvg openssl xdotool
+sudo pacman -S --needed nodejs npm rustup webkit2gtk-4.1 gtk3 libsoup3 base-devel librsvg openssl xdotool hunspell-de
 rustup default stable
 ```
 

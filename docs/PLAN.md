@@ -27,7 +27,8 @@ Eine eigenständige Textverarbeitung für Linux im Design des Wissenszentrums. S
 | **2 Speichern und Export** (gebaut, mit LibreOffice verglichen) | Eigenes Format, Öffnen und Speichern, Export als `.docx`, Vergleichstest mit LibreOffice | Die Datei sieht in Word und LibreOffice wie im Editor aus |
 | **3 Tabellen und Bilder** (gebaut, siehe unten) | Tabellen, Bilder, Kopf- und Fußzeile, Seitenzahlen | Ein Angebot oder Bericht funktioniert |
 | **4 Import** (gebaut) | `.docx` öffnen und weiterbearbeiten | Eine Word-Datei lässt sich öffnen und wieder exportieren |
-| **Später** | PDF-Export, Vorlagen, Inhaltsverzeichnis, Kommentare, Änderungen nachverfolgen | nur bei Bedarf |
+| **5 Büroalltag** (gebaut, siehe unten) | Drucken und PDF, Suchen und Ersetzen, Rechtschreibung, Startmenü | Damit lässt sich im Alltag arbeiten |
+| **Später** | Vorlagen, Inhaltsverzeichnis, Kommentare, Änderungen nachverfolgen | nur bei Bedarf |
 
 ## Phase 1: wie die Seiten funktionieren
 
@@ -78,6 +79,10 @@ Was dafür im Editor nötig war (alles in `editor.css`, `ParagraphMark.ts`, `Pag
 1. **Festes Seitenmodell:** A4, feste Ränder, Seitenumbrüche im Editor. TipTap bringt das nicht mit, wir bauen es mit CSS und einer Umbruch-Logik.
 2. **Schriften:** Calibri und Arial gibt es unter Linux nicht. Wir nehmen Carlito und Liberation Sans, die dieselben Maße haben, damit Zeilen an denselben Stellen umbrechen. Die Schriften werden mit der App ausgeliefert.
 3. **Vergleichstest:** `.docx` → LibreOffice (headless) → PDF → Vergleich mit dem Editor.
+
+## Drucken und PDF
+
+`src/document/print.ts` baut je Seite ein Blatt in Papiergröße, das auf eine Kopie der Seitenfläche blickt; gedruckt wird mit `PrintOperation` von WebKitGTK (`src-tauri/src/desktop.rs`), Ränder 0, Papier in der Größe des Dokuments. So stimmen Umbrüche und Lagen mit dem Editor überein. Zwei Dinge sind dafür nötig: Jedes Blatt ist ein Fenster zum Rollen und die Kopie ein Inline-Block, sonst bricht WebKit beim Drucken selbst noch einmal um und verschiebt die Zeilen an den Seitenenden.
 
 ## Offene Entscheidungen
 
