@@ -546,7 +546,7 @@
   padding: 0 0.35rem;
   border-radius: 3px;
   color: #9aa0a6;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-size: 0.75rem;
   line-height: inherit;
   user-select: none;
