@@ -1,4 +1,5 @@
 mod desktop;
+mod dictionaries;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -180,6 +181,8 @@ fn decode_path(encoded: &str) -> String {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context = tauri::generate_context!();
+    dictionaries::make_available(&context.config().identifier);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -197,10 +200,9 @@ pub fn run() {
             recovery_orphans,
             recovery_remove,
             startup_file,
-            desktop::dictionaries,
             desktop::print_document
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("Schreiber konnte nicht gestartet werden");
 }
 

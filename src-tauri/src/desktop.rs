@@ -9,7 +9,7 @@ use webkit2gtk::{
     ContextMenuAction, ContextMenuExt, ContextMenuItemExt, PrintOperation, PrintOperationExt, PrintOperationResponse, WebContextExt, WebViewExt,
 };
 
-/// Sprachen der Rechtschreibprüfung; geprüft wird mit denen, für die ein Wörterbuch installiert ist
+/// Sprachen der Rechtschreibprüfung; ihre Wörterbücher bringt Schreiber mit (dictionaries.rs)
 const LANGUAGES: [&str; 2] = ["de_CH", "en_US"];
 
 /// Richtet die WebView ein: Rechtschreibprüfung an, und im Rechtsklick-Menü nichts, was nur in einen Browser gehört
@@ -31,21 +31,6 @@ pub fn set_up(window: &tauri::WebviewWindow) -> tauri::Result<()> {
             menu.n_items() == 0
         });
     })
-}
-
-/// Die installierten Hunspell-Wörterbücher, z. B. "de_CH"
-#[tauri::command]
-pub fn dictionaries() -> Vec<String> {
-    let mut found: Vec<String> = ["/usr/share/hunspell", "/usr/share/myspell/dicts"]
-        .iter()
-        .filter_map(|dir| std::fs::read_dir(dir).ok())
-        .flatten()
-        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
-        .filter_map(|name| name.strip_suffix(".dic").map(str::to_owned))
-        .collect();
-    found.sort();
-    found.dedup();
-    found
 }
 
 /// Druckt, was die Seite unter `@media print` zeigt, ohne Ränder auf Papier der Größe `width` × `height` (in Punkt).

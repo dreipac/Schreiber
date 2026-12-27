@@ -35,7 +35,7 @@ Suchen und Ersetzen: Strg+F und Strg+H (oder das Suchfeld in der Titelleiste), m
 
 Drucken (Strg+P) und PDF (Datei → Exportieren): je Seite ein Blatt in Papiergröße, so wie der Editor sie zeigt, mit Text als Text.
 
-Rechtschreibung: Falsche Wörter werden beim Schreiben unterstrichen, Vorschläge gibt es mit Rechtsklick. Dafür braucht es `sudo pacman -S hunspell-de` (für Englisch `hunspell-en_us`). Die WebView prüft Text erst, wenn die Schreibmarke dort war: In einem gerade geöffneten Dokument erscheinen die Striche nach und nach.
+Rechtschreibung: Falsche Wörter werden beim Schreiben unterstrichen, Vorschläge gibt es mit Rechtsklick. Die Wörterbücher für Deutsch (Schweiz) und Englisch bringt Schreiber mit (`src-tauri/dictionaries/`, mit ihren Lizenzen). Die WebView prüft Text erst, wenn die Schreibmarke dort war: In einem gerade geöffneten Dokument erscheinen die Striche nach und nach.
 
 Noch nicht dabei: Links, Textfelder, Diagramme, Gleichungen, Bilder in Kopf- und Fußzeile.
 
@@ -50,7 +50,7 @@ Baut das Programm und richtet es für den angemeldeten Benutzer ein: Startmenü-
 ## Voraussetzungen (Arch Linux)
 
 ```bash
-sudo pacman -S --needed nodejs npm rustup webkit2gtk-4.1 gtk3 libsoup3 base-devel librsvg openssl xdotool hunspell-de
+sudo pacman -S --needed nodejs npm rustup webkit2gtk-4.1 gtk3 libsoup3 base-devel librsvg openssl xdotool
 rustup default stable
 ```
 

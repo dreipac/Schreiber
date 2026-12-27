@@ -14,8 +14,6 @@ import {
   Settings,
   type LucideIcon,
 } from "lucide-react";
-import { invoke } from "@tauri-apps/api/core";
-import { inTauri } from "../../document/files";
 import { useAppTheme } from "../../lib/appTheme";
 import { A4, type PageSetup } from "../../editor/page";
 import { documentNameOf } from "../../document/format";
@@ -247,35 +245,15 @@ function OptionsPage() {
         </div>
         <span className="bs-setting-value">{`Alle ${AUTOSAVE_SECONDS} Sekunden`}</span>
       </div>
-      <SpellingSetting />
+      <div className="bs-setting">
+        <div className="bs-setting-text">
+          <div className="bs-setting-title">Rechtschreibung</div>
+          <div className="bs-setting-sub">Falsch geschriebene Wörter werden unterstrichen; Vorschläge gibt es mit Rechtsklick.</div>
+        </div>
+        <span className="bs-setting-value">Deutsch (Schweiz), Englisch</span>
+      </div>
       <Setting title="Maßeinheit" sub="Für Ränder und Abstände" value="Zentimeter" />
     </Section>
-  );
-}
-
-/** Die Rechtschreibprüfung läuft, sobald ein Wörterbuch installiert ist; hier steht, ob eines da ist */
-function SpellingSetting() {
-  const [installed, setInstalled] = useState<string[] | null>(null);
-  useEffect(() => {
-    if (inTauri) void invoke<string[]>("dictionaries").then(setInstalled, () => setInstalled(null));
-  }, []);
-  const german = installed?.some((d) => d === "de_CH");
-  return (
-    <div className="bs-setting">
-      <div className="bs-setting-text">
-        <div className="bs-setting-title">Rechtschreibung</div>
-        <div className="bs-setting-sub">
-          {installed && !german ? (
-            <>
-              Es fehlt das deutsche Wörterbuch. Im Terminal installieren und Schreiber neu starten: <code>sudo pacman -S hunspell-de</code>
-            </>
-          ) : (
-            "Falsch geschriebene Wörter werden unterstrichen; Vorschläge gibt es mit Rechtsklick."
-          )}
-        </div>
-      </div>
-      <span className="bs-setting-value">{installed && !german ? "Aus" : "Deutsch (Schweiz)"}</span>
-    </div>
   );
 }
 
