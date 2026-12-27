@@ -2,6 +2,7 @@ import { useEditorState, type Editor } from "@tiptap/react";
 import { TableCellsMerge, TableCellsSplit, Trash2 } from "lucide-react";
 import { canSplitCell, cellAtSelection } from "../../editor/table/TableTools";
 import { BorderButton } from "./BorderButton";
+import { CellLayout } from "./CellLayout";
 import { RibbonBigButton, RibbonBigDropdown, RibbonGroup, RibbonRow, RibbonTextButton, useDropdown } from "./RibbonParts";
 import { ShadingButton } from "./ShadingButton";
 import { SizePicker } from "./SizePicker";
@@ -115,6 +116,8 @@ export function TableTab({ editor }: { editor: Editor | null }) {
           <SplitButton editor={editor} disabled={!state.split} />
         </RibbonRow>
       </RibbonGroup>
+
+      <CellLayout editor={editor} />
 
       <RibbonGroup label="Rahmen und Schattierung">
         <div className="rb-row rb-row-big">

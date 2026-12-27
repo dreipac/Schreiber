@@ -1,13 +1,14 @@
 import { Extension } from "@tiptap/core";
+import { DEFAULT_MARGINS, ROW_BORDER, type CellMargins } from "../extensions/Tables";
 import { isHistoryTransaction } from "@tiptap/pm/history";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
+import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { cellAround, CellSelection, isInTable, selectedRect, TableMap } from "@tiptap/pm/tables";
 import { Mapping } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { borderAttrs, edgesFor, presetActive, sideOf, SIDES, type Border, type Line, type Preset, type Side } from "./borders";
-import { columnDrag } from "./columnDrag";
-import { buildTable, canSplitColumns, fitColumns, readGrid, splitCellInGrid, type Grid } from "./grid";
+import { tableDrag } from "./tableDrag";
+import { buildTable, canSplitColumns, distributeColumns, fitColumns, readGrid, setColumnWidths, splitCellInGrid, type Grid } from "./grid";
 
 /**
  * Was Tabellen über TipTap hinaus können wie in Word: Sie bleiben innerhalb der Seitenränder, Zellen lassen sich teilen,
@@ -21,6 +22,16 @@ declare module "@tiptap/core" {
       splitTableCell: (cols: number, rows: number) => ReturnType;
       /** Rahmen der markierten Zellen (oder der Zelle an der Schreibmarke) wie im Menü "Rahmen" von Word */
       setTableBorders: (preset: Preset, pen: Line) => ReturnType;
+      /** Abstände vom Zellrand zum Text für die ganze Tabelle (Twips) */
+      setCellMargins: (margins: CellMargins) => ReturnType;
+      /** Wie die neun Felder "Ausrichtung" in Word: senkrecht an der Zelle, waagrecht an ihren Absätzen */
+      setCellAlignment: (horizontal: "left" | "center" | "right", vertical: "top" | "center" | "bottom") => ReturnType;
+      /** Mindesthöhe (px) der markierten Zeilen; null: so hoch wie der Inhalt */
+      setRowHeight: (height: number | null) => ReturnType;
+      /** Breite (px) der markierten Spalten */
+      setColumnWidth: (width: number) => ReturnType;
+      distributeRows: () => ReturnType;
+      distributeColumns: () => ReturnType;
     };
   }
 }
@@ -52,6 +63,41 @@ function selectedCells(state: EditorState) {
   return { rect, grid: readGrid(rect.table) };
 }
 
+/** Die Höhe jeder Zeile im Fenster, ohne Rahmen, in px des Dokuments */
+function rowHeights(view: EditorView, table: PMNode, tableStart: number): number[] {
+  const out: number[] = [];
+  table.forEach((_, offset) => {
+    const dom = view.nodeDOM(tableStart + offset) as HTMLElement | null;
+    out.push(dom ? dom.offsetHeight - ROW_BORDER : 0);
+  });
+  return out;
+}
+
+/** Höhe und Breite der Zelle an der Schreibmarke in px */
+export function cellSize(view: EditorView): { height: number; width: number } | null {
+  const found = selectedCells(view.state);
+  if (!found) return null;
+  const { rect, grid } = found;
+  const measured = rowHeights(view, rect.table, rect.tableStart)[rect.top];
+  // Gemessen wird in ganzen Pixeln; gilt die eingestellte Höhe, wird diese genannt
+  const set = Number(rect.table.child(rect.top).attrs.rowHeight) || 0;
+  return { height: set && measured <= set + 1 ? set : measured, width: grid.widths[rect.left] ?? 0 };
+}
+
+/** Schreibt neue Spaltenbreiten in alle Zellen */
+function writeWidths(tr: Transaction, rect: ReturnType<typeof selectedRect>, grid: Grid, widths: number[]): void {
+  for (const cell of grid.cells) {
+    tr.setNodeMarkup(rect.tableStart + rect.map.map[cell.r0 * rect.map.width + cell.c0], undefined, { ...cell.node.attrs, colwidth: widths.slice(cell.c0, cell.c1) });
+  }
+}
+
+/** Setzt die Höhe der Zeilen `from` bis `to` */
+function writeHeights(tr: Transaction, table: PMNode, tableStart: number, from: number, to: number, height: number | null): void {
+  table.forEach((row, offset, index) => {
+    if (index >= from && index < to) tr.setNodeMarkup(tableStart + offset, undefined, { ...row.attrs, rowHeight: height });
+  });
+}
+
 /** Welche Schaltflächen im Menü "Rahmen" gedrückt sind, und welche hier etwas bewirken können */
 export function borderState(state: EditorState, pen: Line, presets: Preset[]): { active: Preset[]; possible: Preset[] } {
   const found = selectedCells(state);
@@ -63,18 +109,16 @@ export function borderState(state: EditorState, pen: Line, presets: Preset[]): {
   };
 }
 
-/** Unterste, rechte und gerade bearbeitete Zellen bekommen Klassen für die Zeichnung der Rahmen */
+/** Unterste und rechte Zellen bekommen Klassen für die Zeichnung der Rahmen */
 function cellClasses(state: EditorState): DecorationSet {
   const out: Decoration[] = [];
-  const { from } = state.selection;
   state.doc.descendants((table, pos) => {
     if (table.type.name !== "table") return true;
     const map = TableMap.get(table);
-    const active = from > pos && from < pos + table.nodeSize;
     for (const offset of new Set(map.map)) {
       const cell = table.nodeAt(offset)!;
       const rect = map.findCell(offset);
-      const names = [rect.right === map.width && "tc-right", rect.bottom === map.height && "tc-bottom", active && "tc-active"].filter(Boolean).join(" ");
+      const names = [rect.right === map.width && "tc-right", rect.bottom === map.height && "tc-bottom"].filter(Boolean).join(" ");
       if (names) out.push(Decoration.node(pos + 1 + offset, pos + 1 + offset + cell.nodeSize, { class: names }));
     }
     return false;
@@ -111,13 +155,13 @@ export function lineStep(view: EditorView): number {
 /** So weit über einer Tabelle zählt ein Klick noch als "davor schreiben", in px */
 const ABOVE = 24;
 
-export const TableTools = Extension.create<{ getContentWidth: () => number }>({
+export const TableTools = Extension.create<{ getContentWidth: () => number; getContentHeight: () => number }>({
   name: "tableTools",
   // Vor den Tasten der Tabelle und der Absätze
   priority: 150,
 
   addOptions() {
-    return { getContentWidth: () => 604 };
+    return { getContentWidth: () => 604, getContentHeight: () => 933 };
   },
 
   addCommands() {
@@ -146,6 +190,94 @@ export const TableTools = Extension.create<{ getContentWidth: () => number }>({
               tr.setNodeMarkup(at, undefined, { ...cell.node.attrs, ...borderAttrs(sides) });
             }
             // setNodeMarkup verschiebt nichts, die Markierung bleibt
+            dispatch(tr);
+          }
+          return true;
+        },
+      setCellMargins:
+        (margins) =>
+        ({ state, tr, dispatch }) => {
+          const found = selectedCells(state);
+          if (!found) return false;
+          const { rect } = found;
+          const usual = (Object.keys(DEFAULT_MARGINS) as (keyof CellMargins)[]).every((side) => margins[side] === DEFAULT_MARGINS[side]);
+          if (dispatch) dispatch(tr.setNodeMarkup(rect.tableStart - 1, undefined, { ...rect.table.attrs, cellMargins: usual ? null : margins }));
+          return true;
+        },
+      setCellAlignment:
+        (horizontal, vertical) =>
+        ({ state, tr, dispatch }) => {
+          const found = selectedCells(state);
+          if (!found) return false;
+          const { rect, grid } = found;
+          if (dispatch) {
+            for (const cell of grid.cells) {
+              if (cell.r0 >= rect.bottom || cell.r1 <= rect.top || cell.c0 >= rect.right || cell.c1 <= rect.left) continue;
+              const at = rect.tableStart + rect.map.map[cell.r0 * rect.map.width + cell.c0];
+              tr.setNodeMarkup(at, undefined, { ...cell.node.attrs, valign: vertical === "top" ? null : vertical });
+              cell.node.descendants((node, offset) => {
+                if (node.type.name === "paragraph" || node.type.name === "image") tr.setNodeMarkup(at + 1 + offset, undefined, { ...node.attrs, textAlign: horizontal });
+                return true;
+              });
+            }
+            dispatch(tr);
+          }
+          return true;
+        },
+      setRowHeight:
+        (height) =>
+        ({ state, tr, dispatch }) => {
+          const found = selectedCells(state);
+          if (!found) return false;
+          const { rect } = found;
+          if (dispatch) {
+            writeHeights(tr, rect.table, rect.tableStart, rect.top, rect.bottom, height);
+            dispatch(tr);
+          }
+          return true;
+        },
+      setColumnWidth:
+        (width) =>
+        ({ state, tr, dispatch }) => {
+          const found = selectedCells(state);
+          if (!found) return false;
+          const { rect, grid } = found;
+          const content = this.options.getContentWidth();
+          const widths = fitColumns(grid.widths, content, grid.widths) ?? (grid.widths as number[]);
+          if (dispatch) {
+            writeWidths(tr, rect, grid, setColumnWidths(widths, rect.left, rect.right, width, content));
+            dispatch(tr);
+          }
+          return true;
+        },
+      // Wie in Word: die markierten, ohne Markierung mehrerer alle
+      distributeRows:
+        () =>
+        ({ state, tr, view, dispatch }) => {
+          const found = selectedCells(state);
+          if (!found) return false;
+          const { rect } = found;
+          const [from, to] = rect.bottom - rect.top > 1 ? [rect.top, rect.bottom] : [0, rect.map.height];
+          if (to - from < 2) return false;
+          if (dispatch) {
+            const heights = rowHeights(view, rect.table, rect.tableStart).slice(from, to);
+            const each = Math.round((heights.reduce((a, b) => a + b, 0) / heights.length) * 15) / 15;
+            writeHeights(tr, rect.table, rect.tableStart, from, to, each);
+            dispatch(tr);
+          }
+          return true;
+        },
+      distributeColumns:
+        () =>
+        ({ state, tr, dispatch }) => {
+          const found = selectedCells(state);
+          if (!found) return false;
+          const { rect, grid } = found;
+          const [from, to] = rect.right - rect.left > 1 ? [rect.left, rect.right] : [0, rect.map.width];
+          if (to - from < 2) return false;
+          if (dispatch) {
+            const widths = fitColumns(grid.widths, this.options.getContentWidth(), grid.widths) ?? (grid.widths as number[]);
+            writeWidths(tr, rect, grid, distributeColumns(widths, from, to));
             dispatch(tr);
           }
           return true;
@@ -190,7 +322,7 @@ export const TableTools = Extension.create<{ getContentWidth: () => number }>({
   addProseMirrorPlugins() {
     const options = this.options;
     return [
-      columnDrag(options.getContentWidth),
+      tableDrag(options.getContentWidth, options.getContentHeight),
       new Plugin({
         key: new PluginKey("tableTools"),
         // Nach jeder Änderung an einer Tabelle (Spalte eingefügt, Breite gezogen, eingefügt aus der Ablage): im Rand bleiben

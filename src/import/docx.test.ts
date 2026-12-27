@@ -182,13 +182,15 @@ describe("Word-Import: Ablauf eines Rundlaufs mit dem Export", () => {
       { type: "paragraph", content: [t("Nach den Bildern")] },
       {
         type: "table",
+        attrs: { cellMargins: { top: 57, bottom: 113, left: 227, right: 0 } },
         content: [
           {
             type: "tableRow",
+            attrs: { rowHeight: 60 },
             content: [
               // Dicke farbige Linie oben, gemeinsame Kante gestrichelt, rechts daneben gar kein Rahmen
               { type: "tableCell", attrs: { colspan: 1, rowspan: 1, colwidth: [200], borders: { top: { style: "single", size: 24, color: "C00000" }, right: { style: "dashed", size: 8, color: "0070C0" }, bottom: { style: "double", size: 6, color: "000000" } } }, content: [{ type: "paragraph", content: [t("links")] }] },
-              { type: "tableCell", attrs: { colspan: 1, rowspan: 1, colwidth: [200], borders: { top: "none", right: "none", bottom: { style: "dotted", size: 4, color: "000000" }, left: { style: "dashed", size: 8, color: "0070C0" } } }, content: [{ type: "paragraph", content: [t("rechts")] }] },
+              { type: "tableCell", attrs: { colspan: 1, rowspan: 1, colwidth: [200], valign: "center", borders: { top: "none", right: "none", bottom: { style: "dotted", size: 4, color: "000000" }, left: { style: "dashed", size: 8, color: "0070C0" } } }, content: [{ type: "paragraph", content: [t("rechts")] }] },
             ],
           },
         ],

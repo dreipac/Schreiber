@@ -581,14 +581,19 @@
  * So nehmen sie der Zelle keinen Platz, und jede Seite kann ihren Stil haben (--bt, --br, --bb, --bl aus
  * table/borders.ts). Jede Zelle zeichnet ihre obere und linke Linie, die am Tabellenrand auch die rechte und untere. */
 .doc {
-  /* Seiten ohne Rahmen: unsichtbar; in der Tabelle mit der Schreibmarke gestrichelt wie die Rasterlinien in Word */
+  /* Seiten ohne Rahmen: gestrichelt wie die Gitternetzlinien in Word; "Gitternetz" im Reiter Tabelle blendet sie aus */
+  --gridline: 1px dashed #c4c4be;
+}
+
+body.hide-gridlines .doc {
   --gridline: 0 none;
 }
 
 .doc td {
   position: relative;
   box-sizing: border-box;
-  padding: var(--pt, 0.5pt) 5.65pt 0;
+  /* Abstände zum Text aus den Zellbegrenzungen der Tabelle (--cm-*), dazu die halbe Rahmenbreite */
+  padding: calc(var(--pt, 0.5pt) + var(--cm-top, 0pt)) calc(var(--cm-right, 5.4pt) + 0.25pt) var(--cm-bottom, 0pt) calc(var(--cm-left, 5.4pt) + 0.25pt);
   border: none;
   vertical-align: top;
   /* Einfacher Zeilenabstand: die Zeilenhöhe erbt als Zahl vom Dokument, deshalb hier neu setzen */
@@ -613,10 +618,6 @@
 .doc td.tc-bottom::before {
   bottom: calc(-1 * var(--wb, 1px));
   border-bottom: var(--bb, 1px solid #000000);
-}
-
-.doc td.tc-active {
-  --gridline: 1px dashed #c4c4be;
 }
 
 .doc td > p,
@@ -662,11 +663,10 @@
   pointer-events: none;
 }
 
-/* Die Spaltenlinie, die man greifen kann (table/columnDrag.ts); liegt über dem Fenster */
-.col-guide {
+/* Die Spalten- oder Zeilenlinie, die man greifen kann (table/tableDrag.ts); liegt über dem Fenster */
+.table-guide {
   position: fixed;
   z-index: 39;
-  width: 2px;
   background-color: #1d1d1b;
   pointer-events: none;
 }
@@ -674,6 +674,12 @@
 body.col-dragging,
 body.col-dragging * {
   cursor: col-resize !important;
+  user-select: none;
+}
+
+body.row-dragging,
+body.row-dragging * {
+  cursor: row-resize !important;
   user-select: none;
 }
 

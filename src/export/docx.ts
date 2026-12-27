@@ -1,4 +1,5 @@
 import { sideOf, type LineStyle, type Side } from "../editor/table/borders";
+import { DEFAULT_MARGINS, type CellMargins } from "../editor/extensions/Tables";
 import type { JSONContent } from "@tiptap/react";
 import type * as Docx from "docx";
 import type * as DocxShapes from "docx/shapes";
@@ -462,12 +463,13 @@ function tableBlock(ctx: Ctx, table: JSONContent): Docx.Table {
     width: { size: total, type: d.WidthType.DXA },
     columnWidths: grid,
     layout: d.TableLayoutType.FIXED,
-    margins: { top: 0, bottom: 0, left: 108, right: 108 },
+    margins: (table.attrs?.cellMargins as CellMargins | null | undefined) ?? DEFAULT_MARGINS,
     borders: { top: line, bottom: line, left: line, right: line, insideHorizontal: line, insideVertical: line },
-    rows: placed.map(
-      (cells) =>
-        new d.TableRow({
+    rows: placed.map((cells, r) => {
+      const rowHeight = Number(rows[r].attrs?.rowHeight) || 0;
+      return new d.TableRow({
           cantSplit: true,
+          height: rowHeight ? { value: px2twips(rowHeight), rule: d.HeightRule.ATLEAST } : undefined,
           children: cells.map(({ cell, col, span }) => {
             const fillColor = cell.attrs?.background as string | null | undefined;
             const rowSpan = Math.max(1, Number(cell.attrs?.rowspan ?? 1) || 1);
@@ -478,10 +480,11 @@ function tableBlock(ctx: Ctx, table: JSONContent): Docx.Table {
               rowSpan: rowSpan > 1 ? rowSpan : undefined,
               borders: cellBorders(d, cell.attrs ?? {}),
               shading: fillColor ? { type: d.ShadingType.CLEAR, color: "auto", fill: fillColor } : undefined,
+              verticalAlign: cell.attrs?.valign === "center" ? d.VerticalAlignTable.CENTER : cell.attrs?.valign === "bottom" ? d.VerticalAlignTable.BOTTOM : undefined,
             });
           }),
-        }),
-    ),
+        });
+    }),
   });
 }
 

@@ -132,7 +132,15 @@ export function useDropdown() {
   const render = (content: ReactNode) =>
     open &&
     createPortal(
-      <div ref={panel} className="rb-pop" style={pos ? { left: pos.left, top: pos.top } : { left: 0, top: 0, visibility: "hidden" }} onMouseDown={(e) => e.preventDefault()}>
+      <div
+        ref={panel}
+        className="rb-pop"
+        style={pos ? { left: pos.left, top: pos.top } : { left: 0, top: 0, visibility: "hidden" }}
+        // Die Auswahl im Text bleibt; nur Eingabefelder dürfen den Fokus bekommen
+        onMouseDown={(e) => {
+          if (!(e.target as Element).closest("input, label")) e.preventDefault();
+        }}
+      >
         {content}
       </div>,
       document.body,

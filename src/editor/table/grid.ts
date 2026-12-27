@@ -19,6 +19,8 @@ export interface Grid {
   /** Breite je Spalte in px; null, wenn keine Zelle eine angibt */
   widths: (number | null)[];
   rows: number;
+  /** Eigenschaften je Zeile (z. B. die Höhe) */
+  rowAttrs: Record<string, unknown>[];
   cells: GridCell[];
 }
 
@@ -44,14 +46,14 @@ export function readGrid(table: PMNode): Grid {
     for (let i = 0; i < right - left; i++) if (!widths[left + i] && colwidth?.[i]) widths[left + i] = colwidth[i];
     cells.push({ node, r0: top, r1: bottom, c0: left, c1: right });
   }
-  return { widths, rows: map.height, cells };
+  return { widths, rows: map.height, rowAttrs: Array.from({ length: map.height }, (_, r) => table.child(r).attrs), cells };
 }
 
 export function buildTable(table: PMNode, grid: SizedGrid): PMNode {
   const rowType = table.child(0).type;
   const rows = Array.from({ length: grid.rows }, (_, r) =>
     rowType.create(
-      null,
+      grid.rowAttrs[r],
       grid.cells
         .filter((c) => c.r0 === r)
         .sort((a, b) => a.c0 - b.c0)
@@ -109,6 +111,31 @@ export function dragColumns(widths: number[], boundary: number, delta: number, c
   return out;
 }
 
+/**
+ * Setzt die Spalten `from` bis `to` (ohne `to`) auf die Breite `value`. Eine einzelne Spalte verhält sich wie beim
+ * Ziehen ihrer rechten Linie. Bei mehreren gibt zuerst der Rest der Tabelle Platz ab, wenn sie sonst zu breit würde.
+ */
+export function setColumnWidths(widths: number[], from: number, to: number, value: number, contentWidth: number): number[] {
+  const want = Math.max(MIN_COL_WIDTH, value);
+  if (to - from === 1) return dragColumns(widths, to, want - widths[from], contentWidth);
+  const out = widths.map((w, i) => (i >= from && i < to ? want : w));
+  const limit = Math.max(contentWidth, Math.min(sum(widths), contentWidth + OVERHANG));
+  const others = out.map((_, i) => i).filter((i) => i < from || i >= to);
+  const room = sum(others.map((i) => out[i] - MIN_COL_WIDTH));
+  const excess = sum(out) - limit;
+  if (excess > 0 && room > 0) for (const i of others) out[i] -= Math.min(excess, room) * ((out[i] - MIN_COL_WIDTH) / room);
+  const still = sum(out) - limit;
+  if (still > 0.01) for (let i = from; i < to; i++) out[i] -= still / (to - from);
+  return out.map(twips);
+}
+
+/** Die Spalten `from` bis `to` (ohne `to`) gleich breit, zusammen so breit wie vorher */
+export function distributeColumns(widths: number[], from: number, to: number): number[] {
+  const total = sum(widths.slice(from, to));
+  const each = twips(total / (to - from));
+  return widths.map((w, i) => (i < from || i >= to ? w : i === to - 1 ? twips(total - each * (to - from - 1)) : each));
+}
+
 /** Ob sich die Zelle in so viele Spalten teilen lässt, ohne dass sie zu schmal werden */
 export const canSplitColumns = (grid: Grid, cell: GridCell, cols: number) => sum(grid.widths.slice(cell.c0, cell.c1).map((w) => w ?? 0)) / cols >= MIN_COL_WIDTH || cols <= cell.c1 - cell.c0;
 
@@ -144,5 +171,7 @@ export function splitCellInGrid(grid: SizedGrid, index: number, cols: number, ro
       split.push({ node, r0: rowStart(j), r1: rowStart(j + 1), c0: column(pieces[i]), c1: column(pieces[i + 1]) });
     }
   }
-  return { widths, rows: grid.rows + extra, cells: [...others, ...split], first: split[0] };
+  // Neue Zeilen sind so hoch wie ihr Inhalt
+  const rowAttrs = [...grid.rowAttrs.slice(0, target.r1), ...Array.from({ length: extra }, () => ({})), ...grid.rowAttrs.slice(target.r1)];
+  return { widths, rows: grid.rows + extra, rowAttrs, cells: [...others, ...split], first: split[0] };
 }

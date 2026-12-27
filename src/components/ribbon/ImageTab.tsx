@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { Maximize2, RotateCcw } from "lucide-react";
 import { twipsToPx, type PageSetup } from "../../editor/page";
+import { NumberField } from "./NumberField";
 import { RibbonGroup, RibbonRow, RibbonTextButton } from "./RibbonParts";
 
 const PX_PER_CM = 96 / 2.54;
@@ -21,29 +21,6 @@ function selectedImage(editor: Editor | null): ImageInfo | null {
 }
 
 const cm = (px: number) => (Math.round((px / PX_PER_CM) * 100) / 100).toString().replace(".", ",");
-
-/** Eingabefeld mit Zahl; übernimmt den Wert beim Verlassen oder mit Enter */
-function NumberField({ value, label, onCommit }: { value: string; label: string; onCommit: (text: string) => void }) {
-  const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
-  return (
-    <input
-      className="rb-input"
-      aria-label={label}
-      value={text}
-      inputMode="decimal"
-      onChange={(e) => setText(e.target.value)}
-      onBlur={() => onCommit(text)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          onCommit(text);
-          (e.target as HTMLInputElement).blur();
-        }
-      }}
-    />
-  );
-}
 
 /** Reiter "Bild": erscheint, solange ein Bild markiert ist */
 export function ImageTab({ editor, setup }: { editor: Editor | null; setup: PageSetup }) {

@@ -4,7 +4,7 @@ import { TableMap } from "@tiptap/pm/tables";
 import { describe, expect, it } from "vitest";
 import { DocImage } from "../extensions/Images";
 import { DocTable, DocTableCell, DocTableRow } from "../extensions/Tables";
-import { buildTable, dragColumns, fitColumns, readGrid, splitCellInGrid, type SizedGrid } from "./grid";
+import { buildTable, distributeColumns, dragColumns, fitColumns, setColumnWidths, readGrid, splitCellInGrid, type SizedGrid } from "./grid";
 
 const schema = getSchema([StarterKit, DocImage, DocTable, DocTableRow, DocTableCell]);
 
@@ -84,5 +84,22 @@ describe("Spaltenlinie ziehen", () => {
     expect(dragColumns([200, 200], 2, 500, 600)).toEqual([200, 400]);
     expect(dragColumns([300, 300], 2, 40, 600)).toEqual([300, 300]);
     expect(dragColumns([300, 300], 2, -100, 600)).toEqual([300, 200]);
+  });
+});
+
+describe("Spaltenbreite als Zahl", () => {
+  it("einer Spalte: wie die Linie daneben ziehen", () => {
+    expect(setColumnWidths([200, 200, 200], 0, 1, 300, 600)).toEqual([300, 100, 200]);
+  });
+
+  it("mehrerer Spalten: der Rest gibt Platz ab", () => {
+    expect(setColumnWidths([200, 200, 200], 0, 2, 250, 600)).toEqual([250, 250, 100]);
+    expect(setColumnWidths([200, 200, 200], 0, 3, 100, 600)).toEqual([100, 100, 100]);
+    expect(setColumnWidths([200, 200, 200], 0, 3, 500, 600)).toEqual([200, 200, 200]);
+  });
+
+  it("gleichmäßig verteilen behält die Summe", () => {
+    expect(distributeColumns([100, 200, 300], 0, 3)).toEqual([200, 200, 200]);
+    expect(distributeColumns([100, 200, 300], 1, 3)).toEqual([100, 250, 250]);
   });
 });

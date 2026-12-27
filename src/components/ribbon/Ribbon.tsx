@@ -132,7 +132,14 @@ export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFoot
         ))}
         {bar && <span className={`rb-indicator${barReady ? " ready" : ""}`} style={{ width: bar.w, transform: `translateX(${bar.x}px)` }} aria-hidden="true" />}
       </div>
-      <div className="rb-body" role="tabpanel">
+      <div
+        className="rb-body"
+        role="tabpanel"
+        // In einem schmalen Fenster passt nicht alles hin: Das Mausrad schiebt die Leiste zur Seite
+        onWheel={(e) => {
+          if (e.currentTarget.contains(e.target as Node)) e.currentTarget.scrollLeft += e.deltaY;
+        }}
+      >
         {shown === "start" ? (
           <StartTab editor={editingHf ? hfEditor : editor} styles={styles} onStyles={onStyles} />
         ) : shown === "insert" ? (

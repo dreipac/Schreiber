@@ -66,7 +66,10 @@ export function useDocumentEditor({ setup, onPages, onError, getStyles }: Option
       DocTable,
       DocTableRow,
       DocTableCell,
-      TableTools.configure({ getContentWidth: () => twipsToPx(setupRef.current.width - setupRef.current.marginLeft - setupRef.current.marginRight) }),
+      TableTools.configure({
+        getContentWidth: () => twipsToPx(setupRef.current.width - setupRef.current.marginLeft - setupRef.current.marginRight),
+        getContentHeight: () => twipsToPx(setupRef.current.height - setupRef.current.marginTop - setupRef.current.marginBottom),
+      }),
       // Die Felder gehören in Kopf- und Fußzeile; im Schema des Textes stehen sie, damit deren Inhalt sich hier darstellen lässt
       PageNumber,
       PageCount,

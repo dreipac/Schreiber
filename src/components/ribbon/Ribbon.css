@@ -705,3 +705,58 @@
 .rb-option.line > i {
   width: 34px;
 }
+
+/* ---------- Zellgröße, Ausrichtung und Abstände (Reiter Tabelle) ---------- */
+.rb-field-label.rb-short {
+  min-width: 44px;
+}
+
+/* Die neun Ausrichtungen als Raster */
+.rb-align {
+  display: grid;
+  grid-template-columns: repeat(3, 24px);
+  gap: 2px;
+}
+
+.rb-align > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.rb-align > button:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  color: var(--text);
+}
+
+.rb-align > button.on {
+  background-color: var(--bg-selected);
+  color: var(--text);
+}
+
+.rb-margins {
+  width: 296px;
+}
+
+.rb-margin-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.rb-margin-fields > .unit-box {
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.rb-margins > .rb-menu-item {
+  width: 100%;
+}

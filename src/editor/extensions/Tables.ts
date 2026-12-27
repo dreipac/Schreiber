@@ -10,7 +10,40 @@ import { borderStyle, type CellBorders } from "../table/borders";
  * das Letzte im Dokument: Word verlangt dahinter einen Absatz (siehe useDocumentEditor.ts).
  */
 
-export const DocTable = Table.configure({
+/** Abstände vom Zellrand zum Text in Twips, für alle Zellen der Tabelle (Word: "Standardzellenbegrenzungen") */
+export interface CellMargins {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+export const DEFAULT_MARGINS: CellMargins = { top: 0, bottom: 0, left: 108, right: 108 };
+
+const marginStyle = (m: CellMargins) => (["top", "bottom", "left", "right"] as const).map((side) => `--cm-${side}: ${m[side] / 20}pt`).join("; ");
+
+/** Der Rahmen oben gehört zur Höhe der Zeile dazu (0,5 pt in px) */
+export const ROW_BORDER = 0.667;
+
+const fromData = <T>(el: HTMLElement, key: string): T | null => {
+  try {
+    return JSON.parse(el.dataset[key] ?? "null") as T | null;
+  } catch {
+    return null;
+  }
+};
+
+export const DocTable = Table.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      cellMargins: {
+        default: null,
+        parseHTML: (el) => fromData<CellMargins>(el as HTMLElement, "margins"),
+        renderHTML: (attrs) => (attrs.cellMargins ? { "data-margins": JSON.stringify(attrs.cellMargins), style: marginStyle(attrs.cellMargins as CellMargins) } : {}),
+      },
+    };
+  },
+}).configure({
   // Das Ziehen der Spalten macht table/columnDrag.ts (wie in Word gibt die Nachbarspalte den Platz ab)
   resizable: false,
   cellMinWidth: 36,
@@ -21,6 +54,18 @@ export const DocTable = Table.configure({
 export const DocTableRow = TableRow.extend({
   // Das Original erlaubt auch Kopfzellen; die gibt es hier nicht
   content: "tableCell*",
+
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      /** Mindesthöhe in px wie in Word; null: so hoch wie der Inhalt */
+      rowHeight: {
+        default: null,
+        parseHTML: (el) => fromData<number>(el as HTMLElement, "rowHeight"),
+        renderHTML: (attrs) => (attrs.rowHeight ? { "data-row-height": String(attrs.rowHeight), style: `height: ${attrs.rowHeight + ROW_BORDER}px` } : {}),
+      },
+    };
+  },
 });
 
 export const DocTableCell = TableCell.extend({
@@ -39,6 +84,12 @@ export const DocTableCell = TableCell.extend({
         parseHTML: (el) => (el as HTMLElement).dataset.fill ?? null,
         renderHTML: (attrs) =>
           attrs.background ? { "data-fill": attrs.background, style: `background-color: #${attrs.background}`, ...(isDarkFill(attrs.background) ? { "data-dark": "true" } : {}) } : {},
+      },
+      /** Senkrechte Ausrichtung des Inhalts: null ist oben */
+      valign: {
+        default: null,
+        parseHTML: (el) => (el as HTMLElement).dataset.valign ?? null,
+        renderHTML: (attrs) => (attrs.valign ? { "data-valign": attrs.valign, style: `vertical-align: ${attrs.valign === "center" ? "middle" : "bottom"}` } : {}),
       },
       borders: {
         default: null,

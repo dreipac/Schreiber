@@ -1,4 +1,5 @@
 import { borderAttrs, type Border, type Side } from "../editor/table/borders";
+import { DEFAULT_MARGINS } from "../editor/extensions/Tables";
 import type { JSONContent } from "@tiptap/react";
 import { DocumentFormatError } from "../document/format";
 import { DEFAULT_TOC, TOC_EMPTY, TOC_TITLE, type TocLeader, type TocOptions } from "../editor/extensions/TableOfContents";
@@ -91,6 +92,8 @@ interface StyleInfo {
   isDefault: boolean;
   /** Tabellenvorlagen: ob sie Rahmen zeichnet (undefined: sagt nichts dazu) */
   borders?: XmlElement;
+  /** Tabellenvorlagen: Zellbegrenzungen */
+  cellMargins?: XmlElement;
   run: RunProps;
   para: ParaProps;
 }
@@ -548,6 +551,7 @@ class Importer {
         run: readRun(el(s, "w:rPr"), this.theme),
         para: readPara(el(s, "w:pPr")),
         borders: el(el(s, "w:tblPr"), "w:tblBorders"),
+        cellMargins: el(el(s, "w:tblPr"), "w:tblCellMar"),
       };
       this.styleMap.set(id, info);
       if (info.type === "paragraph" && info.isDefault) this.defaultParaStyle = id;
@@ -1479,6 +1483,22 @@ class Importer {
       tableBorders = tableStyle.borders;
       tableStyle = this.styleMap.get(tableStyle.basedOn ?? "");
     }
+    // Zellbegrenzungen je Seite: an der Tabelle, sonst an ihrer Vorlage, sonst die üblichen von Word
+    const margins = { ...DEFAULT_MARGINS };
+    for (const side of ["top", "bottom", "left", "right"] as const) {
+      const from = (mar: XmlElement | undefined) => el(mar, `w:${side}`) ?? (side === "left" ? el(mar, "w:start") : side === "right" ? el(mar, "w:end") : undefined);
+      let found = from(el(tblPr, "w:tblCellMar"));
+      let style = this.styleMap.get(el(tblPr, "w:tblStyle")?.attrs["w:val"] ?? "");
+      for (let i = 0; !found && style && i < 30; i++) {
+        found = from(style.cellMargins);
+        style = this.styleMap.get(style.basedOn ?? "");
+      }
+      const value = Number(found?.attrs["w:w"]);
+      if (found && value >= 0) margins[side] = value;
+    }
+    const usualMargins = (["top", "bottom", "left", "right"] as const).every((side) => margins[side] === DEFAULT_MARGINS[side]);
+    const rowProps = els(tbl, "w:tr").map((tr) => el(tr, "w:trPr"));
+
     const fromTable = (name: string): Border => {
       const side = el(tableBorders, `w:${name}`) ?? (name === "left" ? el(tableBorders, "w:start") : name === "right" ? el(tableBorders, "w:end") : undefined);
       return side ? borderFrom(side) : "none";
@@ -1511,10 +1531,12 @@ class Importer {
         // Bilder sind in einer Zelle höchstens so breit wie sie (ohne die 0,19 cm Abstand links und rechts)
         const colwidth = px.slice(cell.col, cell.col + cell.span);
         const textWidth = this.contentWidthPx;
-        this.contentWidthPx = Math.max(16, colwidth.reduce((a, b) => a + b, 0) - 14.4);
+        this.contentWidthPx = Math.max(16, colwidth.reduce((a, b) => a + b, 0) - (margins.left + margins.right) / 15);
         const content = this.blocks(cell.tc.children, "cell");
         this.contentWidthPx = textWidth;
-        const node: JSONContent = { type: "tableCell", attrs: { colspan: cell.span, rowspan, colwidth, background }, content: content.length ? content : [{ type: "paragraph" }] };
+        const vAlign = el(el(cell.tc, "w:tcPr"), "w:vAlign")?.attrs["w:val"];
+        const valign = vAlign === "center" || vAlign === "bottom" ? vAlign : null;
+        const node: JSONContent = { type: "tableCell", attrs: { colspan: cell.span, rowspan, colwidth, background, ...(valign ? { valign } : {}) }, content: content.length ? content : [{ type: "paragraph" }] };
         out.push(node);
         const place = { r0: r, r1: r + rowspan, c0: cell.col, c1: cell.col + cell.span };
         const outer: Record<Side, boolean> = { top: place.r0 === 0, bottom: place.r1 === rows.length, left: place.c0 === 0, right: place.c1 === columns };
@@ -1525,10 +1547,12 @@ class Importer {
         };
         framed.push({ node, ...place, sides: { top: side("top"), right: side("right"), bottom: side("bottom"), left: side("left") } });
       }
-      if (out.length) outRows.push({ type: "tableRow", content: out });
+      // Zeilenhöhe: in Word "mindestens" (auch "genau" wird hier so behandelt)
+      const height = Number(el(rowProps[r], "w:trHeight")?.attrs["w:val"]) || 0;
+      if (out.length) outRows.push({ type: "tableRow", ...(height > 0 ? { attrs: { rowHeight: Math.round((height / 15) * 100) / 100 } } : {}), content: out });
     });
     applyBorders(framed);
-    return outRows.length ? { type: "table", content: outRows } : null;
+    return outRows.length ? { type: "table", ...(usualMargins ? {} : { attrs: { cellMargins: margins } }), content: outRows } : null;
   }
 
   // ---- Meldungen
