@@ -176,7 +176,7 @@
   padding: var(--st-h1-before) 0 var(--st-h1-after);
   margin-left: var(--st-h1-ind-left);
   margin-right: var(--st-h1-ind-right);
-  text-indent: var(--st-h1-first);
+  text-indent: var(--st-h1-ti, var(--st-h1-first));
   --lm: var(--st-h1-lm);
   font-family: var(--st-h1-family);
   font-size: var(--st-h1-size);
@@ -192,7 +192,7 @@
   padding: var(--st-h2-before) 0 var(--st-h2-after);
   margin-left: var(--st-h2-ind-left);
   margin-right: var(--st-h2-ind-right);
-  text-indent: var(--st-h2-first);
+  text-indent: var(--st-h2-ti, var(--st-h2-first));
   --lm: var(--st-h2-lm);
   font-family: var(--st-h2-family);
   font-size: var(--st-h2-size);
@@ -208,7 +208,7 @@
   padding: var(--st-h3-before) 0 var(--st-h3-after);
   margin-left: var(--st-h3-ind-left);
   margin-right: var(--st-h3-ind-right);
-  text-indent: var(--st-h3-first);
+  text-indent: var(--st-h3-ti, var(--st-h3-first));
   --lm: var(--st-h3-lm);
   font-family: var(--st-h3-family);
   font-size: var(--st-h3-size);
@@ -351,6 +351,12 @@
   counter-increment: hn3 var(--st-h3-numinc, 0);
 }
 
+.doc h1,
+.doc h2,
+.doc h3 {
+  position: relative;
+}
+
 .doc h1::before,
 .doc h2::before,
 .doc h3::before {
@@ -363,16 +369,22 @@
 .doc h1::before {
   content: var(--st-h1-numtext, none);
   min-width: var(--st-h1-numw, 0pt);
+  position: var(--st-h1-numpos, static);
+  left: var(--st-h1-numleft, 0pt);
 }
 
 .doc h2::before {
   content: var(--st-h2-numtext, none);
   min-width: var(--st-h2-numw, 0pt);
+  position: var(--st-h2-numpos, static);
+  left: var(--st-h2-numleft, 0pt);
 }
 
 .doc h3::before {
   content: var(--st-h3-numtext, none);
   min-width: var(--st-h3-numw, 0pt);
+  position: var(--st-h3-numpos, static);
+  left: var(--st-h3-numleft, 0pt);
 }
 
 /* ---------- Listen ----------

@@ -152,9 +152,15 @@ export function numberingCssVars(styles: DocStyles): Record<string, string> {
     vars[`${k}-numtext`] = def ? cssNumberContent(def, level, styles) : "none";
     vars[`${k}-numinc`] = def ? "1" : "0";
     vars[`${k}-numreset`] = def && level < 3 ? HEADINGS.slice(level).map((_, j) => `hn${level + j + 1} ${startOf(level + j)}`).join(" ") : "none";
-    // Bis zur Textposition: so breit wie der hängende Einzug; ohne ihn bis zum nächsten Tabulatorschritt (36 pt)
+    // Hängender Einzug mit Tabulator: Die Nummer steht außerhalb des Textes (absolut positioniert, links vom Text), der Text
+    // beginnt am Einzug. So steht der Cursor einer leeren Überschrift an der Textposition und nicht links der Nummer.
     const hanging = -styles[id].firstLine / 20;
-    vars[`${k}-numw`] = def?.follow === "tab" ? `${hanging > 0 ? hanging : 36}pt` : "0pt";
+    const outside = def?.follow === "tab" && hanging > 0;
+    vars[`${k}-numpos`] = outside ? "absolute" : "static";
+    vars[`${k}-numleft`] = `${-hanging}pt`;
+    if (outside) vars[`${k}-ti`] = "0pt";
+    // Sonst bis zum nächsten Tabulatorschritt (36 pt) oder gar nicht
+    vars[`${k}-numw`] = def?.follow === "tab" && !outside ? "36pt" : "0pt";
   });
   return vars;
 }
