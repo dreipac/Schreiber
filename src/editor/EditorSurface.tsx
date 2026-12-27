@@ -3,6 +3,7 @@ import { EditorContent, type Editor } from "@tiptap/react";
 import { HeaderFooterLayer } from "./HeaderFooterLayer";
 import type { HeaderFooter, HeaderFooterPart } from "./headerFooter";
 import { PAGE_GAP_PX, pageCssVars, twipsToPx, type PageSetup } from "./page";
+import { styleCssVars, type DocStyles } from "./styles";
 
 interface EditorSurfaceProps {
   editor: Editor | null;
@@ -11,6 +12,8 @@ interface EditorSurfaceProps {
   pages: number;
   hfEditor: Editor | null;
   headerFooter: HeaderFooter;
+  /** Die Formatvorlagen: Schrift, Größe und Farbe der Absätze */
+  styles: DocStyles;
   /** Welcher Teil gerade bearbeitet wird */
   editing: { part: HeaderFooterPart; page: number } | null;
   onEditPart: (part: HeaderFooterPart, page: number) => void;
@@ -25,7 +28,7 @@ interface EditorSurfaceProps {
  *  3. die Umbruchzonen (vorn): unterer Rand, Lücke und oberer Rand zwischen zwei Seiten. Sie decken ab, was der Text
  *     dort an Auswahl oder Schreibmarke zeichnet, und lassen Klicks zum Text durch.
  */
-export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, editing, onEditPart, onExitEdit, onHeights }: EditorSurfaceProps) {
+export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, styles, editing, onEditPart, onExitEdit, onHeights }: EditorSurfaceProps) {
   const pageH = twipsToPx(setup.height);
   const stride = pageH + PAGE_GAP_PX;
   const indices = Array.from({ length: pages }, (_, i) => i);
@@ -55,7 +58,7 @@ export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, ed
 
   return (
     <div className="workspace">
-      <div ref={wrap} className={`pages-wrap${editing ? " hf-editing" : ""}`} style={pageCssVars(setup, pages)} onDoubleClick={onDoubleClick} onMouseDownCapture={onMouseDownCapture}>
+      <div ref={wrap} className={`pages-wrap${editing ? " hf-editing" : ""}`} style={{ ...pageCssVars(setup, pages), ...styleCssVars(styles) }} onDoubleClick={onDoubleClick} onMouseDownCapture={onMouseDownCapture}>
         <div className="pages-bg">
           {indices.map((i) => (
             <div key={i} className="page-bg" style={{ top: i * stride }} />

@@ -1,20 +1,23 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import type { PageSetup } from "../../editor/page";
+import type { DocStyles } from "../../editor/styles";
 import { HeaderFooterTab, type HeaderFooterActions } from "./HeaderFooterTab";
 import { ImageTab } from "./ImageTab";
 import { InsertTab } from "./InsertTab";
 import { LayoutTab } from "./LayoutTab";
+import { ReferencesTab } from "./ReferencesTab";
 import { StartTab } from "./StartTab";
 import { TableTab } from "./TableTab";
 import "./Ribbon.css";
 
-type TabId = "start" | "insert" | "layout" | "table" | "image" | "headerfooter";
+type TabId = "start" | "insert" | "layout" | "references" | "table" | "image" | "headerfooter";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "start", label: "Start" },
   { id: "insert", label: "Einfügen" },
   { id: "layout", label: "Layout" },
+  { id: "references", label: "Referenzen" },
 ];
 
 const TABLE_TAB = { id: "table" as const, label: "Tabelle" };
@@ -33,10 +36,13 @@ interface RibbonProps {
   headerFooter: HeaderFooterActions;
   /** Der Editor von Kopf- und Fußzeile, solange eine von beiden bearbeitet wird */
   hfEditor: Editor | null;
+  /** Die Formatvorlagen und ihre Änderung (Rechtsklick in der Galerie) */
+  styles: DocStyles;
+  onStyles: (styles: DocStyles) => void;
 }
 
 /** Das Menüband: Reiter oben, darunter die Gruppen des gewählten Reiters */
-export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFooter, hfEditor }: RibbonProps) {
+export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFooter, hfEditor, styles, onStyles }: RibbonProps) {
   const [tab, setTab] = useState<TabId>("start");
   // Der Reiter "Tabelle" gehört zur Tabelle und ist nur da, solange die Schreibmarke in einer steht
   const inTable = useEditorState({ editor, selector: ({ editor }) => editor?.isActive("table") ?? false }) ?? false;
@@ -102,9 +108,11 @@ export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFoot
       </div>
       <div className="rb-body" role="tabpanel">
         {shown === "start" ? (
-          <StartTab editor={editor} />
+          <StartTab editor={editor} styles={styles} onStyles={onStyles} />
         ) : shown === "insert" ? (
           <InsertTab editor={editor} setup={setup} onError={onError} hf={headerFooter} />
+        ) : shown === "references" ? (
+          <ReferencesTab editor={editor} />
         ) : shown === "headerfooter" ? (
           <HeaderFooterTab actions={headerFooter} hfEditor={hfEditor} />
         ) : shown === "table" ? (

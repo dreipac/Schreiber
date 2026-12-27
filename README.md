@@ -14,6 +14,8 @@ Phase 2: „Datei“ öffnet wie in Word eine eigene Ansicht über Menüband und
 
 Phase 3: Tabellen (Reiter „Einfügen“ mit Größenraster, Reiter „Tabelle“ für Zeilen, Spalten, Zellen und Farben, Seitenumbruch zwischen Zeilen), Bilder (Dialog, Einfügen/Ziehen, Größe, Ausrichtung, Alternativtext) und Kopf-/Fußzeile mit Seitenzahl und Seitenanzahl (Doppelklick in den Seitenrand). Alles wird nach Word exportiert.
 
+Danach: Rechtsklick auf eine Formatvorlage ändert Schrift, Größe, Auszeichnung und Farbe (gilt im Editor und im Word-Export), und der Reiter „Referenzen“ erzeugt ein Inhaltsverzeichnis aus den Überschriften mit Seitenzahlen (in Word ein echtes `TOC`-Feld).
+
 Noch nicht dabei: Import von `.docx` (Phase 4), Zoom, Textfarbe, Links, „Erste Seite anders“.
 
 ## Voraussetzungen (Arch Linux)

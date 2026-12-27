@@ -91,7 +91,16 @@ Was dafür im Editor nötig war (alles in `editor.css`, `ParagraphMark.ts`, `Pag
 - **Bilder:** eigener Block, Größe per Ziehpunkt oder Breite in cm, Ausrichtung, Alternativtext, Einfügen per Dialog, Einfügen und Ziehen von Bilddateien. Export als `ImageRun`.
 - **Kopf- und Fußzeile:** gleich auf allen Seiten, 1,27 cm vom Papierrand. Doppelklick in den oberen oder unteren Seitenrand (oder Einfügen → Kopfzeile/Fußzeile) bearbeitet sie an Ort und Stelle; Felder „Seitenzahl“ und „Seitenanzahl“ (Word: `PAGE`, `NUMPAGES`). Eine hohe Kopfzeile schiebt den Text nach innen wie in Word (Rand = max(Einstellung, 1,27 cm + Höhe)). Voreinstellungen für Seitenzahlen unter Einfügen → Seitenzahl.
 
+## Formatvorlagen und Inhaltsverzeichnis
+
+- **Formatvorlagen ändern:** Rechtsklick auf eine Vorlage in der Galerie (Start) → „Ändern …“ öffnet einen Dialog für Schriftart, Größe, fett, kursiv, unterstrichen und Farbe, mit Vorschau; „Auf Word-Standard zurücksetzen“ gibt es ebenfalls. Gilt für Standard und Überschrift 1 bis 3, wirkt auf alle Absätze, die nicht selbst anders formatiert sind (Editor: CSS-Variablen `--st-*`, Export: Vorlagen der `.docx`), wird in der `.schreiber`-Datei als `styles` gespeichert (fehlt es, gelten die Werte von Word). Fett/kursiv abschalten in einer fetten Überschrift geht über eine ausdrückliche Auszeichnung (`boldOff`/`italicOff`).
+- **Inhaltsverzeichnis** (Reiter „Referenzen“): Block aus Titel und je einer Zeile pro Überschrift 1 bis 3 mit Punkten und Seitenzahl; hält sich bei Änderungen an Überschriften und Seitenumbruch selbst aktuell, Strg+Klick springt zur Überschrift. „Text hinzufügen“ setzt die Ebene des Absatzes. Export: echtes Word-Feld `TOC \h \o "1-3" \u \z` mit den angezeigten Einträgen, Überschriften als `_Toc`-Lesezeichen, Vorlagen TOC 1 bis 3 und „TOC Heading“.
+- **Abstände:** Zwischen zwei Absätzen gilt der größere der beiden Abstände (nach dem oberen, vor dem unteren), nicht die Summe. So macht es Word standardmäßig und LibreOffice (gemessen); der Editor rechnete bis hierher die Summe (8 pt zu viel vor Überschrift 1).
+
 Bekannte Abweichungen:
+
+- Unterstrichen in einer Vorlage lässt sich im Text nicht einzeln abschalten (nur fett und kursiv).
+- Die Punkte im Inhaltsverzeichnis sind im Editor eine feste Folge von Punkten, in Word Tabulator-Füllzeichen; Zeilenlängen stimmen, die Lage einzelner Punkte nicht.
 
 - LibreOffice rundet Zeilenhöhen auf ganze Twips; Tabellenzeilen sind dort 13,95 pt, im Editor 13,93 pt. In sehr langen Tabellen (100 Zeilen) kann deshalb eine Zeile mehr oder weniger auf einer Seite stehen.
 - Bildzeilen haben im Editor genau die Bildhöhe; ob Word darunter noch den Schriftabstand (Descent) ergänzt, ist nicht gegen Word geprüft.

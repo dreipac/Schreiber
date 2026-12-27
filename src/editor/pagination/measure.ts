@@ -264,6 +264,14 @@ export function measureBlocks(view: EditorView): BlockBox[] {
       if (el instanceof HTMLElement) blocks.push({ kind: "object", start: pos, end: pos + node.nodeSize, lines: [wholeBox(el, rootTop, pos)] });
       return false;
     }
+    // Das Inhaltsverzeichnis: Titel und Einträge sind jeweils eine Zeile, die nicht geteilt wird (wie Bilder)
+    if (name === "tocEntry" || name === "tocTitle") {
+      const el = view.nodeDOM(pos);
+      if (el instanceof HTMLElement) {
+        blocks.push({ kind: "object", start: pos, end: pos + node.nodeSize, lines: [wholeBox(el, rootTop, pos)], ...(name === "tocTitle" ? { keepNext: true } : {}) });
+      }
+      return false;
+    }
     if (!node.isTextblock) return true;
     const el = view.nodeDOM(pos);
     if (el instanceof HTMLElement) {

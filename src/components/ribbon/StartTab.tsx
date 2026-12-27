@@ -15,6 +15,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { DOC_FONTS, findFont, fontCss, stepSize } from "../../editor/fonts";
+import type { DocStyles } from "../../editor/styles";
 import { Select } from "../ui/Select";
 import { RibbonButton, RibbonGroup, RibbonRow } from "./RibbonParts";
 import { SizeBox } from "./SizeBox";
@@ -31,7 +32,7 @@ const ALIGNMENTS: { id: Align; label: string; shortcut: string; icon: typeof Ali
 ];
 
 /** Die Gruppen des Reiters "Start": Verlauf, Schriftart, Absatz, Formatvorlagen */
-export function StartTab({ editor }: { editor: Editor | null }) {
+export function StartTab({ editor, styles, onStyles }: { editor: Editor | null; styles: DocStyles; onStyles: (styles: DocStyles) => void }) {
   const s = useRibbonState(editor);
   const run = (fn: (chain: ReturnType<Editor["chain"]>) => ReturnType<Editor["chain"]>) => {
     if (editor) fn(editor.chain().focus()).run();
@@ -87,8 +88,8 @@ export function StartTab({ editor }: { editor: Editor | null }) {
           </button>
         </RibbonRow>
         <RibbonRow>
-          <RibbonButton icon={Bold} label="Fett" shortcut="Strg+B" active={s.bold} onClick={() => run((c) => c.toggleBold())} />
-          <RibbonButton icon={Italic} label="Kursiv" shortcut="Strg+I" active={s.italic} onClick={() => run((c) => c.toggleItalic())} />
+          <RibbonButton icon={Bold} label="Fett" shortcut="Strg+B" active={s.bold} onClick={() => run((c) => c.toggleEmphasis("bold"))} />
+          <RibbonButton icon={Italic} label="Kursiv" shortcut="Strg+I" active={s.italic} onClick={() => run((c) => c.toggleEmphasis("italic"))} />
           <RibbonButton icon={Underline} label="Unterstrichen" shortcut="Strg+U" active={s.underline} onClick={() => run((c) => c.toggleUnderline())} />
         </RibbonRow>
       </RibbonGroup>
@@ -108,7 +109,7 @@ export function StartTab({ editor }: { editor: Editor | null }) {
       </RibbonGroup>
 
       <RibbonGroup label="Formatvorlagen">
-        <StyleGallery editor={editor} current={s.style} />
+        <StyleGallery editor={editor} current={s.style} styles={styles} onStyles={onStyles} />
       </RibbonGroup>
     </>
   );

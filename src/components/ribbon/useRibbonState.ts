@@ -1,5 +1,6 @@
 import { useEditorState, type Editor } from "@tiptap/react";
 import { DEFAULT_FONT, DEFAULT_SIZE_PT, findFont } from "../../editor/fonts";
+import { emphasisState } from "../../editor/extensions/TextFormat";
 
 export type Align = "left" | "center" | "right" | "justify";
 export type ParagraphStyle = "paragraph" | "h1" | "h2" | "h3";
@@ -80,8 +81,8 @@ export function useRibbonState(editor: Editor | null): RibbonState {
               : null;
       const align = (["center", "right", "justify"] as const).find((a) => editor.isActive({ textAlign: a })) ?? "left";
       return {
-        bold: editor.isActive("bold"),
-        italic: editor.isActive("italic"),
+        bold: emphasisState(editor, "bold").on,
+        italic: emphasisState(editor, "italic").on,
         underline: editor.isActive("underline"),
         bulletList: editor.isActive("bulletList"),
         orderedList: editor.isActive("orderedList"),

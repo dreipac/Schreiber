@@ -1,0 +1,92 @@
+import { useEditorState, type Editor } from "@tiptap/react";
+import { ListPlus, RefreshCw, TableOfContents as TocIcon, Trash2 } from "lucide-react";
+import { hasToc } from "../../editor/extensions/TableOfContents";
+import { RibbonBigButton, RibbonBigDropdown, RibbonGroup } from "./RibbonParts";
+
+/** Wie "Text hinzufügen" in Word: die Ebene des aktuellen Absatzes im Verzeichnis */
+const LEVELS = [
+  { level: 0, label: "Nicht im Verzeichnis anzeigen" },
+  { level: 1, label: "Ebene 1" },
+  { level: 2, label: "Ebene 2" },
+  { level: 3, label: "Ebene 3" },
+] as const;
+
+/**
+ * Reiter "Referenzen": Inhaltsverzeichnis. Es baut sich aus den Überschriften (Formatvorlagen Überschrift 1 bis 3) und
+ * hält sich selbst aktuell, auch die Seitenzahlen.
+ */
+export function ReferencesTab({ editor }: { editor: Editor | null }) {
+  const state = useEditorState({
+    editor,
+    selector: ({ editor }) => ({
+      toc: editor ? hasToc(editor.state) : false,
+      level: editor?.isActive("heading") ? (Number(editor.getAttributes("heading").level) || 0) : 0,
+      canText: editor ? editor.isActive("heading") || editor.isActive("paragraph") : false,
+    }),
+  }) ?? { toc: false, level: 0, canText: false };
+
+  return (
+    <>
+      <RibbonGroup label="Inhaltsverzeichnis">
+        <div className="rb-row rb-row-big">
+          <RibbonBigDropdown icon={TocIcon} label="Inhaltsverzeichnis" disabled={!editor}>
+            {(close) => (
+              <div className="rb-menu">
+                <button
+                  type="button"
+                  className="rb-menu-item rb-menu-toc"
+                  disabled={state.toc}
+                  onClick={() => {
+                    close();
+                    editor?.chain().focus().insertTableOfContents().run();
+                  }}
+                >
+                  <TocIcon size={16} />
+                  <span>
+                    Automatische Tabelle
+                    <small>{state.toc ? "Das Dokument hat schon ein Inhaltsverzeichnis" : "Aus den Überschriften 1 bis 3, mit Seitenzahlen"}</small>
+                  </span>
+                </button>
+                <div className="rb-menu-sep" />
+                <button
+                  type="button"
+                  className="rb-menu-item"
+                  disabled={!state.toc}
+                  onClick={() => {
+                    close();
+                    editor?.chain().focus().removeTableOfContents().run();
+                  }}
+                >
+                  <Trash2 size={14} /> <span>Inhaltsverzeichnis entfernen</span>
+                </button>
+              </div>
+            )}
+          </RibbonBigDropdown>
+          <RibbonBigDropdown icon={ListPlus} label="Text hinzufügen" disabled={!editor || !state.canText}>
+            {(close) => (
+              <div className="rb-menu">
+                {LEVELS.map((l) => (
+                  <button
+                    key={l.level}
+                    type="button"
+                    className={`rb-menu-item${state.level === l.level ? " on" : ""}`}
+                    onClick={() => {
+                      close();
+                      if (!editor) return;
+                      const chain = editor.chain().focus();
+                      if (l.level === 0) chain.setParagraph().run();
+                      else chain.setHeading({ level: l.level }).run();
+                    }}
+                  >
+                    <span>{l.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </RibbonBigDropdown>
+          <RibbonBigButton icon={RefreshCw} label="Aktualisieren" disabled={!editor || !state.toc} onClick={() => editor?.commands.refreshPagination()} />
+        </div>
+      </RibbonGroup>
+    </>
+  );
+}

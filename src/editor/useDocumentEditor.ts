@@ -9,6 +9,7 @@ import { ParagraphMark } from "./extensions/ParagraphMark";
 import { DocImage } from "./extensions/Images";
 import { PageCount, PageNumber } from "./extensions/PageFields";
 import { DocTable, DocTableCell, DocTableRow } from "./extensions/Tables";
+import { TableOfContents, TocEntry, TocTitle } from "./extensions/TableOfContents";
 import { pageGeometry, twipsToPx, type PageSetup } from "./page";
 import "./fonts.css";
 import "./editor.css";
@@ -50,6 +51,9 @@ export function useDocumentEditor({ setup, onPages, onError }: Options): Editor 
         // Word hängt am Ende keinen leeren Absatz an; nur hinter einer Tabelle verlangt es einen
         trailingNode: { notAfter: ["paragraph", "heading", "bulletList", "orderedList", "image"] },
       }),
+      TableOfContents,
+      TocTitle,
+      TocEntry,
       DocTable,
       DocTableRow,
       DocTableCell,

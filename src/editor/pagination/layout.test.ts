@@ -26,7 +26,7 @@ describe("paginate", () => {
   });
 
   it("ein leeres Dokument hat eine Seite", () => {
-    expect(paginate([], G)).toEqual({ breaks: [], pages: 1 });
+    expect(paginate([], G)).toEqual({ breaks: [], pages: 1, blockPages: [] });
   });
 
   it("bricht einen langen Absatz mitten im Absatz um, nicht erst am Absatzende", () => {
@@ -193,6 +193,16 @@ describe("paginate", () => {
       const rows = [row(178, 30, 7), row(208, 30, 7)];
       const r = paginate([image, ...rows], G);
       expect(r.breaks[0]).toMatchObject({ mode: "margin", pos: 7 });
+    });
+  });
+
+  describe("Seite jedes Blocks (für die Seitenzahlen im Inhaltsverzeichnis)", () => {
+    it("nennt die Seite, auf der jeder Block beginnt", () => {
+      // Fünf Absätze zu je vier Zeilen; auf eine Seite passen acht Zeilen
+      const blocks = Array.from({ length: 5 }, (_, i) => block(20 + i * 4 * LINE, 4));
+      const r = paginate(blocks, G);
+      expect(r.pages).toBe(3);
+      expect(r.blockPages).toEqual([0, 0, 1, 1, 2]);
     });
   });
 });

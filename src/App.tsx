@@ -9,6 +9,7 @@ import { useDocumentFile } from "./document/useDocumentFile";
 import { EditorSurface } from "./editor/EditorSurface";
 import { EMPTY_HEADER_FOOTER, HEADER_DISTANCE_TWIPS, PAGE_NUMBER_PRESETS, hasContent, type HeaderFooter, type HeaderFooterPart } from "./editor/headerFooter";
 import { DEFAULT_PAGE_SETUP, type PageSetup } from "./editor/page";
+import { DEFAULT_STYLES, type DocStyles } from "./editor/styles";
 import { useDocumentEditor } from "./editor/useDocumentEditor";
 import { useHeaderFooterEditor } from "./editor/useHeaderFooterEditor";
 import "./App.css";
@@ -31,6 +32,7 @@ export default function App() {
   const maximized = useMaximized();
   const [setup, setSetup] = useState<PageSetup>(DEFAULT_PAGE_SETUP);
   const [pages, setPages] = useState(1);
+  const [styles, setStyles] = useState<DocStyles>(DEFAULT_STYLES);
   const [headerFooter, setHeaderFooter] = useState<HeaderFooter>(EMPTY_HEADER_FOOTER);
   const [hfEdit, setHfEdit] = useState<{ part: HeaderFooterPart; page: number } | null>(null);
   const [heights, setHeights] = useState({ header: 0, footer: 0 });
@@ -46,8 +48,17 @@ export default function App() {
   // Fehler beim Einfügen (z. B. ein Bild, das sich nicht lesen lässt) zeigt dieselbe Meldung wie die Dateibefehle
   const reportError = useRef<(message: string) => void>(() => undefined);
   const editor = useDocumentEditor({ setup: layoutSetup, onPages: setPages, onError: (message) => reportError.current(message) });
-  const doc = useDocumentFile({ editor, setup, setSetup, headerFooter, setHeaderFooter });
+  const doc = useDocumentFile({ editor, setup, setSetup, headerFooter, setHeaderFooter, styles, setStyles });
   reportError.current = (message) => void doc.fail("Bild einfügen", message);
+
+  // Neue Formatvorlagen ändern Größen und Zeilenhöhen: die Seiten werden danach neu gerechnet
+  const onStylesChange = useCallback(
+    (next: DocStyles) => {
+      setStyles(next);
+      requestAnimationFrame(() => editor?.commands.refreshPagination());
+    },
+    [editor],
+  );
 
   const exitEdit = useCallback(() => {
     setHfEdit(null);
@@ -107,6 +118,8 @@ export default function App() {
         onError={(message) => reportError.current(message)}
         headerFooter={hfActions}
         hfEditor={hfEditor}
+        styles={styles}
+        onStyles={onStylesChange}
       />
       <EditorSurface
         editor={editor}
@@ -114,6 +127,7 @@ export default function App() {
         pages={pages}
         hfEditor={hfEditor}
         headerFooter={headerFooter}
+        styles={styles}
         editing={hfEdit}
         onEditPart={(part, page) => setHfEdit({ part, page })}
         onExitEdit={exitEdit}

@@ -1,0 +1,73 @@
+.sd-card {
+  width: min(520px, 100%);
+}
+
+.sd-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0 0 0.75rem;
+}
+
+.sd-label {
+  width: 6.2rem;
+  flex-shrink: 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.sd-font {
+  width: 190px;
+}
+
+.sd-toggles {
+  display: flex;
+  gap: 2px;
+}
+
+.sd-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* "Automatisch": halb schwarz, halb weiß, wie das Papier */
+.rb-swatch.auto {
+  background: linear-gradient(135deg, #ffffff 50%, #000000 50%);
+}
+
+/* "Weitere Farben": Farbverlauf als Hinweis auf die Farbwahl des Systems */
+.rb-swatch.custom {
+  background: conic-gradient(#e8716f, #e0b04a, #55c08a, #4fbfc4, #6b8cff, #a688f0, #e8716f);
+}
+
+.sd-native {
+  position: absolute;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Die Vorschau liegt auf Papier, nicht auf der Fläche der App (Dokumentfarben ändern sich nicht mit dem Farbschema) */
+.sd-paper {
+  display: flex;
+  align-items: center;
+  min-height: 74px;
+  margin: 0.2rem 0 1.1rem;
+  padding: 0.6rem 0.9rem;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background-color: #ffffff;
+  white-space: nowrap;
+}
+
+.sd-actions {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.sd-spacer {
+  flex: 1;
+}

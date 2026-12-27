@@ -505,3 +505,33 @@
   margin: 4px 6px;
   background-color: var(--border-soft);
 }
+
+/* Kontextmenü (Rechtsklick auf eine Formatvorlage) */
+.rb-ctx {
+  padding: 0.35rem;
+}
+
+.rb-ctx .rb-menu {
+  min-width: 250px;
+}
+
+.rb-menu-item span {
+  white-space: nowrap;
+}
+
+.rb-menu-item.on {
+  color: var(--text);
+  background-color: var(--bg-selected);
+}
+
+.rb-menu-toc {
+  align-items: flex-start;
+}
+
+.rb-menu-toc small {
+  display: block;
+  margin-top: 1px;
+  font-size: 0.72rem;
+  color: var(--text-faint);
+  white-space: nowrap;
+}

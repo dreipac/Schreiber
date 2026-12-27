@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { JSONContent } from "@tiptap/react";
 import type { HeaderFooter } from "../editor/headerFooter";
 import { DEFAULT_PAGE_SETUP } from "../editor/page";
+import { DEFAULT_STYLES, type DocStyles } from "../editor/styles";
 import { buildDocx } from "./docx";
 
 const p = (text: string, attrs?: Record<string, unknown>, marks?: JSONContent["marks"]): JSONContent => ({
@@ -282,6 +283,89 @@ describe("Word-Export", () => {
     it("hält Kopf- und Fußzeile 1,27 cm vom Rand", async () => {
       const r = await withHf({ header: footer, footer });
       expect(r.document).toMatch(/w:header="720"[^>]*w:footer="720"|w:footer="720"[^>]*w:header="720"/);
+    });
+  });
+
+  describe("Formatvorlagen", () => {
+    const withStyles = async (styles: DocStyles, content: JSONContent = doc(p("x"))) => {
+      const zip = await JSZip.loadAsync(await buildDocx(content, DEFAULT_PAGE_SETUP, { styles }));
+      return { styles: (await zip.file("word/styles.xml")?.async("string")) ?? "", document: (await zip.file("word/document.xml")?.async("string")) ?? "" };
+    };
+    const style = (xml: string, id: string) => new RegExp(`<w:style [^>]*w:styleId="${id}"[\\s\\S]*?</w:style>`).exec(xml)?.[0] ?? "";
+
+    it("schreibt Schrift, Größe, Auszeichnung und Farbe einer geänderten Überschrift", async () => {
+      const r = await withStyles({ ...DEFAULT_STYLES, h1: { fontFamily: "Arial", fontSize: 22, bold: true, italic: true, underline: true, color: "C00000" } });
+      const h1 = style(r.styles, "Heading1");
+      expect(h1).toContain('w:ascii="Arial"');
+      expect(h1).toContain('<w:sz w:val="44"/>');
+      expect(h1).toContain('<w:color w:val="C00000"/>');
+      expect(h1).toMatch(/<w:b\/>/);
+      expect(h1).toMatch(/<w:i\/>/);
+      expect(h1).toContain("<w:u ");
+    });
+
+    it("schreibt die geänderte Standardvorlage als Dokumentvorgabe", async () => {
+      const r = await withStyles({ ...DEFAULT_STYLES, paragraph: { ...DEFAULT_STYLES.paragraph, fontFamily: "Times New Roman", fontSize: 12, color: "333333" } });
+      expect(r.styles).toMatch(/<w:docDefaults>[\s\S]*w:ascii="Times New Roman"[\s\S]*<w:color w:val="333333"\/>[\s\S]*<w:sz w:val="24"\/>/);
+    });
+
+    it("ändert ohne Eingriff nichts an der Standardvorlage (keine Farbe, nicht fett)", async () => {
+      const r = await withStyles(DEFAULT_STYLES);
+      const defaults = /<w:docDefaults>[\s\S]*?<\/w:docDefaults>/.exec(r.styles)?.[0] ?? "";
+      expect(defaults).not.toContain("<w:color");
+      expect(defaults).not.toMatch(/<w:b[ /]/);
+    });
+
+    it("schreibt ausdrücklich abgeschaltetes Fett als Lauf-Eigenschaft", async () => {
+      const off = [{ type: "textStyle", attrs: { fontFamily: null, fontSize: null, boldOff: true } }];
+      const r = await withStyles({ ...DEFAULT_STYLES, h1: { ...DEFAULT_STYLES.h1, bold: true } }, doc({ type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Titel", marks: off }] }));
+      expect(r.document).toMatch(/<w:b w:val="(false|0)"\/>/);
+    });
+  });
+
+  describe("Inhaltsverzeichnis", () => {
+    const h = (level: number, text: string): JSONContent => ({ type: "heading", attrs: { level }, content: [{ type: "text", text }] });
+    const entry = (level: number, text: string, page: number | null, index: number): JSONContent => ({ type: "tocEntry", attrs: { level, page, index }, content: [{ type: "text", text }] });
+    const toc = (...entries: JSONContent[]): JSONContent => ({ type: "tableOfContents", content: [{ type: "tocTitle", content: [{ type: "text", text: "Inhaltsverzeichnis" }] }, ...entries] });
+    const content = doc(p("Deckblatt"), toc(entry(1, "Einleitung", 2, 0), entry(2, "Unterpunkt", 2, 1)), h(1, "Einleitung"), p("Text"), h(2, "Unterpunkt"));
+
+    it("schreibt das Feld TOC mit den Einträgen, Seitenzahlen und Verweisen", async () => {
+      const f = await files(content);
+      expect(f.document).toContain("TOC \\h \\o &quot;1-3&quot; \\u \\z");
+      expect(f.document).toContain('w:fldCharType="begin"');
+      expect(f.document).toContain('w:fldCharType="end"');
+      expect(f.document).toContain('<w:pStyle w:val="TOCHeading"/>');
+      expect(f.document).toContain('<w:pStyle w:val="TOC1"/>');
+      expect(f.document).toContain('<w:pStyle w:val="TOC2"/>');
+      expect(f.document).toMatch(/<w:hyperlink [^>]*w:anchor="_Toc200000001"/);
+      expect(f.document).toMatch(/<w:hyperlink [^>]*w:anchor="_Toc200000002"/);
+      // Der rechte Tabulator mit Punkten liegt am rechten Rand des Textes (9026 Twips bei A4 und 2,54 cm Rand)
+      expect(f.document).toMatch(/<w:tab w:val="right" w:pos="9026" w:leader="dot"\/>/);
+    });
+
+    it("macht jede Überschrift zum Lesezeichen, auf das die Einträge zeigen", async () => {
+      const f = await files(content);
+      expect(f.document).toMatch(/<w:bookmarkStart w:name="_Toc200000001" w:id="\d+"\/>/);
+      expect(f.document).toMatch(/<w:bookmarkStart w:name="_Toc200000002" w:id="\d+"\/>/);
+    });
+
+    it("kennt die Vorlagen Verzeichnis 1 bis 3 und die Überschrift des Verzeichnisses", async () => {
+      const f = await files(content);
+      for (const id of ["TOC1", "TOC2", "TOC3", "TOCHeading"]) expect(f.styles).toContain(`w:styleId="${id}"`);
+      expect(f.styles).toMatch(/w:styleId="TOC2"[\s\S]*?<w:ind w:left="220"/);
+    });
+
+    it("schreibt kein Lesezeichen und kein Feld ohne Inhaltsverzeichnis", async () => {
+      const f = await files(doc(h(1, "Eins")));
+      expect(f.document).not.toContain("_Toc");
+      expect(f.document).not.toContain("TOC");
+    });
+
+    it("schreibt einen Hinweis, wenn es keine Überschriften gibt", async () => {
+      const empty: JSONContent = { type: "tableOfContents", content: [{ type: "tocTitle", content: [{ type: "text", text: "Inhaltsverzeichnis" }] }, { type: "tocEntry", attrs: { level: 0, page: null, index: 0 }, content: [{ type: "text", text: "Es wurden keine Einträge für das Inhaltsverzeichnis gefunden." }] }] };
+      const f = await files(doc(empty, p("x")));
+      expect(f.document).toContain("Es wurden keine Einträge");
+      expect(f.document).toContain("TOC");
     });
   });
 

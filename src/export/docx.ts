@@ -1,8 +1,9 @@
 import type { JSONContent } from "@tiptap/react";
 import type * as Docx from "docx";
-import { DEFAULT_FONT, DEFAULT_SIZE_PT, findFont } from "../editor/fonts";
+import { findFont } from "../editor/fonts";
 import { EMPTY_HEADER_FOOTER, HEADER_DISTANCE_TWIPS, hasContent, type HeaderFooter } from "../editor/headerFooter";
 import type { PageSetup } from "../editor/page";
+import { DEFAULT_STYLES, type DocStyles, type StyleDef } from "../editor/styles";
 
 /**
  * Export als Word-Datei (.docx), direkt aus dem Dokument des Editors (TipTap-JSON, nicht aus HTML).
@@ -20,6 +21,8 @@ export interface ExportOptions {
   title?: string;
   /** Kopf- und Fußzeile (Standard: keine) */
   headerFooter?: HeaderFooter;
+  /** Formatvorlagen (Standard: die von Word) */
+  styles?: DocStyles;
 }
 
 // --- Formatvorlagen, spiegeln editor.css -------------------------------------------------------
@@ -27,19 +30,17 @@ export interface ExportOptions {
 /** Halbe Punkte: Word speichert Schriftgrößen so */
 const half = (pt: number) => Math.round(pt * 2);
 
-const NORMAL = { sizePt: DEFAULT_SIZE_PT, afterTwips: 160 };
+/** Abstand nach einem Absatz der Vorlage Standard: 8 pt */
+const NORMAL_AFTER_TWIPS = 160;
 /** 1,08-facher Zeilenabstand in 240stel Zeilen */
 const LINE_SPACING = 259;
 const LIST_INDENT = 720;
 const LIST_HANGING = 360;
 
-const HEADINGS = {
-  1: { sizePt: 16, color: "2F5496", beforeTwips: 240 },
-  2: { sizePt: 13, color: "2F5496", beforeTwips: 40 },
-  3: { sizePt: 12, color: "1F3763", beforeTwips: 40 },
-} as const;
+/** Abstand vor den Überschriften in Twips (Schrift, Größe und Farbe kommen aus den Formatvorlagen) */
+const HEADING_BEFORE_TWIPS = { 1: 240, 2: 40, 3: 40 } as const;
 
-type HeadingLevel = keyof typeof HEADINGS;
+type HeadingLevel = keyof typeof HEADING_BEFORE_TWIPS;
 
 // --- Aufzählungen --------------------------------------------------------------------------------
 
@@ -79,10 +80,14 @@ interface Ctx {
   inCell: boolean;
   /** Breite des Textes zwischen den Rändern in Twips (für Tabellen ohne Spaltenbreiten) */
   contentWidth: number;
+  /** Das Dokument hat ein Inhaltsverzeichnis: Überschriften bekommen Lesezeichen als Ziel der Einträge */
+  toc: boolean;
+  /** Wie viele Überschriften (mit Text) bisher gelesen wurden */
+  headings: number;
 }
 
-/** Block des Dokuments: Absatz oder Tabelle */
-type Block = Docx.Paragraph | Docx.Table;
+/** Block des Dokuments: Absatz, Tabelle oder Inhaltsverzeichnis */
+type Block = Docx.Paragraph | Docx.Table | Docx.TableOfContents;
 
 /** Bilder, die Word aus einer Data-URL lesen kann: Typ in der .docx und Typ in der Data-URL */
 const IMAGE_TYPES: Record<string, "png" | "jpg" | "gif" | "bmp"> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/bmp": "bmp" };
@@ -110,6 +115,9 @@ function fmtOf(node: JSONContent): Fmt {
     else if (mark.type === "textStyle") {
       const family = findFont(mark.attrs?.fontFamily as string | null | undefined);
       if (family) fmt.font = family.name;
+      // Ausdrücklich abgeschaltet (fett in einer fetten Überschrift): nur gilt, wenn der Text es nicht selbst hat
+      if (mark.attrs?.boldOff === true && fmt.bold === undefined) fmt.bold = false;
+      if (mark.attrs?.italicOff === true && fmt.italics === undefined) fmt.italics = false;
       const size = mark.attrs?.fontSize;
       if (typeof size === "number" && size > 0) fmt.sizePt = size;
     } else throw new Error(`Die Formatierung „${mark.type}“ kann noch nicht nach Word exportiert werden.`);
@@ -401,11 +409,16 @@ function blocks(ctx: Ctx, doc: JSONContent): Block[] {
       out.push(new ctx.d.Paragraph({ ...paragraphOptions(ctx, node) }));
     } else if (node.type === "heading") {
       const level = Number(node.attrs?.level) as HeadingLevel;
-      if (!(level in HEADINGS)) throw new Error(`Überschriften der Ebene ${node.attrs?.level} gibt es nicht.`);
+      if (!(level in HEADING_BEFORE_TWIPS)) throw new Error(`Überschriften der Ebene ${node.attrs?.level} gibt es nicht.`);
       const H = ctx.d.HeadingLevel;
-      out.push(new ctx.d.Paragraph({ ...paragraphOptions(ctx, node), heading: level === 1 ? H.HEADING_1 : level === 2 ? H.HEADING_2 : H.HEADING_3 }));
+      const options = paragraphOptions(ctx, node);
+      // Mit Inhaltsverzeichnis ist jede Überschrift ein Lesezeichen, auf das der Eintrag verweist (wie die _Toc-Marken von Word)
+      const children = ctx.toc && textOf(node).trim() ? [new ctx.d.Bookmark({ id: tocBookmark(ctx.headings++), children: options.children as Docx.ParagraphChild[] })] : options.children;
+      out.push(new ctx.d.Paragraph({ ...options, children, heading: level === 1 ? H.HEADING_1 : level === 2 ? H.HEADING_2 : H.HEADING_3 }));
     } else if (node.type === "bulletList" || node.type === "orderedList") {
       listBlocks(ctx, node, { depth: 0, bullet: 0, ordered: 0 }, out);
+    } else if (node.type === "tableOfContents") {
+      out.push(...tocBlocks(ctx, node));
     } else if (node.type === "image") {
       out.push(imageParagraph(ctx, node));
     } else if (node.type === "table") {
@@ -416,6 +429,56 @@ function blocks(ctx: Ctx, doc: JSONContent): Block[] {
   }
   // Word verlangt mindestens einen Absatz, und hinter einer Tabelle am Ende des Textes ebenfalls einen
   if (out.length === 0 || out[out.length - 1] instanceof ctx.d.Table) out.push(new ctx.d.Paragraph({}));
+  return out;
+}
+
+// --- Inhaltsverzeichnis --------------------------------------------------------------------------
+
+/** Name des Lesezeichens der n-ten Überschrift (Word benennt sie ebenso: _Toc und eine Zahl) */
+const tocBookmark = (index: number) => `_Toc${200000001 + index}`;
+
+/** Der Text eines Absatzes oder einer Überschrift */
+const textOf = (node: JSONContent): string => (node.content ?? []).map((c) => c.text ?? "").join("");
+
+/**
+ * Das Inhaltsverzeichnis als Feld `TOC \o "1-3" \h \z \u`, wie Word es schreibt, samt den Einträgen, die der Editor zeigt
+ * (Text, Seitenzahl, Verweis auf die Überschrift). Word zeigt sie sofort und kann das Verzeichnis mit "Tabelle aktualisieren"
+ * neu aufbauen. Der Titel steht davor in der Vorlage "Inhaltsverzeichnisüberschrift".
+ */
+function tocBlocks(ctx: Ctx, node: JSONContent): Block[] {
+  const { d } = ctx;
+  const title = (node.content ?? []).find((c) => c.type === "tocTitle");
+  const entries = (node.content ?? []).filter((c) => c.type === "tocEntry" && Number(c.attrs?.level) > 0);
+  const out: Block[] = [];
+  if (title) out.push(new d.Paragraph({ style: "TOCHeading", children: [new d.TextRun({ text: clean(textOf(title)) })] }));
+
+  // Die Bibliothek setzt den rechten Tabulator mit Punkten fest auf 9025 Twips; er gehört an den rechten Rand des Textes
+  const proto = d.TableOfContents.prototype as unknown as { getTabStopsForLevel: (level: number, pageWidth?: number) => unknown };
+  const original = proto.getTabStopsForLevel;
+  proto.getTabStopsForLevel = function (this: unknown, level: number) {
+    return original.call(this, level, ctx.contentWidth);
+  };
+  try {
+    const options = { hyperlink: true, headingStyleRange: "1-3", hideTabAndPageNumbersInWebView: true, useAppliedParagraphOutlineLevel: true, beginDirty: false };
+    if (entries.length === 0) {
+      const text = textOf((node.content ?? []).find((c) => c.type === "tocEntry") ?? {});
+      out.push(new d.TableOfContents("Inhaltsverzeichnis", { ...options, contentChildren: [new d.Paragraph({ children: [new d.TextRun({ text: clean(text) })] })] }));
+    } else {
+      out.push(
+        new d.TableOfContents("Inhaltsverzeichnis", {
+          ...options,
+          cachedEntries: entries.map((e, i) => ({
+            title: clean(textOf(e)),
+            level: Math.min(3, Number(e.attrs?.level) || 1),
+            page: typeof e.attrs?.page === "number" ? e.attrs.page : undefined,
+            href: tocBookmark(Number.isInteger(e.attrs?.index) ? (e.attrs?.index as number) : i),
+          })),
+        }),
+      );
+    }
+  } finally {
+    proto.getTabStopsForLevel = original;
+  }
   return out;
 }
 
@@ -438,18 +501,29 @@ function headerFooterParagraphs(ctx: Ctx, part: JSONContent, style: "Header" | "
 /** Baut die Word-Datei und gibt ihre Bytes zurück */
 export async function buildDocx(content: JSONContent, page: PageSetup, options: ExportOptions = {}): Promise<Uint8Array> {
   const d = await import("docx");
-  const ctx: Ctx = { d, numbering: [], lists: 0, inCell: false, contentWidth: page.width - page.marginLeft - page.marginRight };
+  const ctx: Ctx = { d, numbering: [], lists: 0, inCell: false, contentWidth: page.width - page.marginLeft - page.marginRight, toc: (content.content ?? []).some((n) => n.type === "tableOfContents"), headings: 0 };
   const children = blocks(ctx, content);
   const hf = options.headerFooter ?? EMPTY_HEADER_FOOTER;
   const header = hasContent(hf.header) && hf.header ? new d.Header({ children: headerFooterParagraphs(ctx, hf.header, "Header") }) : undefined;
   const footer = hasContent(hf.footer) && hf.footer ? new d.Footer({ children: headerFooterParagraphs(ctx, hf.footer, "Footer") }) : undefined;
 
+  const styles = options.styles ?? DEFAULT_STYLES;
+  const normal = styles.paragraph;
+  /** Zeichenformat einer Vorlage; Überschriften schreiben alles ausdrücklich, damit sie nicht von Standard erben */
+  const runOf = (st: StyleDef, explicit: boolean): Docx.IRunStylePropertiesOptions => ({
+    font: fontOptions(st.fontFamily),
+    size: half(st.fontSize),
+    bold: explicit ? st.bold : st.bold || undefined,
+    italics: explicit ? st.italic : st.italic || undefined,
+    underline: st.underline ? { type: d.UnderlineType.SINGLE } : explicit && normal.underline ? { type: d.UnderlineType.NONE } : undefined,
+    color: st.color ?? (explicit ? "auto" : undefined),
+  });
   const heading = (level: HeadingLevel) => ({
-    run: { font: fontOptions(DEFAULT_FONT), size: half(HEADINGS[level].sizePt), color: HEADINGS[level].color },
+    run: runOf(styles[`h${level}`], true),
     paragraph: {
       keepNext: true,
       keepLines: true,
-      spacing: { before: HEADINGS[level].beforeTwips, after: 0, line: LINE_SPACING, lineRule: d.LineRuleType.AUTO },
+      spacing: { before: HEADING_BEFORE_TWIPS[level], after: 0, line: LINE_SPACING, lineRule: d.LineRuleType.AUTO },
       outlineLevel: level - 1,
     },
   });
@@ -463,8 +537,8 @@ export async function buildDocx(content: JSONContent, page: PageSetup, options: 
     styles: {
       default: {
         document: {
-          run: { font: fontOptions(DEFAULT_FONT), size: half(NORMAL.sizePt), language: { value: "de-DE", eastAsia: "en-US", bidirectional: "ar-SA" } },
-          paragraph: { spacing: { after: NORMAL.afterTwips, line: LINE_SPACING, lineRule: d.LineRuleType.AUTO } },
+          run: { ...runOf(normal, false), language: { value: "de-DE", eastAsia: "en-US", bidirectional: "ar-SA" } },
+          paragraph: { spacing: { after: NORMAL_AFTER_TWIPS, line: LINE_SPACING, lineRule: d.LineRuleType.AUTO } },
         },
         heading1: heading(1),
         heading2: heading(2),
@@ -472,15 +546,27 @@ export async function buildDocx(content: JSONContent, page: PageSetup, options: 
         // Wie in Word: kein Abstand zwischen Einträgen einer Liste, nach der Liste der normale Abstand
         listParagraph: { paragraph: { contextualSpacing: true, indent: { left: LIST_INDENT } } },
       },
-      // Die Vorlagen von Word für Kopf- und Fußzeile: Absätze ohne Abstand, einfacher Zeilenabstand
-      paragraphStyles: ["Header", "Footer"].map((id) => ({
-        id,
-        name: id.toLowerCase(),
-        basedOn: "Normal",
-        next: "Normal",
-        quickFormat: false,
-        paragraph: { spacing: { after: 0, line: 240, lineRule: d.LineRuleType.AUTO } },
-      })),
+      paragraphStyles: [
+        // Die Vorlagen von Word für Kopf- und Fußzeile: Absätze ohne Abstand, einfacher Zeilenabstand
+        ...["Header", "Footer"].map((id) => ({
+          id,
+          name: id.toLowerCase(),
+          basedOn: "Normal",
+          next: "Normal",
+          quickFormat: false,
+          paragraph: { spacing: { after: 0, line: 240, lineRule: d.LineRuleType.AUTO } },
+        })),
+        // Inhaltsverzeichnis: wie Word (5 pt nach dem Eintrag, Ebene 2 und 3 um 11 pt und 22 pt eingerückt) und der Titel wie Überschrift 1
+        ...([1, 2, 3] as const).map((level) => ({
+          id: `TOC${level}`,
+          name: `toc ${level}`,
+          basedOn: "Normal",
+          next: "Normal",
+          quickFormat: false,
+          paragraph: { spacing: { after: 100 }, indent: level > 1 ? { left: 220 * (level - 1) } : undefined },
+        })),
+        { id: "TOCHeading", name: "TOC Heading", basedOn: "Heading1", next: "Normal", quickFormat: true, paragraph: { outlineLevel: 9 } },
+      ],
     },
     numbering: { config: ctx.numbering },
     sections: [

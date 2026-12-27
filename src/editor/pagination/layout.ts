@@ -82,6 +82,8 @@ export interface PageBreak {
 export interface Layout {
   breaks: PageBreak[];
   pages: number;
+  /** Die Seite (0 ist die erste), auf der jeder Block beginnt, in der Reihenfolge von `blocks` */
+  blockPages: number[];
 }
 
 /** Toleranz gegen Rundungsfehler der Messung, in px */
@@ -140,6 +142,8 @@ export function paginate(blocks: BlockBox[], g: PageGeometry): Layout {
   };
 
   const breaks: PageBreak[] = [];
+  /** Seite jeder Zeile; wird eine Zeile durch einen Umbruch erneut betrachtet, gilt die spätere Seite */
+  const itemPage: number[] = new Array(n).fill(0);
   let page = 0;
   /** Um wie viel der Text ab hier gegenüber den natürlichen Koordinaten nach unten geschoben ist */
   let shift = 0;
@@ -151,6 +155,7 @@ export function paginate(blocks: BlockBox[], g: PageGeometry): Layout {
     const line = items[i].line;
     // Die erste Zeile einer Seite bleibt immer, auch wenn sie höher ist als die Seite
     if (i === first || line.bottom + shift <= pageTop(page) + content + EPS) {
+      itemPage[i] = page;
       i++;
       continue;
     }
@@ -186,5 +191,5 @@ export function paginate(blocks: BlockBox[], g: PageGeometry): Layout {
     i = b;
   }
 
-  return { breaks, pages: page + 1 };
+  return { breaks, pages: page + 1, blockPages: blockFirst.map((first) => (first < n ? itemPage[first] : page)) };
 }

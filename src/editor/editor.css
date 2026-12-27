@@ -11,10 +11,7 @@
   /* Papier und Text */
   --paper: #ffffff;
   --paper-text: #000000;
-  /* Formatvorlagen */
-  --heading-1: #2f5496;
-  --heading-2: #2f5496;
-  --heading-3: #1f3763;
+  /* Die Formatvorlagen (Schrift, Größe, Farbe) setzt EditorSurface als --st-* (siehe styles.ts) */
 
   position: relative;
   width: var(--page-w);
@@ -86,9 +83,9 @@
 
 .doc {
   /* Zeilenhöhe: Faktor der Schrift (siehe fonts.ts) mal Zeilenabstand der Vorlage */
-  --lhf: 1.2207;
+  --lhf: var(--st-p-lhf, 1.2207);
   /* Wie weit Leerzeichen im Blocksatz zusammenrücken dürfen (in em, siehe SPACE_SHRINK in fonts.ts); Calibri */
-  --shrink: 0.0452;
+  --shrink: var(--st-p-shrink, 0.0452);
   /* Word speichert "1,08-fach" als 259/240 */
   --lm: calc(259 / 240);
 
@@ -101,8 +98,9 @@
   color: var(--paper-text);
   caret-color: var(--paper-text);
 
-  font-family: "Calibri", sans-serif;
-  font-size: 11pt;
+  /* Grundschrift: die der Vorlage Standard (Listenzeichen, Tabellen) */
+  font-family: var(--st-p-family, "Calibri", sans-serif);
+  font-size: var(--st-p-size, 11pt);
   font-weight: 400;
   line-height: calc(var(--lhf) * var(--lm));
   /* Word wendet standardmäßig weder Kerning noch Ligaturen an; sonst wären die Zeilen anders breit */
@@ -138,7 +136,11 @@
   word-spacing: calc(var(--shrink) * -1em);
 }
 
-/* Absatzformate. Abstände vor und nach einem Absatz addieren sich wie in Word (kein Zusammenfallen wie in HTML). */
+/* Absatzformate. Zwischen zwei Absätzen gilt der größere der beiden Abstände (Abstand nach dem oberen, Abstand vor dem
+ * unteren), nicht ihre Summe: so setzt Word es standardmäßig, und LibreOffice rechnet ebenso. Der Abstand nach steht als
+ * Innenabstand unten am Absatz; eine Überschrift darunter bekommt nur noch den Rest ihres Abstands davor (siehe unten).
+ * Schrift, Größe, Auszeichnung und Farbe kommen aus den Formatvorlagen (--st-*, siehe styles.ts). Die Zeilenhöhe wird je
+ * Vorlage neu gesetzt, weil sie als Zahl vererbt wird und sonst die der Grundschrift des Dokuments gälte. */
 .doc p,
 .doc h1,
 .doc h2,
@@ -147,27 +149,75 @@
   font-weight: 400;
 }
 
-/* Standard ("Normal"): Calibri 11 pt, 8 pt nach dem Absatz, Zeilenabstand 1,08 */
 .doc p {
   padding: 0 0 8pt;
+  font-family: var(--st-p-family);
+  font-size: var(--st-p-size);
+  font-weight: var(--st-p-weight);
+  font-style: var(--st-p-italic);
+  text-decoration: var(--st-p-deco);
+  color: var(--st-p-color);
+  --lhf: var(--st-p-lhf);
+  --shrink: var(--st-p-shrink);
+  line-height: calc(var(--lhf) * var(--lm));
+}
+
+.doc h1,
+.doc h2,
+.doc h3 {
+  line-height: calc(var(--lhf) * var(--lm));
 }
 
 .doc h1 {
   padding: 12pt 0 0;
-  font-size: 16pt;
-  color: var(--heading-1);
+  font-family: var(--st-h1-family);
+  font-size: var(--st-h1-size);
+  font-weight: var(--st-h1-weight);
+  font-style: var(--st-h1-italic);
+  text-decoration: var(--st-h1-deco);
+  color: var(--st-h1-color);
+  --lhf: var(--st-h1-lhf);
+  --shrink: var(--st-h1-shrink);
 }
 
 .doc h2 {
   padding: 2pt 0 0;
-  font-size: 13pt;
-  color: var(--heading-2);
+  font-family: var(--st-h2-family);
+  font-size: var(--st-h2-size);
+  font-weight: var(--st-h2-weight);
+  font-style: var(--st-h2-italic);
+  text-decoration: var(--st-h2-deco);
+  color: var(--st-h2-color);
+  --lhf: var(--st-h2-lhf);
+  --shrink: var(--st-h2-shrink);
 }
 
 .doc h3 {
   padding: 2pt 0 0;
-  font-size: 12pt;
-  color: var(--heading-3);
+  font-family: var(--st-h3-family);
+  font-size: var(--st-h3-size);
+  font-weight: var(--st-h3-weight);
+  font-style: var(--st-h3-italic);
+  text-decoration: var(--st-h3-deco);
+  color: var(--st-h3-color);
+  --lhf: var(--st-h3-lhf);
+  --shrink: var(--st-h3-shrink);
+}
+
+/* Der Abstand vor Überschriften fällt mit dem Abstand nach dem Block davor zusammen: Standardabsatz, Liste und Bild haben
+ * 8 pt, ein Eintrag im Inhaltsverzeichnis 5 pt. Vor Überschrift 1 (12 pt) bleiben also 4 pt bzw. 7 pt, vor Überschrift 2 und 3
+ * (2 pt) nichts. Nach einer Tabelle oder Überschrift gilt der volle Abstand. */
+.doc > :is(p, ul, ol, .img-block) + h1,
+.doc > :is(p, ul, ol, .img-block) + .toc > .toc-title {
+  padding-top: 4pt;
+}
+
+.doc > .toc + h1 {
+  padding-top: 7pt;
+}
+
+.doc > :is(p, ul, ol, .img-block, .toc) + :is(h2, h3) {
+  padding-top: 0;
 }
 
 .doc strong {
@@ -490,4 +540,79 @@
 /* Während Kopf- oder Fußzeile bearbeitet wird, tritt der Text zurück */
 .pages-wrap.hf-editing > div > .doc:not(.hf-text) {
   opacity: 0.4;
+}
+
+/* ---------- Inhaltsverzeichnis ----------
+ * Wie die automatische Tabelle in Word: der Titel wie "Überschrift 1" (aber ohne Eintrag im Verzeichnis), darunter je
+ * Überschrift eine Zeile in der Vorlage Standard mit 5 pt Abstand danach; Ebene 2 und 3 sind um 11 pt bzw. 22 pt eingerückt.
+ * Zwischen Text und Seitenzahl stehen Punkte, die Seitenzahl steht rechtsbündig am Rand der letzten Zeile. */
+.doc .toc {
+  margin: 0;
+}
+
+.doc p.toc-title {
+  padding: 12pt 0 0;
+  font-family: var(--st-h1-family);
+  font-size: var(--st-h1-size);
+  font-weight: var(--st-h1-weight);
+  font-style: var(--st-h1-italic);
+  text-decoration: var(--st-h1-deco);
+  color: var(--st-h1-color);
+  --lhf: var(--st-h1-lhf);
+  --shrink: var(--st-h1-shrink);
+}
+
+.doc p.toc-entry {
+  display: flex;
+  align-items: flex-end;
+  padding: 0 0 5pt calc((var(--toc-level, 1) - 1) * 11pt);
+  user-select: none;
+}
+
+.doc p.toc-entry[data-level="0"] {
+  font-style: italic;
+  color: var(--st-p-color);
+}
+
+.toc-text {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.toc-fill {
+  display: flex;
+  /* Basis 0: die Punkte sollen nur den Platz füllen, den der Text übrig lässt, nie den Text verdrängen */
+  flex: 1 1 0;
+  align-items: baseline;
+  min-width: 2.2em;
+}
+
+.toc-leader {
+  flex: 1;
+  min-width: 0.6em;
+  margin: 0 0.2em;
+  overflow: hidden;
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.toc-leader::before {
+  content: ". . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .";
+}
+
+.toc-num {
+  flex: none;
+  font-weight: inherit;
+}
+
+/* Strg+Klick springt zur Überschrift */
+.doc .toc:hover .toc-entry:not([data-level="0"]) {
+  cursor: default;
+}
+
+/* Beim Bearbeiten von Kopf- oder Fußzeile tritt der Text zurück (siehe oben); markiert zeigt sich der Block mit Rahmen */
+.doc .toc.ProseMirror-selectednode {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 2px;
+  border-radius: 2px;
 }

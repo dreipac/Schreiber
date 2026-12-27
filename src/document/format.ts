@@ -1,6 +1,7 @@
 import type { JSONContent } from "@tiptap/react";
 import type { HeaderFooter } from "../editor/headerFooter";
 import type { PageSetup } from "../editor/page";
+import { checkStyles, type DocStyles } from "../editor/styles";
 
 /**
  * Das eigene Dateiformat: eine Textdatei (JSON) mit Endung `.schreiber`. Sie enthält das Dokument so, wie der Editor es
@@ -16,13 +17,23 @@ export interface DocumentData {
   page: PageSetup;
   /** Kopf- und Fußzeile; Dateien ohne sie (ältere) haben keine */
   headerFooter: HeaderFooter;
+  /** Formatvorlagen (Standard und Überschriften); Dateien ohne sie haben die von Word */
+  styles: DocStyles;
 }
 
 /** Fehler beim Lesen einer Datei; die Meldung ist für Anwender gedacht */
 export class DocumentFormatError extends Error {}
 
-export function serializeDocument({ content, page, headerFooter }: DocumentData): string {
-  return JSON.stringify({ format: FILE_FORMAT, version: FILE_VERSION, page, header: headerFooter.header, footer: headerFooter.footer, content }, null, 1) + "\n";
+export function serializeDocument({ content, page, headerFooter, styles }: DocumentData): string {
+  return JSON.stringify({ format: FILE_FORMAT, version: FILE_VERSION, page, styles, header: headerFooter.header, footer: headerFooter.footer, content }, null, 1) + "\n";
+}
+
+function parseStyles(raw: unknown): DocStyles {
+  try {
+    return checkStyles(raw);
+  } catch (error) {
+    throw new DocumentFormatError((error as Error).message);
+  }
 }
 
 /** Kopf- oder Fußzeile aus der Datei: fehlt sie, gibt es keine; sonst muss es ein Dokument aus Absätzen sein */
@@ -71,7 +82,7 @@ export function parseDocument(text: string): DocumentData {
   if (!content || content.type !== "doc" || !Array.isArray(content.content)) {
     throw new DocumentFormatError("In der Datei fehlt der Text des Dokuments.");
   }
-  return { content, page: checkPage(file.page), headerFooter: { header: checkPart(file.header, "Kopfzeile"), footer: checkPart(file.footer, "Fußzeile") } };
+  return { content, page: checkPage(file.page), headerFooter: { header: checkPart(file.header, "Kopfzeile"), footer: checkPart(file.footer, "Fußzeile") }, styles: parseStyles(file.styles) };
 }
 
 /** Dateiname ohne Ordner und ohne bekannte Endung, z. B. "/home/a/Brief.schreiber" → "Brief" */

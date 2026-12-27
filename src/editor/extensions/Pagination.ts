@@ -4,6 +4,7 @@ import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { paginate, type PageBreak, type PageGeometry } from "../pagination/layout";
 import { measureBlocks } from "../pagination/measure";
+import { syncTocPages } from "./TableOfContents";
 
 /**
  * Seiten mit echten Umbrüchen im Editor.
@@ -158,6 +159,14 @@ export const Pagination = Extension.create<PaginationOptions>({
       // Zum Prüfen der Geschwindigkeit im Entwicklungsmodus: window.__layoutMs
       if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__layoutMs = { measure: t1 - t0, paginate: performance.now() - t1 };
       options.onLayout({ pages: result.pages });
+
+      // Die Seitenzahlen im Inhaltsverzeichnis: die Seite, auf der jede Überschrift beginnt (die erste Seite ist 1)
+      const headingPages: number[] = [];
+      blocks.forEach((b, i) => {
+        const node = b.start === undefined ? null : view.state.doc.nodeAt(b.start);
+        if (node?.type.name === "heading" && node.textContent.trim()) headingPages.push(result.blockPages[i] + 1);
+      });
+      syncTocPages(view, headingPages);
 
       const breaks = result.breaks.map((b) => ({ ...b, pos: anchorPos(view.state.doc, b) }));
       if (sameBreaks(currentBreaks(view.state), breaks)) return false;
