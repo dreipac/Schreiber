@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { TitleBar } from "./components/layout/TitleBar";
 import { Backstage } from "./components/backstage/Backstage";
 import { Ribbon } from "./components/ribbon/Ribbon";
+import { Outline } from "./components/outline/Outline";
 import { StatusBar } from "./components/statusbar/StatusBar";
 import { ConfirmDialog } from "./components/ui/ConfirmDialog";
 import { useDocumentFile } from "./document/useDocumentFile";
@@ -105,6 +106,24 @@ export default function App() {
     }),
     [hfEdit, headerFooter, exitEdit],
   );
+  // Die Gliederung links: Die Wahl bleibt auf diesem Rechner erhalten
+  const [outlineOpen, setOutlineOpen] = useState(() => {
+    try {
+      return localStorage.getItem("outlineOpen") !== "false";
+    } catch {
+      return true;
+    }
+  });
+  const toggleOutline = useCallback(() => {
+    setOutlineOpen((open) => {
+      try {
+        localStorage.setItem("outlineOpen", String(!open));
+      } catch {
+        /* nicht speicherbar: gilt nur jetzt */
+      }
+      return !open;
+    });
+  }, []);
   const [fileOpen, setFileOpen] = useState(false);
   const appRef = useRef<HTMLDivElement>(null);
   const closeFile = useCallback(() => setFileOpen(false), []);
@@ -130,6 +149,8 @@ export default function App() {
         styles={styles}
         onStyles={onStylesChange}
       />
+      <div className="main">
+      {outlineOpen && <Outline editor={editor} styles={styles} />}
       <EditorSurface
         editor={editor}
         setup={layoutSetup}
@@ -143,7 +164,8 @@ export default function App() {
         onExitEdit={exitEdit}
         onHeights={onHeights}
       />
-      <StatusBar editor={editor} setup={setup} pages={pages} message={doc.status} />
+      </div>
+      <StatusBar editor={editor} setup={setup} pages={pages} message={doc.status} outlineOpen={outlineOpen} onToggleOutline={toggleOutline} />
       {fileOpen && <Backstage doc={doc} setup={setup} pages={pages} onClose={closeFile} />}
       {doc.question && <ConfirmDialog title={doc.question.title} message={doc.question.message} choices={doc.question.choices} onChoose={doc.answer} />}
     </div>

@@ -1,3 +1,4 @@
+import { PanelLeft } from "lucide-react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { PAGE_GAP_PX, twipsToPx, type PageSetup } from "../../editor/page";
 import "./StatusBar.css";
@@ -8,6 +9,9 @@ interface StatusBarProps {
   pages: number;
   /** Kurze Rückmeldung, z. B. "Gespeichert" */
   message?: string | null;
+  /** Ist die Gliederung links offen? Der Knopf links in der Leiste schaltet sie */
+  outlineOpen: boolean;
+  onToggleOutline: () => void;
 }
 
 interface Stats {
@@ -33,8 +37,8 @@ function pageOfCaret(editor: Editor, setup: PageSetup, pages: number): number {
   }
 }
 
-/** Die Leiste unten: Seite x von y, Wörter, Papierformat */
-export function StatusBar({ editor, setup, pages, message }: StatusBarProps) {
+/** Die Leiste unten: Gliederung ein/aus, Seite x von y, Wörter, Papierformat */
+export function StatusBar({ editor, setup, pages, message, outlineOpen, onToggleOutline }: StatusBarProps) {
   const stats = useEditorState({
     editor,
     selector: ({ editor }): Stats => {
@@ -48,6 +52,9 @@ export function StatusBar({ editor, setup, pages, message }: StatusBarProps) {
 
   return (
     <footer className="statusbar">
+      <button type="button" className={`statusbar-toggle${outlineOpen ? " active" : ""}`} aria-label="Gliederung" aria-pressed={outlineOpen} title={outlineOpen ? "Gliederung ausblenden" : "Gliederung anzeigen"} onClick={onToggleOutline}>
+        <PanelLeft size={14} />
+      </button>
       <span>
         Seite {stats.page} von {pages}
       </span>

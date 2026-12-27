@@ -59,7 +59,7 @@
   --radius-xl: 12px;
 
   /* Layout */
-  --titlebar-height: 36px;
+  --titlebar-height: 34px;
   --sidebar-width: 244px;
   --assistant-width: 380px;
 
@@ -80,34 +80,38 @@
   --wash: 255, 255, 255;
 
   /* Flächen */
-  --bg-app: #1a1a1a;
-  --bg-sidebar: #161616;
-  --bg-card: #1f1f1f;
-  --bg-card-hover: #232323;
-  --bg-hover: #232323;
-  --bg-active: #1c1c1c;
-  --bg-selected: #2a2a2a;
+  --bg-app: #1c1d21;
+  --bg-sidebar: #15161a;
+  --bg-card: #222328;
+  --bg-card-hover: #27282e;
+  --bg-hover: #2a2b31;
+  --bg-active: #1f2024;
+  --bg-selected: #2e3037;
+  /* Die Arbeitsfläche hinter den Seiten: tiefer als alle Leisten, damit das Papier das Einzige ist, was leuchtet */
+  --canvas: #121316;
 
   /* Linien */
-  --border: #2b2b2b;
-  --border-soft: #2c2c2c;
-  --border-strong: #3a3a3a;
-  --border-strong-hover: #4a4a4a;
+  --border: #2a2b31;
+  --border-soft: #26272c;
+  --border-strong: #3a3c44;
+  --border-strong-hover: #4c4e58;
 
   /* Text */
-  --text: #f0f0f0;
-  --text-muted: #9a9a9a;
-  --text-faint: #6b6b6b;
+  --text: #ecedf0;
+  --text-muted: #9b9da6;
+  --text-faint: #6c6e77;
 
-  /* Akzent & Status */
-  --accent: #6ba3ff;
+  /* Akzent: ein ruhiges Himmelblau, sparsam eingesetzt (aktiver Reiter, aktive Knöpfe, Auswahl, Fokus) */
+  --accent: #7fb2e5;
+  --accent-wash: rgba(127, 178, 229, 0.16);
+  --accent-text: #a9cdf0;
 
-  /* Titelleiste: ein ruhiges Himmelblau mit heller Schrift */
-  --titlebar-bg: #2b629c;
-  --titlebar-text: #ffffff;
-  --titlebar-muted: rgba(255, 255, 255, 0.78);
-  --titlebar-field: rgba(255, 255, 255, 0.16);
-  --titlebar-field-hover: rgba(255, 255, 255, 0.26);
+  /* Titelleiste, Reiter und Menüband sind eine Fläche (--bg-app); die Leiste hat keine eigene Farbe */
+  --titlebar-bg: var(--bg-app);
+  --titlebar-text: var(--text);
+  --titlebar-muted: var(--text-muted);
+  --titlebar-field: rgba(255, 255, 255, 0.05);
+  --titlebar-field-hover: rgba(255, 255, 255, 0.09);
   --titlebar-wash: 255, 255, 255;
   --positive: #4ade80;
   --negative: #ff6b6b;
@@ -174,8 +178,9 @@
   --bucket-teal: #1f9ea5;
   --bucket-gray: #77776f;
 
-  --bg-app: #fbfbfa;
-  --bg-sidebar: #f3f3f1;
+  --bg-app: #f7f6f3;
+  --bg-sidebar: #efeeea;
+  --canvas: #e6e5e0;
   --bg-card: #ffffff;
   --bg-card-hover: #f7f7f5;
   --bg-hover: #efefec;
@@ -192,8 +197,15 @@
   --text-faint: #96968e;
 
   --accent: #3b72d9;
+  --accent-wash: rgba(59, 114, 217, 0.12);
+  --accent-text: #2f5fb8;
 
-  --titlebar-bg: #3a78b8;
+  --titlebar-bg: var(--bg-app);
+  --titlebar-text: var(--text);
+  --titlebar-muted: var(--text-muted);
+  --titlebar-field: rgba(0, 0, 0, 0.045);
+  --titlebar-field-hover: rgba(0, 0, 0, 0.08);
+  --titlebar-wash: 0, 0, 0;
   --positive: #1f9d55;
   --negative: #d64545;
   --warning: #c98a0a;

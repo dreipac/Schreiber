@@ -1,0 +1,91 @@
+.outline {
+  display: flex;
+  flex-direction: column;
+  width: 232px;
+  flex-shrink: 0;
+  padding: 0.9rem 0.6rem 1rem;
+  border-right: 1px solid var(--border);
+  background-color: var(--bg-app);
+  overflow-y: auto;
+  user-select: none;
+}
+
+.outline-title {
+  margin: 0 0 0.6rem;
+  padding: 0 0.55rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.outline-empty {
+  padding: 0 0.55rem;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--text-faint);
+}
+
+.outline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.outline-item {
+  position: relative;
+  display: flex;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.28rem 0.55rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.outline-item:hover {
+  background-color: var(--bg-hover);
+  color: var(--text);
+}
+
+.outline-item.level-1 {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.outline-item.level-2 {
+  padding-left: 1.2rem;
+}
+
+.outline-item.level-3 {
+  padding-left: 1.85rem;
+  font-size: 0.77rem;
+}
+
+.outline-item.current {
+  background-color: var(--accent-wash);
+  color: var(--accent-text);
+}
+
+.outline-num {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+.outline-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

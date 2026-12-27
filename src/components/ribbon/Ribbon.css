@@ -1,8 +1,8 @@
-/* Menüband im Stil des Wissenszentrums: ruhige Flächen, feine Linien, Tokens statt fester Farben */
+/* Menüband: eine ruhige Fläche mit der Titelleiste, Gruppen nur durch feine Linien getrennt, Tokens statt fester Farben */
 .ribbon {
   flex-shrink: 0;
-  padding: 0 0.75rem 0.7rem;
   background-color: var(--bg-app);
+  border-bottom: 1px solid var(--border);
   user-select: none;
 }
 
@@ -10,17 +10,18 @@
 .rb-tabs {
   position: relative;
   display: flex;
-  gap: 0.25rem;
-  padding: 0.25rem 0.25rem 0.55rem;
+  gap: 0.15rem;
+  padding: 0 0.75rem;
+  border-bottom: 1px solid var(--border-soft);
 }
 
 .rb-tab {
   position: relative;
-  padding: 0.4rem 0.7rem 0.5rem;
+  padding: 0.5rem 0.75rem 0.55rem;
   border: none;
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.85rem;
+  font-size: 0.83rem;
   font-weight: 500;
   cursor: pointer;
   transition: color 0.15s;
@@ -41,7 +42,7 @@
 .rb-indicator {
   position: absolute;
   left: 0;
-  bottom: 0.55rem;
+  bottom: -1px;
   height: 2px;
   border-radius: 999px;
   background-color: var(--accent);
@@ -59,16 +60,12 @@
   }
 }
 
-/* ---------- Werkzeugkarte ---------- */
+/* ---------- Werkzeugleiste ---------- */
 .rb-body {
   display: flex;
   align-items: stretch;
-  height: 88px;
-  padding: 6px 0.6rem 4px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  /* Ein Stück heller als die Kartenfarbe, damit sie sich vom Hintergrund abhebt */
-  background-color: color-mix(in srgb, var(--bg-card) 96%, var(--text));
+  height: 92px;
+  padding: 8px 0.75rem 4px;
   overflow-x: auto;
   overflow-y: hidden;
 }
@@ -78,8 +75,12 @@
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  padding: 0 0.7rem;
+  padding: 0 0.8rem;
   border-right: 1px solid var(--border-soft);
+}
+
+.rb-group:first-child {
+  padding-left: 0.1rem;
 }
 
 .rb-group:last-child {
@@ -130,9 +131,8 @@
 }
 
 .rb-btn.active {
-  background-color: var(--bg-selected);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-  color: var(--text);
+  background-color: var(--accent-wash);
+  color: var(--accent-text);
 }
 
 .rb-btn:disabled {
@@ -298,8 +298,8 @@
 }
 
 .rb-style.active {
-  border-color: var(--text-muted);
-  background-color: var(--bg-selected);
+  border-color: var(--accent);
+  background-color: var(--accent-wash);
 }
 
 .rb-style-sample {
@@ -335,11 +335,6 @@
   color: var(--text-faint);
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-/* Hell ist die Kartenfarbe schon reines Weiß; heller geht es nicht, also bleibt sie */
-:root[data-theme="light"] .rb-body {
-  background-color: var(--bg-card);
 }
 
 .rb-big.open {
