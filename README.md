@@ -47,13 +47,17 @@ Noch nicht dabei: Textfelder, Diagramme, Gleichungen, Fußnoten, Kommentare, Ver
 
 ## Installieren
 
+Fertige Pakete stehen bei jedem Release auf GitHub unter „Releases“: Setup für Windows, `.deb` für Debian und Ubuntu, `.rpm` für Fedora, Paket für Arch Linux und AppImage für alle anderen. Einzelheiten und Befehle: [docs/LINUX.md](docs/LINUX.md) und [docs/WINDOWS.md](docs/WINDOWS.md). Wie ein Release entsteht: [docs/RELEASE.md](docs/RELEASE.md) (`npm run release minor`).
+
+Aus dem Quelltext, für den angemeldeten Benutzer unter Linux:
+
 ```bash
 ./scripts/install.sh
 ```
 
 Baut das Programm und richtet es für den angemeldeten Benutzer ein: Startmenü-Eintrag und „Öffnen mit“ für `.docx` und `.schreiber`. Wer Word-Dateien per Doppelklick in Schreiber öffnen will, wählt es im Dateimanager als Standardprogramm. Nach Änderungen am Code noch einmal ausführen; `./scripts/install.sh --entfernen` nimmt es wieder weg.
 
-Windows: für Windows angepasst, aber dort noch nicht ausprobiert. Bauen und Testen: [docs/WINDOWS.md](docs/WINDOWS.md).
+Windows: Bauen und Testen: [docs/WINDOWS.md](docs/WINDOWS.md).
 
 ## Voraussetzungen (Arch Linux)
 

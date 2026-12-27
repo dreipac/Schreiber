@@ -71,8 +71,37 @@ fn data_dir(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
 #[tauri::command]
 fn startup_file() -> Option<String> {
     let arg = std::env::args_os().nth(1)?;
-    let path = std::path::absolute(PathBuf::from(arg)).ok()?;
+    let path = std::path::absolute(path_from_arg(&arg)).ok()?;
     path.is_file().then(|| path.to_string_lossy().into_owned())
+}
+
+/// Der Pfad aus dem Argument beim Start. Dateimanager übergeben ihn je nach Eintrag im Startmenü (`%f` oder `%u`) als Pfad
+/// oder als Adresse "file:///home/…/Brief%20neu.docx", mit %-Folgen für Leerzeichen und Umlaute.
+fn path_from_arg(arg: &std::ffi::OsStr) -> PathBuf {
+    let text = arg.to_string_lossy();
+    let Some(rest) = text.strip_prefix("file://") else {
+        return PathBuf::from(arg);
+    };
+    // "file://localhost/pfad" und "file:///pfad": hinter dem Rechnernamen beginnt der Pfad
+    let rest = rest.strip_prefix("localhost").unwrap_or(rest);
+    let decoded = decode_path(rest);
+    // Windows: "/C:/Users/…" ist "C:/Users/…"
+    let bytes = decoded.as_bytes();
+    if bytes.len() > 2 && bytes[0] == b'/' && bytes[1].is_ascii_alphabetic() && bytes[2] == b':' {
+        return PathBuf::from(&decoded[1..]);
+    }
+    PathBuf::from(decoded)
+}
+
+/// Ob Schreiber sich selbst aktualisieren kann: als Setup unter Windows und als AppImage unter Linux. Ein Paket aus apt, dnf
+/// oder pacman liegt im System; das aktualisiert der Paketmanager, Schreiber weist dann nur auf die neue Version hin.
+#[tauri::command]
+fn can_self_update() -> bool {
+    can_update_in_place(std::env::var_os("APPIMAGE").is_some())
+}
+
+fn can_update_in_place(running_as_appimage: bool) -> bool {
+    cfg!(target_os = "windows") || running_as_appimage
 }
 
 /// Nur Web und E-Mail: Alles andere (Dateien, Programme) darf ein Link in einem Dokument nicht starten
@@ -250,6 +279,8 @@ pub fn run() {
     dictionaries::make_available(&context.config().identifier);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             // Die Sperre gilt, solange die App läuft (siehe is_running)
             match data_dir(app.handle(), "recovery").map(|dir| hold_lock(&dir, std::process::id())) {
@@ -273,6 +304,7 @@ pub fn run() {
             recovery_remove,
             startup_file,
             open_url,
+            can_self_update,
             desktop::print_document
         ])
         .run(context)
@@ -282,6 +314,22 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn updates_itself_only_as_setup_or_appimage() {
+        // Unter Windows immer (Setup); unter Linux nur als AppImage, nicht als Paket der Distribution
+        assert_eq!(can_update_in_place(true), true);
+        assert_eq!(can_update_in_place(false), cfg!(target_os = "windows"));
+    }
+
+    #[test]
+    fn takes_paths_and_file_addresses_from_the_start_argument() {
+        use std::ffi::OsStr;
+        assert_eq!(path_from_arg(OsStr::new("/home/armin/Brief.docx")), PathBuf::from("/home/armin/Brief.docx"));
+        assert_eq!(path_from_arg(OsStr::new("file:///home/armin/Brief%20f%C3%BCr%20Anna.docx")), PathBuf::from("/home/armin/Brief für Anna.docx"));
+        assert_eq!(path_from_arg(OsStr::new("file://localhost/home/armin/a.schreiber")), PathBuf::from("/home/armin/a.schreiber"));
+        assert_eq!(path_from_arg(OsStr::new("file:///C:/Users/armin/a.docx")), PathBuf::from("C:/Users/armin/a.docx"));
+    }
 
     #[test]
     fn decodes_umlauts_and_spaces() {

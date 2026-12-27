@@ -9,16 +9,46 @@ import { DEFAULT_FONT, DEFAULT_SIZE_PT, MAX_SIZE_PT, MIN_SIZE_PT, clampSize, fin
  *
  * Im Editor wirken sie über CSS-Variablen an der Fläche (`styleCssVars`, editor.css), im Export als Vorlagen der .docx.
  */
-export type StyleId = "paragraph" | "h1" | "h2" | "h3";
+export type StyleId = "paragraph" | "noSpacing" | "h1" | "h2" | "h3" | "title" | "subtitle" | "quote" | "intenseQuote" | "caption";
 
-export const STYLE_IDS: StyleId[] = ["paragraph", "h1", "h2", "h3"];
+/** In der Reihenfolge der Galerie (wie in Word: Standard, Kein Leerraum, Überschriften, Titel, ...) */
+export const STYLE_IDS: StyleId[] = ["paragraph", "noSpacing", "h1", "h2", "h3", "title", "subtitle", "quote", "intenseQuote", "caption"];
 
 export const STYLE_LABELS: Record<StyleId, string> = {
   paragraph: "Standard",
+  noSpacing: "Kein Leerraum",
   h1: "Überschrift 1",
   h2: "Überschrift 2",
   h3: "Überschrift 3",
+  title: "Titel",
+  subtitle: "Untertitel",
+  quote: "Zitat",
+  intenseQuote: "Intensives Zitat",
+  caption: "Beschriftung",
 };
+
+/** Die Vorlagen für Absätze außer Standard und Überschriften: ein Absatz nennt sie in seinem Attribut `paraStyle` */
+export const NAMED_STYLES = ["noSpacing", "title", "subtitle", "quote", "intenseQuote", "caption"] as const;
+
+export type NamedStyle = (typeof NAMED_STYLES)[number];
+
+export const isNamedStyle = (value: unknown): value is NamedStyle => typeof value === "string" && (NAMED_STYLES as readonly string[]).includes(value);
+
+/**
+ * Wie Word die Vorlagen nennt (Name in der .docx, immer englisch) und wie ihre Kennung dort heißt, wenn der Editor sie schreibt.
+ * Daran erkennt der Import sie wieder.
+ */
+export const WORD_STYLE_NAMES: Record<NamedStyle, { id: string; name: string }> = {
+  noSpacing: { id: "NoSpacing", name: "No Spacing" },
+  title: { id: "Title", name: "Title" },
+  subtitle: { id: "Subtitle", name: "Subtitle" },
+  quote: { id: "Quote", name: "Quote" },
+  intenseQuote: { id: "IntenseQuote", name: "Intense Quote" },
+  caption: { id: "Caption", name: "caption" },
+};
+
+/** Die Ausrichtung, die Word der Vorlage mitgibt (Zitate stehen mittig); sie steht als Ausrichtung am Absatz, nicht in der Vorlage */
+export const STYLE_ALIGN: Partial<Record<StyleId, "center">> = { quote: "center", intenseQuote: "center" };
 
 export interface StyleDef {
   /** Ein Name aus DOC_FONTS */
@@ -51,12 +81,22 @@ export const LINE_108 = 259;
 
 const base = { fontFamily: DEFAULT_FONT, bold: false, italic: false, underline: false, indentLeft: 0, indentRight: 0, firstLine: 0, lineSpacing: LINE_108, numbering: null };
 
-/** Die Vorlagen von Word (Office-Design): Normal (8 pt nach dem Absatz) und Überschrift 1 bis 3 (12, 2 und 2 pt davor) */
+/**
+ * Die Vorlagen von Word (Office-Design): Normal (8 pt nach dem Absatz), Überschrift 1 bis 3 (12, 2 und 2 pt davor) und die
+ * Vorlagen der Galerie: Kein Leerraum (einfacher Zeilenabstand, nichts danach), Titel (28 pt), Untertitel (grau), Zitat und
+ * Intensives Zitat (kursiv, eingerückt, mittig), Beschriftung (kursiv, 9 pt).
+ */
 export const DEFAULT_STYLES: DocStyles = {
   paragraph: { ...base, fontSize: DEFAULT_SIZE_PT, color: null, spaceBefore: 0, spaceAfter: 160 },
+  noSpacing: { ...base, fontSize: DEFAULT_SIZE_PT, color: null, spaceBefore: 0, spaceAfter: 0, lineSpacing: 240 },
   h1: { ...base, fontSize: 16, color: "2F5496", spaceBefore: 240, spaceAfter: 0 },
   h2: { ...base, fontSize: 13, color: "2F5496", spaceBefore: 40, spaceAfter: 0 },
   h3: { ...base, fontSize: 12, color: "1F3763", spaceBefore: 40, spaceAfter: 0 },
+  title: { ...base, fontSize: 28, color: null, spaceBefore: 0, spaceAfter: 0, lineSpacing: 240 },
+  subtitle: { ...base, fontSize: DEFAULT_SIZE_PT, color: "5A5A5A", spaceBefore: 0, spaceAfter: 160 },
+  quote: { ...base, fontSize: DEFAULT_SIZE_PT, italic: true, color: "404040", indentLeft: 864, indentRight: 864, spaceBefore: 200, spaceAfter: 160 },
+  intenseQuote: { ...base, fontSize: DEFAULT_SIZE_PT, italic: true, color: "4472C4", indentLeft: 864, indentRight: 864, spaceBefore: 360, spaceAfter: 360 },
+  caption: { ...base, fontSize: 9, italic: true, color: "44546A", spaceBefore: 0, spaceAfter: 200, lineSpacing: 240 },
 };
 
 /** Grenzen der Absatzwerte (Twips); Word erlaubt Einzüge bis 22 Zoll und Abstände bis 1584 pt */
@@ -85,9 +125,10 @@ export const sameNumbering = (a: NumberingDef | null, b: NumberingDef | null) =>
 
 export const sameStyles = (a: DocStyles, b: DocStyles) => STYLE_IDS.every((id) => sameStyle(a[id], b[id]));
 
-/** Die Formatvorlage eines Absatzes oder einer Überschrift (Ebene 1 bis 3) */
-export function styleIdOf(type: string, level?: number): StyleId {
-  return type === "heading" && level && level >= 1 && level <= 3 ? (`h${level}` as StyleId) : "paragraph";
+/** Die Formatvorlage eines Absatzes (Standard oder die, die er nennt) oder einer Überschrift (Ebene 1 bis 3) */
+export function styleIdOf(type: string, level?: number, named?: unknown): StyleId {
+  if (type === "heading") return level && level >= 1 && level <= 3 ? (`h${level}` as StyleId) : "paragraph";
+  return isNamedStyle(named) ? named : "paragraph";
 }
 
 /**
@@ -156,7 +197,18 @@ export function checkStyles(raw: unknown): DocStyles {
 }
 
 /** Kurzname der Vorlage in den CSS-Variablen */
-const SHORT: Record<StyleId, string> = { paragraph: "p", h1: "h1", h2: "h2", h3: "h3" };
+export const SHORT: Record<StyleId, string> = { paragraph: "p", noSpacing: "ns", h1: "h1", h2: "h2", h3: "h3", title: "ti", subtitle: "su", quote: "qu", intenseQuote: "iq", caption: "ca" };
+
+/** Die Endungen der CSS-Variablen jeder Vorlage (siehe `styleCssVars`) */
+const VAR_NAMES = ["family", "size", "lhf", "shrink", "weight", "italic", "deco", "color", "ind-left", "ind-right", "first", "before", "after", "lm"] as const;
+
+/**
+ * Ein Absatz mit einer Vorlage übernimmt ihre Werte, indem er die Variablen von Standard (`--st-p-…`) auf die der Vorlage
+ * umbiegt: editor.css liest bei jedem Absatz nur diese, und so gilt alles, was dort für Absätze steht, auch für ihn.
+ */
+export function namedStyleVars(id: NamedStyle): string {
+  return VAR_NAMES.map((n) => `--st-p-${n}: var(--st-${SHORT[id]}-${n})`).join("; ");
+}
 
 /**
  * CSS-Variablen für die Fläche: Schrift, Größe, Zeilenhöhe (`lhf`, siehe fonts.ts), Auszeichnung und Farbe jeder Vorlage

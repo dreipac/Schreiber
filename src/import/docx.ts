@@ -3,16 +3,17 @@ import { DEFAULT_MARGINS } from "../editor/extensions/Tables";
 import type { JSONContent } from "@tiptap/react";
 import { DocumentFormatError } from "../document/format";
 import { DEFAULT_TOC, TOC_EMPTY, TOC_TITLE, type TocLeader, type TocOptions } from "../editor/extensions/TableOfContents";
+import { captionListTitle } from "../editor/extensions/Captions";
 import { PARA_KEYS, cleanPara, type ParaFormat } from "../editor/extensions/ParagraphFormat";
 import { cleanCrop, type Crop } from "../editor/crop";
-import { isShapeKind, type Shape, type ShapeKind } from "../editor/shapes";
+import { DEFAULT_TEXT_SIZE, TEXT_PAD_X, TEXT_PAD_Y, isShapeKind, type Shape, type ShapeKind } from "../editor/shapes";
 import { AUTO_COLOR, HIGHLIGHT_COLORS } from "../editor/colors";
-import { isSafeLink } from "../editor/links";
+import { isBookmarkName, isSafeLink } from "../editor/links";
 import { clampSize, findFont } from "../editor/fonts";
 import { MAX_NUM_START, MAX_NUM_TEXT, type NumFollow, type NumFormat, type NumberingDef } from "../editor/numbering";
 import { EMPTY_HEADER_FOOTER, ZONES, normalizePart, zones, type HeaderFooter, type PartContent, type Zone } from "../editor/headerFooter";
 import { A4, DEFAULT_PAGE_SETUP, type PageSetup } from "../editor/page";
-import { DEFAULT_STYLES, type DocStyles, type StyleDef } from "../editor/styles";
+import { DEFAULT_STYLES, NAMED_STYLES, STYLE_IDS, WORD_STYLE_NAMES, type DocStyles, type NamedStyle, type StyleDef } from "../editor/styles";
 import { el, els, findDesc, isEl, parseXml, textOf, type XmlChild, type XmlElement } from "./xml";
 
 /**
@@ -115,6 +116,54 @@ function leaderOf(pPr: XmlElement | undefined): TocLeader | null {
   if (!tab) return null;
   const leader = tab.attrs["w:leader"] ?? "none";
   return leader === "none" ? "none" : leader === "underscore" || leader === "hyphen" ? "line" : "dot";
+}
+
+/** Wie hoch ein Textfeld ungefähr wird, wenn die Datei keine Höhe nennt (es passt sich seinem Text an): Zeilen nach Zeichenbreite */
+function estimateHeight(content: { text: string; size?: number }, width: number): number {
+  const sizePx = ((content.size ?? DEFAULT_TEXT_SIZE) * 96) / 72;
+  const perLine = Math.max(1, Math.floor((width - 2 * TEXT_PAD_X) / (sizePx * 0.5)));
+  const lines = content.text.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / perLine)), 0);
+  return Math.ceil(lines * sizePx * 1.22 + 2 * TEXT_PAD_Y);
+}
+
+/** Ob außerhalb von Textfeldern ein Bild im Element steht */
+function figureOutside(node: XmlElement): boolean {
+  return node.children.some((c) => isEl(c) && c.name !== "mc:AlternateContent" && (c.name === "a:blip" || c.name === "v:imagedata" || figureOutside(c)));
+}
+
+/** Der Text eines Elements ohne den in Zeichnungen und Textfeldern darin */
+function textOutside(node: XmlElement): string {
+  let text = "";
+  for (const c of node.children) {
+    if (!isEl(c) || c.name === "mc:AlternateContent" || c.name === "w:drawing" || c.name === "w:pict") continue;
+    text += c.name === "w:t" ? textOf(c) : textOutside(c);
+  }
+  return text;
+}
+
+/** Die Bezeichnung eines Feldes `SEQ Abbildung \* ARABIC`; null, wenn nur ein Zähler ohne Namen oder mit Zusatz, den der Editor nicht kennt */
+function seqLabel(instr: string): string | null {
+  const m = /^\s*SEQ\s+(?:"([^"]+)"|([^\s\\"]+))/i.exec(instr);
+  // Römische oder alphabetische Zahlen, Zähler zurücksetzen (\r, \s) und wiederholen (\c) gibt es im Editor nicht
+  if (!m || /\\[rsc]\b/i.test(instr) || /\\\*\s*(roman|alphabetic|ordinal|cardtext|ordtext|hex|dollartext)/i.test(instr)) return null;
+  return m[1] ?? m[2];
+}
+
+/** Die Bezeichnung, die ein Abbildungsverzeichnis sammelt (`TOC \c "Abbildung"`); null bei einem Inhaltsverzeichnis */
+function captionLabelOf(instr: string): string | null {
+  const m = /\\c\s+"([^"]+)"/.exec(instr) ?? /\\c\s+([^\s\\]+)/.exec(instr);
+  return m ? m[1] : null;
+}
+
+/** Der Text jedes Absatzes mit einem Beschriftungsfeld dieser Bezeichnung, in Lesereihenfolge (auch in Tabellen) */
+function captionParagraphs(nodes: JSONContent[], label: string, out: string[] = []): string[] {
+  for (const n of nodes) {
+    if (n.type === "paragraph" || n.type === "heading") {
+      const field = (n.content ?? []).find((c) => c.type === "captionNumber");
+      if (field?.attrs?.label === label) out.push((n.content ?? []).map((c) => (c.type === "captionNumber" ? String(c.attrs?.n) : (c.text ?? ""))).join("").trim());
+    } else if (n.content) captionParagraphs(n.content, label, out);
+  }
+  return out;
 }
 
 /** Ebenen (`\o "1-2"`) und Seitenzahlen (`\n`) aus der Feldanweisung des Verzeichnisses */
@@ -455,7 +504,7 @@ interface ParagraphResult {
 interface FieldState {
   instr: string;
   phase: "instr" | "result";
-  kind: "page" | "pages" | "toc" | "other";
+  kind: "page" | "pages" | "toc" | "seq" | "other";
   /** Das Ziel eines Feldes HYPERLINK */
   link?: string;
 }
@@ -477,6 +526,8 @@ interface Walk {
   trimLead?: boolean;
   /** Formen, die an diesem Absatz verankert sind */
   shapes: Shape[];
+  /** Lesezeichen, auf die ein Verweis im Text zeigt und die in diesem Absatz beginnen */
+  bookmarks: string[];
   /** Ziel des Hyperlinks, in dem man gerade ist */
   link?: string;
 }
@@ -490,6 +541,8 @@ const FLAGS: [string, string][] = [
   ["footnotes", "Fußnoten und Endnoten"],
   ["comments", "Kommentare"],
   ["shapes", "Formen, Diagramme, Textfelder und Gleichungen"],
+  ["wrap", "Text, der um ein Textfeld oder Bild herumfließt (es liegt jetzt über dem Text)"],
+  ["textFormat", "Verschiedene Schrift im Text eines Textfeldes (es gilt die des ersten Textes)"],
   ["imageFormat", "Bilder in Formaten außer PNG, JPEG, GIF und BMP"],
   ["floatingPart", "Frei positionierte Bilder in Kopf- und Fußzeile (sie stehen jetzt in der Zeile links, in der Mitte oder rechts)"],
   ["background", "Hintergrundbilder und große Grafiken in Kopf- und Fußzeile"],
@@ -522,17 +575,38 @@ class Importer {
   private media = new Map<string, Media>();
   /** Ziele der Hyperlinks, je Beziehung des gerade gelesenen Teils */
   private links = new Map<string, string>();
-  readonly styles: DocStyles = { paragraph: { ...DEFAULT_STYLES.paragraph }, h1: { ...DEFAULT_STYLES.h1 }, h2: { ...DEFAULT_STYLES.h2 }, h3: { ...DEFAULT_STYLES.h3 } };
+  readonly styles: DocStyles = Object.fromEntries(STYLE_IDS.map((id) => [id, { ...DEFAULT_STYLES[id] }])) as DocStyles;
   private contentWidthPx = 624;
   private page: PageSetup = DEFAULT_PAGE_SETUP;
   private counters = new Map<string, number>();
   private fields: FieldState[] = [];
   private tocStarted = false;
-  /** Die Feldanweisung des Verzeichnisses und das Füllzeichen seiner ersten Einträge */
+  /** Die Feldanweisung des Verzeichnisses, das gerade anfängt */
   private tocInstr = "";
-  private tocLeader: TocLeader | null = null;
-  private tocTitle: string | null = null;
-  private tocEmitted = false;
+  /** Die Verzeichnisse des Textes in Reihenfolge: Feldanweisung, Füllzeichen ihrer ersten Einträge und Titel */
+  private readonly tocs: { instr: string; leader: TocLeader | null; title: string | null }[] = [];
+  /** Wie weit die Beschriftungen je Bezeichnung gezählt sind (Felder `SEQ Abbildung`) */
+  private readonly seq = new Map<string, number>();
+  /** Die Namen der Lesezeichen, auf die ein Verweis im Text zeigt (nur diese übernimmt der Editor) */
+  private targets = new Set<string>();
+  /** Alle Lesezeichen des Textes: ein Verweis auf eines, das es nicht gibt, hat kein Ziel und bleibt Text mit Hinweis */
+  private existing = new Set<string>();
+
+  /** Sucht im Text die Ziele von Verweisen auf Stellen im Dokument: Hyperlinks mit `w:anchor` und Querverweise (REF, PAGEREF) */
+  findTargets(node: XmlElement): void {
+    const add = (name: string | undefined) => {
+      if (name && isBookmarkName(name) && !name.startsWith("_Toc")) this.targets.add(name);
+    };
+    const fromInstr = (instr: string) => add(/^\s*(?:REF|PAGEREF)\s+("?)([^\s"\\]+)\1/i.exec(instr)?.[2]);
+    for (const c of node.children) {
+      if (!isEl(c)) continue;
+      if (c.name === "w:hyperlink" && !c.attrs["r:id"]) add(c.attrs["w:anchor"]);
+      else if (c.name === "w:fldSimple") fromInstr(c.attrs["w:instr"] ?? "");
+      else if (c.name === "w:instrText") fromInstr(textOf(c));
+      else if (c.name === "w:bookmarkStart") this.existing.add(c.attrs["w:name"] ?? "");
+      this.findTargets(c);
+    }
+  }
 
   // ---- Vorbereitung
 
@@ -633,6 +707,21 @@ class Importer {
       }
       this.styles[`h${level}`] = def;
     }
+    // Die Vorlagen der Galerie (Titel, Untertitel, Zitat, ...), soweit die Datei sie enthält; sonst gelten die von Word
+    for (const id of NAMED_STYLES) {
+      const info = [...this.styleMap.values()].find((s) => s.type === "paragraph" && (s.name.toLowerCase() === WORD_STYLE_NAMES[id].name.toLowerCase() || s.id === WORD_STYLE_NAMES[id].id));
+      if (!info) continue;
+      this.styles[id] = this.styleDef(merge(this.docRun, this.chainRun(info.id)), DEFAULT_STYLES[id], merge(this.docPara, this.chainPara(info.id)));
+    }
+  }
+
+  /** Welche Vorlage der Galerie ein Absatz trägt (seine Vorlage oder eine, auf der sie beruht); null: keine */
+  private namedStyleOf(styleId: string | undefined): NamedStyle | null {
+    for (const s of this.chain(styleId, "paragraph").reverse()) {
+      const hit = NAMED_STYLES.find((n) => s.name.toLowerCase() === WORD_STYLE_NAMES[n].name.toLowerCase());
+      if (hit) return hit;
+    }
+    return null;
   }
 
   /** Die Ebenen (1 bis 3), deren Überschrift-Vorlage die Nummerierung trägt, mit der Nummerierung (numId) */
@@ -771,31 +860,75 @@ class Importer {
       held = null;
     };
 
+    /** Eine Beschriftung aus einem Textfeld, die hinter das Bild gehört, das nach ihrem Absatz folgt */
+    let pending: { nodes: XmlChild[]; after: number; blocks: JSONContent[] } | null = null;
+
     const visit = (nodes: XmlChild[]) => {
-      for (const c of nodes) {
+      for (let at = 0; at < nodes.length; at++) {
+        const c = nodes[at];
         if (!isEl(c)) continue;
         switch (c.name) {
           case "w:p": {
+            // Ein Textfeld, das nur eine Beschriftung ist (ohne Rahmen und Farbe), wird ein Absatz im Text
+            const box = mode === "part" ? null : this.textBoxBlocks(c, mode);
+            if (box) {
+              if (pending) {
+                flushList();
+                out.push(...(pending as { blocks: JSONContent[] }).blocks);
+                pending = null;
+              }
+              if (box.figure) {
+                // Das Bild steht im selben Absatz: der Absatz wird wie sonst gelesen. Die Beschriftung stand in Word weit unter
+                // dem Absatz (unter dem Bild); die leeren Absätze danach halten diesen Platz frei, sie kommt hinter die, die bis
+                // zu ihrer Höhe reichen.
+                let after = at;
+                if (box.offset > 0) {
+                  const unit = this.emptyParagraphHeight();
+                  let used = unit;
+                  for (let i = at + 1; i < nodes.length; i++) {
+                    const n = nodes[i];
+                    if (!isEl(n)) continue;
+                    if (n.name !== "w:p" || textOutside(n).trim() || findDesc(n, "w:drawing") || findDesc(n, "w:pict") || findDesc(n, "w:sectPr")) break;
+                    if (used + unit > box.offset + unit / 2) break;
+                    used += unit;
+                    after = i;
+                  }
+                }
+                pending = { nodes, after, blocks: box.blocks };
+              } else {
+                flushList();
+                flushHeld();
+                // Eine Beschriftung steht unter ihrem Bild: folgt in den nächsten Absätzen eins, kommt sie dahinter
+                const figure = nodes.findIndex((n, i) => i > at && i <= at + 6 && isEl(n) && n.name === "w:p" && this.isFigure(n));
+                if (figure > 0) pending = { nodes, after: figure, blocks: box.blocks };
+                else out.push(...box.blocks);
+                break;
+              }
+            }
             const before = new Set(this.flags);
             const res = this.paragraph(c, mode);
             if (res.dropped) {
               // Was im Verzeichnis steht (Links, Tabulatoren, Farben), wird neu aufgebaut und geht nicht verloren
               this.flags.clear();
               before.forEach((f) => this.flags.add(f));
-              if (res.tocStarted && !this.tocEmitted && mode === "body") {
+              if (res.tocStarted && mode === "body") {
                 flushList();
-                this.tocEmitted = true;
+                const info = this.tocs[this.tocs.length - 1];
+                const label = captionLabelOf(info.instr);
                 const title = held as { node: JSONContent; text: string; flags: Set<string> } | null;
-                this.tocTitle = title?.text.trim() || TOC_TITLE;
+                info.title = title?.text.trim() || (label === null ? TOC_TITLE : null);
                 let breakBefore = this.breakPending || title?.node.attrs?.pageBreakBefore === true;
                 this.breakPending = false;
                 if (!title) {
-                  // Der Titel steht oft als gewöhnlicher Absatz davor ("Inhaltsverzeichnis"): er wird der Titel des Verzeichnisses
+                  // Der Titel steht oft als gewöhnlicher Absatz davor ("Inhaltsverzeichnis"): er wird der Titel des Verzeichnisses.
+                  // Ein Abbildungsverzeichnis hat oft eine Überschrift davor, die selbst im Inhaltsverzeichnis steht: sie bleibt
+                  // stehen, und das Verzeichnis hat dann keinen eigenen Titel.
                   const prev = out[out.length - 1];
                   const prevText = (prev?.content ?? []).map((t) => t.text ?? "").join("").trim();
-                  if ((prev?.type === "paragraph" || prev?.type === "heading") && /^(inhaltsverzeichnis|inhaltsübersicht|inhalt|table of contents|contents)$/i.test(prevText)) {
+                  const named = label === null ? /^(inhaltsverzeichnis|inhaltsübersicht|inhalt|table of contents|contents)$/i.test(prevText) : /verzeichnis$|^(list of (figures|tables)|figures|tables)$/i.test(prevText);
+                  if ((prev?.type === "paragraph" || (prev?.type === "heading" && label === null)) && named) {
                     out.pop();
-                    this.tocTitle = prevText;
+                    info.title = prevText;
                     breakBefore ||= prev.attrs?.pageBreakBefore === true;
                   }
                 }
@@ -805,11 +938,12 @@ class Importer {
                   title.flags.forEach((f) => this.flags.add(f));
                 }
                 held = null;
-                out.push({ type: "tableOfContents", attrs: breakBefore ? { pageBreakBefore: true } : undefined, content: [] });
+                const attrs = { ...(label === null ? {} : { kind: "captions", label, levels: 1 }), ...(breakBefore ? { pageBreakBefore: true } : {}) };
+                out.push({ type: "tableOfContents", attrs: Object.keys(attrs).length ? attrs : undefined, content: [] });
               }
               break;
             }
-            if (res.tocHeading && mode === "body" && !this.tocEmitted && res.blocks.length === 1) {
+            if (res.tocHeading && mode === "body" && res.blocks.length === 1) {
               flushList();
               flushHeld();
               held = { node: res.blocks[0], text: res.blocks[0].content?.map((t) => t.text ?? "").join("") ?? "", flags: before };
@@ -836,8 +970,9 @@ class Importer {
               const table = this.table(c);
               if (table) out.push(table);
             } else {
-              // Der Editor hat Tabellen nur im Text, nicht in Zellen oder Kopfzeilen: der Text bleibt
-              this.flags.add("nestedTable");
+              // Der Editor hat Tabellen nur im Text, nicht in Zellen oder Kopfzeilen: der Text bleibt. Eine Tabelle aus einer
+              // Zelle ohne Rahmen und Farbe (Word nimmt sie oft für ein Bild mit Beschriftung) ist nur ein Behälter: nichts geht verloren.
+              if (!this.isWrapper(c)) this.flags.add("nestedTable");
               for (const row of els(c, "w:tr")) for (const tc of els(row, "w:tc")) out.push(...this.blocks(tc.children, mode));
             }
             break;
@@ -853,12 +988,99 @@ class Importer {
             this.flags.add("shapes");
             break;
         }
+        if (pending && pending.nodes === nodes && pending.after === at) {
+          flushList();
+          flushHeld();
+          out.push(...pending.blocks);
+          pending = null;
+        }
       }
     };
     visit(children);
     flushList();
     flushHeld();
+    // Ein Bild kam nicht mehr: die Beschriftung steht am Ende statt zu verschwinden
+    if (pending) out.push(...(pending as { blocks: JSONContent[] }).blocks);
     return out;
+  }
+
+  /** Ob die Tabelle nur eine Zelle hat und diese weder Rahmen noch Füllung: ein Behälter, dessen Inhalt in der Zelle darüber aufgeht */
+  private isWrapper(tbl: XmlElement): boolean {
+    const rows = els(tbl, "w:tr");
+    const cells = rows.length === 1 ? els(rows[0], "w:tc") : [];
+    if (cells.length !== 1) return false;
+    const tcPr = el(cells[0], "w:tcPr");
+    const none = (v: string | undefined) => v === undefined || v === "nil" || v === "none";
+    const sides = ["w:top", "w:left", "w:bottom", "w:right"];
+    const own = el(tcPr, "w:tcBorders");
+    const table = el(el(tbl, "w:tblPr"), "w:tblBorders");
+    let noBorders: boolean;
+    if (own && sides.every((s) => el(own, s) && none(el(own, s)?.attrs["w:val"]))) noBorders = true;
+    else if (table && sides.every((s) => none(el(table, s)?.attrs["w:val"]))) noBorders = true;
+    else {
+      // Ohne eigene Angaben gilt die Tabellenvorlage; nur die Vorlage "Normale Tabelle" hat keine Rahmen
+      const style = el(el(tbl, "w:tblPr"), "w:tblStyle")?.attrs["w:val"];
+      noBorders = !own && !table && (style === undefined || style === "TableNormal" || this.styleMap.get(style)?.name.toLowerCase() === "normal table");
+    }
+    const fill = el(tcPr, "w:shd")?.attrs["w:fill"];
+    return noBorders && (fill === undefined || fill === "auto" || fill === "FFFFFF");
+  }
+
+  /** Ob der Absatz ein Bild trägt und sonst nichts (Text oder Zeichnung): eine Abbildung, zu der eine Beschriftung gehören kann */
+  private isFigure(p: XmlElement): boolean {
+    return !!findDesc(p, "a:blip") && !textOutside(p).trim();
+  }
+
+  /** Die Textfelder, die als Absatz gelesen wurden: sie gelten nicht noch einmal als Form */
+  private readonly boxes = new Set<XmlElement>();
+
+  /**
+   * Ein Textfeld, das nur eine Beschriftung ist: allein in seinem Absatz, ohne Rahmen, ohne Farbe (oder weiß). Word hängt
+   * solche Beschriftungen an ein Bild; als Textfeld hätte der Editor sie sonst nicht. Gibt die Absätze des Textfeldes zurück,
+   * die an die Stelle des Absatzes treten, sonst null.
+   */
+  private textBoxBlocks(p: XmlElement, mode: Mode): { blocks: JSONContent[]; figure: boolean; offset: number } | null {
+    const alt = findDesc(p, "mc:AlternateContent");
+    const drawing = el(el(alt, "mc:Choice"), "w:drawing");
+    const anchor = el(drawing, "wp:anchor");
+    const wsp = findDesc(anchor, "wps:wsp");
+    const box = findDesc(wsp, "w:txbxContent");
+    if (!alt || !anchor || !wsp || !box || textOutside(p).trim() || !textOf(box).trim()) return null;
+    if (anchor.attrs.behindDoc === "1" || findDesc(box, "w:tbl") || findDesc(box, "w:drawing") || findDesc(box, "w:pict")) return null;
+    // Ohne Rahmen; Füllung keine oder weiß
+    const properties = el(wsp, "wps:spPr");
+    const style = el(wsp, "wps:style");
+    const line = el(properties, "a:ln");
+    if (line ? !el(line, "a:noFill") : style && el(style, "a:lnRef")?.attrs.idx !== "0") return null;
+    if (el(properties, "a:gradFill") || el(properties, "a:blipFill") || el(properties, "a:pattFill")) return null;
+    const solid = el(properties, "a:solidFill");
+    if (solid ? drawingColor(solid, this.theme) !== "FFFFFF" : !el(properties, "a:noFill") && style && el(style, "a:fillRef")?.attrs.idx !== "0") return null;
+
+    // In der Mitte der Spalte wie das Bild darüber: die Beschriftung wird mittig gesetzt
+    const horizontal = el(anchor, "wp:positionH");
+    const align = el(horizontal, "wp:align");
+    const posOffset = el(horizontal, "wp:posOffset");
+    const offset = posOffset ? Number(textOf(posOffset)) / 9525 : NaN;
+    const width = (Number(el(anchor, "wp:extent")?.attrs.cx) || 0) / 9525;
+    const centered = align ? textOf(align).trim() === "center" : Number.isFinite(offset) && width > 0 && Math.abs(offset + width / 2 - this.contentWidthPx / 2) < 8;
+
+    const blocks: JSONContent[] = [];
+    for (const inner of els(box, "w:p")) {
+      for (const b of this.paragraph(inner, mode).blocks) {
+        if (centered && (b.type === "paragraph" || b.type === "heading") && !b.attrs?.textAlign) b.attrs = { ...b.attrs, textAlign: "center" };
+        blocks.push(b);
+      }
+    }
+    if (!blocks.length) return null;
+    this.boxes.add(alt);
+    const down = el(el(anchor, "wp:positionV"), "wp:posOffset");
+    return { blocks, figure: figureOutside(p), offset: down ? Number(textOf(down)) / 9525 || 0 : 0 };
+  }
+
+  /** Wie hoch ein leerer Absatz in Standard ungefähr ist (px): eine Zeile samt Abstand danach */
+  private emptyParagraphHeight(): number {
+    const st = this.styles.paragraph;
+    return ((st.fontSize * 96) / 72) * 1.22 * (st.lineSpacing / 240) + st.spaceAfter / 15;
   }
 
   /** Steht ein Seitenumbruch aus und der nächste Block kann ihn nicht tragen (Tabelle, Liste): ein leerer Absatz trägt ihn */
@@ -868,27 +1090,39 @@ class Importer {
     out.push({ type: "paragraph", attrs: { pageBreakBefore: true } });
   }
 
-  /** Ein Inhaltsverzeichnis aus den Überschriften des Textes */
+  /** Die Verzeichnisse aus den Überschriften bzw. Beschriftungen des Textes (Inhalts- und Abbildungsverzeichnis) */
   fillToc(content: JSONContent[]): void {
-    const options = tocFrom(this.tocInstr, this.tocLeader);
-    // Nur was von der Vorgabe abweicht, steht am Block
-    const changed = Object.fromEntries(Object.entries(options).filter(([k, v]) => v !== DEFAULT_TOC[k as keyof TocOptions]));
     const headings: { level: number; text: string }[] = [];
     for (const b of content) {
       if (b.type !== "heading") continue;
       const text = (b.content ?? []).map((t) => t.text ?? "").join("").trim();
       if (text) headings.push({ level: Math.min(3, Math.max(1, Number(b.attrs?.level) || 1)), text });
     }
+    let next = 0;
     for (const b of content) {
       if (b.type !== "tableOfContents") continue;
+      const info = this.tocs[next++];
+      const label = typeof b.attrs?.label === "string" && b.attrs.kind === "captions" ? b.attrs.label : null;
+      const options = tocFrom(info?.instr ?? "", info?.leader ?? null);
+      // Nur was von der Vorgabe abweicht, steht am Block
+      const changed = Object.fromEntries(Object.entries(options).filter(([k, v]) => v !== DEFAULT_TOC[k as keyof TocOptions] && !(label !== null && k === "levels")));
       if (Object.keys(changed).length) b.attrs = { ...b.attrs, ...changed };
-      // `index` zählt über alle Überschriften, auch die, deren Ebene das Verzeichnis nicht zeigt
-      const shown = headings.map((h, i) => ({ ...h, index: i })).filter((h) => h.level <= options.levels);
+      let shown: { level: number; text: string; index: number }[];
+      let empty = TOC_EMPTY;
+      if (label !== null) {
+        // Die Beschriftungen stehen mit ihrer Nummer im Text; der Eintrag ist der ganze Absatz
+        shown = captionParagraphs(content, label).map((text, index) => ({ level: 1, text, index }));
+        empty = `Es wurden keine Einträge für das ${captionListTitle(label)} gefunden.`;
+      } else {
+        // `index` zählt über alle Überschriften, auch die, deren Ebene das Verzeichnis nicht zeigt
+        shown = headings.map((h, i) => ({ ...h, index: i })).filter((h) => h.level <= options.levels);
+      }
+      const title = info?.title ?? (label === null ? TOC_TITLE : "");
       b.content = [
-        { type: "tocTitle", content: [{ type: "text", text: this.tocTitle ?? TOC_TITLE }] },
+        { type: "tocTitle", ...(title ? { content: [{ type: "text", text: title }] } : {}) },
         ...(shown.length
           ? shown.map((h) => ({ type: "tocEntry", attrs: { level: h.level, page: null, index: h.index }, content: [{ type: "text", text: h.text }] }))
-          : [{ type: "tocEntry", attrs: { level: 0, page: null, index: 0 }, content: [{ type: "text", text: TOC_EMPTY }] }]),
+          : [{ type: "tocEntry", attrs: { level: 0, page: null, index: 0 }, content: [{ type: "text", text: empty }] }]),
       ];
     }
   }
@@ -979,9 +1213,11 @@ class Importer {
   private paragraph(p: XmlElement, mode: Mode): ParagraphResult {
     const pPr = el(p, "w:pPr");
     const direct = readPara(pPr);
+    this.paraHasText = !!textOutside(p).trim();
     const styleId = el(pPr, "w:pStyle")?.attrs["w:val"] ?? this.defaultParaStyle;
+    this.paraStops = mode === "part" ? 0 : this.tabStops(styleId, pPr).length;
     const style = this.styleMap.get(styleId);
-    const para = merge(merge(this.docPara, this.chainPara(styleId)), direct);
+    const para = merge(merge(merge(this.docPara, this.cellPara), this.chainPara(styleId)), direct);
     const tocHeading = styleId === "TOCHeading" || style?.name.toLowerCase() === "toc heading";
 
     // Ein Abschnittswechsel auf eine neue Seite wirkt nach diesem Absatz; "Seitenumbruch davor" gilt für ihn selbst
@@ -999,8 +1235,10 @@ class Importer {
     if (level && level <= 3 && mode === "body") kind = "heading";
     else if (level && level > 3 && mode === "body") this.flags.add("heading4");
 
-    const base = kind === "heading" ? this.styles[`h${level}` as "h1"] : this.styles.paragraph;
-    const paraRun = merge(this.docRun, this.chainRun(styleId));
+    // Titel, Untertitel, Zitat, ... bleiben, was sie sind: der Absatz nennt die Vorlage, Abweichungen davon stehen am Text
+    const named = kind === "paragraph" && mode !== "part" ? this.namedStyleOf(styleId) : null;
+    const base = kind === "heading" ? this.styles[`h${level}` as "h1"] : named ? this.styles[named] : this.styles.paragraph;
+    const paraRun = merge(merge(this.docRun, this.cellRun), this.chainRun(styleId));
     const insideToc = this.fields.some((f) => f.kind === "toc");
     this.tocStarted = false;
 
@@ -1009,6 +1247,7 @@ class Importer {
     const own = findDesc(p, "pic:pic") || findDesc(p, "v:imagedata") ? {} : this.paraOverrides(para, base, mode, numbered);
     const attrs = (extra?: Record<string, unknown>) => {
       const a: Record<string, unknown> = { ...extra, ...own };
+      if (named) a.paraStyle = named;
       if (para.align && para.align !== "left") a.textAlign = para.align;
       if (mode === "part") a.__stops = this.tabStops(styleId, pPr);
       // Listeneinträge tragen keinen Umbruch; blocks() setzt dafür einen leeren Absatz davor
@@ -1025,6 +1264,7 @@ class Importer {
       blocks: [],
       inline: [],
       shapes: [],
+      bookmarks: [],
       flush: () => {
         if (!walk.inline.length) return;
         walk.blocks.push(kind === "heading" ? { type: "heading", attrs: attrs({ level }), content: walk.inline } : { type: "paragraph", attrs: attrs(), content: walk.inline });
@@ -1045,10 +1285,10 @@ class Importer {
     this.inlineChildren(p.children, walk, attrs);
     walk.flush();
     if (walk.blocks.length === 0) walk.blocks.push(kind === "heading" ? { type: "heading", attrs: attrs({ level }) } : { type: "paragraph", attrs: attrs() });
-    if (walk.shapes.length) {
+    if (walk.shapes.length || walk.bookmarks.length) {
       let anchor = walk.blocks.find((b) => b.type === "paragraph" || b.type === "heading");
       if (!anchor) walk.blocks.unshift((anchor = { type: "paragraph", attrs: attrs() }));
-      anchor.attrs = { ...anchor.attrs, shapes: walk.shapes };
+      anchor.attrs = { ...anchor.attrs, ...(walk.shapes.length ? { shapes: walk.shapes } : {}), ...(walk.bookmarks.length ? { bookmarks: walk.bookmarks } : {}) };
     }
 
     // Liste?
@@ -1061,7 +1301,10 @@ class Importer {
     }
 
     if (sectionBreak && mode === "body") this.breakPending = true;
-    if ((insideToc || this.tocStarted) && this.tocLeader === null) this.tocLeader = leaderOf(pPr);
+    // Ein Verzeichnis fängt an: es bekommt seinen Platz in der Reihenfolge; das Füllzeichen nennt der erste seiner Einträge
+    if (this.tocStarted && mode === "body") this.tocs.push({ instr: this.tocInstr, leader: null, title: null });
+    const current = this.tocs[this.tocs.length - 1];
+    if ((insideToc || this.tocStarted) && mode === "body" && current && current.leader === null) current.leader = leaderOf(pPr);
     return { blocks: walk.blocks, list, dropped: insideToc || this.tocStarted, tocStarted: this.tocStarted, tocHeading };
   }
 
@@ -1148,6 +1391,13 @@ class Importer {
     return w.link;
   }
 
+  /** Das Ziel eines Querverweises (REF oder PAGEREF mit \h): ein Link auf das Lesezeichen. Der Text bleibt fest, folgen lässt sich der Verweis. */
+  private refLink(instr: string): string | undefined {
+    const m = /^\s*(?:REF|PAGEREF)\s+("?)([^\s"\\]+)\1(.*)$/is.exec(instr);
+    if (!m || !/\\h\b/i.test(m[3]) || !isBookmarkName(m[2]) || m[2].startsWith("_Toc") || !this.existing.has(m[2])) return undefined;
+    return `#${m[2]}`;
+  }
+
   /** Das Ziel eines Links, wenn Schreiber ihm folgen darf; sonst eine Meldung */
   private safeLink(url: string | undefined): string | undefined {
     if (isSafeLink(url)) return url;
@@ -1194,9 +1444,20 @@ class Importer {
             const url = this.links.get(rid);
             const anchor = c.attrs["w:anchor"];
             w.link = this.safeLink(url && anchor && !url.includes("#") ? `${url}#${anchor}` : url);
-          } else if (c.attrs["w:anchor"]) this.flags.add("internalLinks");
+          } else if (c.attrs["w:anchor"]) {
+            // Ein Verweis auf eine Stelle im Dokument; die Stelle ist das Lesezeichen im Absatz. Die Ziele von Verzeichnissen
+            // (_Toc…) gibt es im Editor nicht: dort baut der Editor die Einträge selbst auf.
+            const name = c.attrs["w:anchor"];
+            if (isBookmarkName(name) && !name.startsWith("_Toc") && this.existing.has(name) && w.mode !== "part") w.link = `#${name}`;
+            else this.flags.add("internalLinks");
+          }
           this.inlineChildren(c.children, w, attrs);
           w.link = before;
+          break;
+        }
+        case "w:bookmarkStart": {
+          const name = c.attrs["w:name"];
+          if (w.mode !== "part" && this.targets.has(name ?? "") && isBookmarkName(name) && !w.bookmarks.includes(name)) w.bookmarks.push(name);
           break;
         }
         case "w:ins":
@@ -1217,18 +1478,23 @@ class Importer {
           this.inlineChildren(c.name === "w:sdt" ? (el(c, "w:sdtContent")?.children ?? []) : c.children, w, attrs);
           break;
         case "w:fldSimple": {
-          const kind = this.classify(c.attrs["w:instr"] ?? "");
+          const kind = this.classify(c.attrs["w:instr"] ?? "", w.mode);
           if (kind === "toc") {
             this.tocStarted = true;
             this.tocInstr = c.attrs["w:instr"] ?? "";
           }
           if (kind === "page" || kind === "pages") {
             if (this.visible) this.fieldNode(kind, c, w);
+          } else if (kind === "seq") {
+            if (this.visible) this.captionNode(c.attrs["w:instr"] ?? "", el(c, "w:r") ?? c, w);
           } else if (kind === "other") {
             const instr = c.attrs["w:instr"] ?? "";
             const before = w.link;
             if (/^\s*HYPERLINK\b/i.test(instr)) w.link = this.fieldLink(instr);
-            else this.flags.add("fields");
+            else {
+              this.flags.add("fields");
+              w.link = this.refLink(instr) ?? w.link;
+            }
             this.inlineChildren(c.children, w, attrs);
             w.link = before;
           }
@@ -1238,19 +1504,33 @@ class Importer {
           this.flags.add("comments");
           break;
         case "mc:AlternateContent":
-          this.flags.add("shapes");
+          if (!this.boxes.has(c)) this.flags.add("shapes");
           break;
       }
     }
   }
 
-  private classify(instr: string): FieldState["kind"] {
+  private classify(instr: string, mode: Mode = "body"): FieldState["kind"] {
     const word = instr.trim().split(/\s+/)[0]?.toUpperCase();
     if (word === "PAGE") return "page";
     if (word === "NUMPAGES") return "pages";
-    // Abbildungsverzeichnisse (\c) und Ähnliches haben dieselbe Feldart; nur das Inhaltsverzeichnis wird neu aufgebaut
-    if (word === "TOC" && !/\\[ctab]\b/.test(instr)) return "toc";
+    // Das Inhaltsverzeichnis und das Abbildungsverzeichnis (\c) werden neu aufgebaut; Verzeichnisse nach Formatvorlagen (\t),
+    // Beschriftungen ohne Nummer (\a) und Lesezeichen (\b) bleiben, wie sie sind
+    if (word === "TOC" && !/\\[tab]\b/.test(instr)) return "toc";
+    // Die Zahl einer Beschriftung (Abbildung 1) zählt der Editor selbst
+    if (word === "SEQ" && mode !== "part" && seqLabel(instr)) return "seq";
     return "other";
+  }
+
+  /** Die Zahl einer Beschriftung als Feld des Editors; das zwischengespeicherte Ergebnis der Datei wird nicht übernommen */
+  private captionNode(instr: string, run: XmlElement, w: Walk) {
+    const label = seqLabel(instr);
+    if (!label) return;
+    const n = (this.seq.get(label) ?? 0) + 1;
+    this.seq.set(label, n);
+    const eff = merge(w.paraRun, readRun(el(run, "w:rPr"), this.theme));
+    const marks = this.marks(eff, w);
+    w.inline.push({ type: "captionNumber", attrs: { label, n }, ...(marks.length ? { marks } : {}) });
   }
 
   private fieldNode(kind: "page" | "pages", run: XmlElement, w: Walk) {
@@ -1283,8 +1563,10 @@ class Importer {
           if (this.visible) {
             if (w.mode === "part") w.inline.push({ type: "__tab" });
             else {
-              this.flags.add("tabs");
-              this.addText(w, "    ", markList());
+              // Der Editor setzt einen Tabulator bis zum nächsten Stopp im Abstand von 1,25 cm (wie Words Vorgabe); eigene Stopps
+              // des Absatzes (rechtsbündig, mit Füllzeichen, ...) kennt er nicht
+              if (this.paraStops > 0) this.flags.add("tabs");
+              this.addText(w, "\t", markList());
             }
           }
           break;
@@ -1315,7 +1597,7 @@ class Importer {
           const top = this.fields[this.fields.length - 1];
           if (top && top.phase === "instr") {
             top.instr += textOf(c);
-            top.kind = this.classify(top.instr);
+            top.kind = this.classify(top.instr, w.mode);
             if (top.kind === "toc") {
               this.tocStarted = true;
               this.tocInstr = top.instr;
@@ -1332,10 +1614,15 @@ class Importer {
               top.phase = "result";
               if (top.kind === "other") {
                 if (/^\s*HYPERLINK\b/i.test(top.instr)) top.link = this.fieldLink(top.instr);
-                else this.flags.add("fields");
+                else {
+                  this.flags.add("fields");
+                  top.link = this.refLink(top.instr);
+                }
               }
               // Seitenzahl und Seitenanzahl: das Feld selbst, nicht sein zwischengespeichertes Ergebnis
-              if ((top.kind === "page" || top.kind === "pages") && this.fields.slice(0, -1).every((f) => f.phase === "result" && f.kind === "other")) this.fieldNode(top.kind, r, w);
+              const outer = this.fields.slice(0, -1).every((f) => f.phase === "result" && f.kind === "other");
+              if ((top.kind === "page" || top.kind === "pages") && outer) this.fieldNode(top.kind, r, w);
+              if (top.kind === "seq" && outer) this.captionNode(top.instr, r, w);
             }
           } else if (type === "end") this.fields.pop();
           // Ab hier kann ein anderer Link gelten
@@ -1351,6 +1638,11 @@ class Importer {
               break;
             }
             const image = this.image(c, w);
+            if (image?.type === "__shape") {
+              // Ein frei stehendes Bild hängt wie eine Form am Absatz
+              w.shapes.push(image.attrs!.shape as Shape);
+              break;
+            }
             if (image && w.mode === "part") w.inline.push(image);
             else if (image) {
               w.flush();
@@ -1369,6 +1661,8 @@ class Importer {
           this.flags.add("shapes");
           break;
         case "mc:AlternateContent": {
+          // Ein Textfeld, das schon als Absatz gelesen wurde, ist erledigt
+          if (this.boxes.has(c)) break;
           // Die neue Fassung (Choice) einer Zeichnung; die alte (Fallback) ist dieselbe noch einmal
           const drawing = el(el(c, "mc:Choice"), "w:drawing");
           const shape = drawing && this.visible ? this.shape(drawing, w) : null;
@@ -1390,19 +1684,25 @@ class Importer {
     const anchor = el(drawing, "wp:anchor");
     const wsp = findDesc(anchor, "wps:wsp");
     if (!anchor || !wsp || w.mode !== "body") return null;
-    const text = findDesc(wsp, "w:txbxContent");
-    if (text && (textOf(text).trim() || findDesc(text, "w:drawing"))) return null;
+    const txbx = findDesc(wsp, "w:txbxContent");
+    // Bilder und Tabellen in einem Textfeld kennt der Editor nicht; Text ja
+    if (txbx && (findDesc(txbx, "w:drawing") || findDesc(txbx, "w:pict") || findDesc(txbx, "w:tbl"))) return null;
+    const content = txbx ? this.textOfBox(txbx) : null;
     const properties = el(wsp, "wps:spPr");
     const preset = el(properties, "a:prstGeom")?.attrs.prst;
     const straight = preset === "line" || preset === "straightConnector1";
     if (!straight && !isShapeKind(preset)) return null;
+    // Eine Linie hat keinen Text
+    if (straight && content) return null;
     const xfrm = el(properties, "a:xfrm");
     if (Number(xfrm?.attrs.rot)) return null;
     let flipH = xfrm?.attrs.flipH === "1" || xfrm?.attrs.flipH === "true";
     let flipV = xfrm?.attrs.flipV === "1" || xfrm?.attrs.flipV === "true";
     const extent = el(anchor, "wp:extent");
     const width = (Number(extent?.attrs.cx) || 0) / 9525;
-    const height = (Number(extent?.attrs.cy) || 0) / 9525;
+    let height = (Number(extent?.attrs.cy) || 0) / 9525;
+    // Ein Textfeld, das sich seinem Text anpasst (spAutoFit), hat in der Datei oft keine Höhe: aus dem Text geschätzt
+    if (content && width > 0 && height < 1) height = estimateHeight(content, width);
 
     // Kontur: die eigene Angabe, sonst die aus der Formart ("style"), deren Stärke aus dem Design kommt
     const line = el(properties, "a:ln");
@@ -1433,7 +1733,9 @@ class Importer {
         // eine Füllung, die wir nicht lesen können, lieber nicht durch eine leere Form ersetzen
         if (own && !fill) return null;
       }
-      if ((!fill && !stroke) || !(width > 0 && height > 0)) return null;
+      // Ein Textfeld ohne Füllung und Kontur ist trotzdem da (sein Text); sonst wäre die Form unsichtbar
+      if ((!fill && !stroke && !content) || !(width > 0)) return null;
+      if (!(height > 0) && !content) return null;
     }
 
     const position = (name: string) => {
@@ -1452,6 +1754,9 @@ class Importer {
     const x =
       horizontal.offset !== undefined ? box.start + horizontal.offset : horizontal.align === "right" ? box.start + box.size - width : horizontal.align === "center" ? box.start + (box.size - width) / 2 : box.start;
     const round = (n: number) => Math.round(n * 100) / 100;
+    // Text neben einem Textfeld fließt in Word um es herum; im Editor liegt die Form darüber
+    if (content && anchor.attrs.behindDoc !== "1" && !el(anchor, "wp:wrapNone")) this.flags.add("wrap");
+    const anchorTop = el(wsp, "wps:bodyPr")?.attrs.anchor === "t" || (!el(wsp, "wps:bodyPr")?.attrs.anchor && el(wsp, "wps:cNvSpPr")?.attrs.txBox === "1");
     return {
       kind,
       x: round(x),
@@ -1464,7 +1769,54 @@ class Importer {
       behind: anchor.attrs.behindDoc === "1",
       ...(flipH ? { flipH } : {}),
       ...(flipV ? { flipV } : {}),
+      ...(content
+        ? {
+            text: content.text,
+            ...(content.size ? { textSize: content.size } : {}),
+            ...(content.color ? { textColor: content.color } : {}),
+            ...(content.bold ? { textBold: true } : {}),
+            ...(content.italic ? { textItalic: true } : {}),
+            ...(content.align === "center" || content.align === "right" ? { textAlign: content.align } : {}),
+            ...(anchorTop ? { textTop: true } : {}),
+          }
+        : {}),
     };
+  }
+
+  /**
+   * Der Text eines Textfeldes und seine Schrift: ein Absatz je Zeile; Größe, Farbe, fett, kursiv und Ausrichtung vom ersten
+   * Text (der Editor kennt sie nur für die ganze Form). Weicht später etwas davon ab, steht ein Hinweis dabei.
+   */
+  private textOfBox(box: XmlElement): { text: string; size?: number; color?: string; bold: boolean; italic: boolean; align?: "left" | "center" | "right" | "justify" } | null {
+    const paras = els(box, "w:p");
+    const text = paras.map((p) => textOutside(p)).join("\n").replace(/\s+$/, "");
+    if (!text.trim()) return null;
+    const seen = new Set<string>();
+    let first: { size?: number; color?: string; bold: boolean; italic: boolean; align?: "left" | "center" | "right" | "justify" } | null = null;
+    for (const p of paras) {
+      if (!textOutside(p).trim()) continue;
+      const pPr = el(p, "w:pPr");
+      const styleId = el(pPr, "w:pStyle")?.attrs["w:val"] ?? this.defaultParaStyle;
+      const base = merge(this.docRun, this.chainRun(styleId));
+      const align = merge(merge(this.docPara, this.chainPara(styleId)), readPara(pPr)).align;
+      const runs: XmlElement[] = [];
+      const collect = (n: XmlElement) => {
+        for (const c of n.children) {
+          if (!isEl(c)) continue;
+          if (c.name === "w:r" && textOf(el(c, "w:t")).trim()) runs.push(c);
+          else if (c.name !== "mc:AlternateContent" && c.name !== "w:drawing") collect(c);
+        }
+      };
+      collect(p);
+      for (const r of runs) {
+        const eff = merge(base, readRun(el(r, "w:rPr"), this.theme));
+        const look = { size: eff.size, color: eff.color ?? undefined, bold: !!eff.bold, italic: !!eff.italic, align };
+        seen.add(JSON.stringify(look));
+        first ??= look;
+      }
+    }
+    if (seen.size > 1) this.flags.add("textFormat");
+    return { text, bold: first?.bold ?? false, italic: first?.italic ?? false, size: first?.size, color: first?.color, align: first?.align };
   }
 
   // ---- Bilder
@@ -1476,6 +1828,8 @@ class Importer {
     let alt = "";
     let crop: Crop | null = null;
     let anchor: XmlElement | undefined;
+    /** Ein frei verankertes Bild im Text (nicht in Kopf- oder Fußzeile) */
+    let floating: XmlElement | undefined;
     if (node.name === "w:drawing") {
       const holder = el(node, "wp:inline") ?? el(node, "wp:anchor");
       const blip = findDesc(holder, "a:blip");
@@ -1486,7 +1840,7 @@ class Importer {
       }
       if (holder.name === "wp:anchor") {
         if (w.mode === "part") anchor = holder;
-        else this.flags.add("floating");
+        else floating = holder;
       }
       // Zuschnitt in Tausendstel Prozent je Kante
       const source = findDesc(holder, "a:srcRect")?.attrs;
@@ -1525,6 +1879,11 @@ class Importer {
       widthPx = natural.width;
       heightPx = natural.height;
     }
+    // Ein verankertes Bild bleibt frei stehen, wo Word es hinlegt (Größe wie in der Datei, auch breiter als der Text)
+    if (floating) {
+      const shape = this.pictureShape(floating, { src: `data:${media.mime};base64,${toBase64(media.bytes)}`, alt, crop, natural }, widthPx, heightPx);
+      if (shape) return { type: "__shape", attrs: { shape } };
+    }
     // Nicht breiter als der Text, wie im Editor
     if (widthPx > this.contentWidthPx) {
       heightPx = (heightPx * this.contentWidthPx) / widthPx;
@@ -1542,6 +1901,15 @@ class Importer {
       this.flags.add("floatingPart");
       return { type: "__float", attrs: { zone: this.floatZone(anchor, widthPx) }, content: [inline] };
     }
+    // Ein verankertes Bild allein in seinem Absatz steht im Editor als Bild in einer Zeile, ausgerichtet wie in Word (links,
+    // mittig, rechts). Mit Text daneben, hinter dem Text oder irgendwo auf der Seite bleibt es ein Hinweis.
+    let align: "left" | "center" | "right" | null = null;
+    if (floating) {
+      align = this.figureAlign(floating, widthPx);
+      // Fließt Text um das Bild (Quadrat, Kontur, Durchlauf), liegt es im Editor in einer eigenen Zeile: der Text darum und die
+      // Höhe der Seite ändern sich, auch wenn nichts fehlt. Nur "oben und unten" ist dasselbe wie eine Zeile für sich.
+      if (!align || el(floating, "wp:wrapSquare") || el(floating, "wp:wrapTight") || el(floating, "wp:wrapThrough")) this.flags.add("floating");
+    }
     return {
       type: "image",
       attrs: {
@@ -1552,8 +1920,78 @@ class Importer {
         naturalWidth: natural?.width ?? round(widthPx),
         naturalHeight: natural?.height ?? round(heightPx),
         ...(crop ? { crop } : {}),
+        ...(align && align !== "left" ? { textAlign: align } : {}),
       },
     };
+  }
+
+  /**
+   * Ein verankertes Bild als frei stehende Bildform (shapes.ts), wenn der Editor es dort zeigen kann: waagrecht zu Papier,
+   * Rand oder Spalte, senkrecht zum Absatz oder zur Zeile. Steht "Text oben und unten" dabei, bleibt es ein Bild in der Zeile
+   * (dann rückt der Text darunter nach, wie in Word); sonst null.
+   */
+  private pictureShape(anchor: XmlElement, img: { src: string; alt: string; crop: Crop | null; natural: { width: number; height: number } | null }, width: number, height: number): Shape | null {
+    if (el(anchor, "wp:wrapTopAndBottom") && anchor.attrs.behindDoc !== "1") return null;
+    const read = (name: string) => {
+      const p = el(anchor, name);
+      const offset = el(p, "wp:posOffset");
+      const align = el(p, "wp:align");
+      return { from: p?.attrs.relativeFrom ?? "", offset: offset ? Number(textOf(offset)) / 9525 : undefined, align: align ? textOf(align).trim() : undefined };
+    };
+    const h = read("wp:positionH");
+    const v = read("wp:positionV");
+    if ((v.from !== "paragraph" && v.from !== "line") || (v.align && v.align !== "top") || !(width > 0 && height > 0)) return null;
+    const area = h.from === "page" ? { start: 0, size: this.page.width / 15 } : h.from === "margin" || h.from === "column" ? { start: this.page.marginLeft / 15, size: this.contentWidthPx } : null;
+    if (!area) return null;
+    const x = h.offset !== undefined ? area.start + h.offset : h.align === "right" || h.align === "outside" ? area.start + area.size - width : h.align === "center" ? area.start + (area.size - width) / 2 : area.start;
+    if (!Number.isFinite(x) || (v.offset !== undefined && !Number.isFinite(v.offset))) return null;
+    // Text, der in Word neben dem Bild steht, fließt im Editor nicht darum: er läuft darunter durch
+    if (this.paraHasText && anchor.attrs.behindDoc !== "1" && !el(anchor, "wp:wrapNone")) this.flags.add("wrap");
+    const round = (n: number) => Math.round(n * 100) / 100;
+    return {
+      kind: "rect",
+      x: round(x),
+      y: round(v.offset ?? 0),
+      width: round(width),
+      height: round(height),
+      fill: null,
+      stroke: null,
+      strokeWidth: 1.33,
+      behind: anchor.attrs.behindDoc === "1",
+      image: { src: img.src, ...(img.alt ? { alt: img.alt } : {}), ...(img.crop ? { crop: img.crop } : {}), ...(img.natural ? { naturalWidth: img.natural.width, naturalHeight: img.natural.height } : {}) },
+    };
+  }
+
+  /** Ob der Text des Absatzes, in dem gerade gelesen wird, Zeichen enthält (ohne Zeichnungen und Textfelder) */
+  private paraHasText = false;
+  /** Wie viele eigene Tabulatorstopps der Absatz hat, in dem gerade gelesen wird */
+  private paraStops = 0;
+  /** Absatz- und Zeichenwerte der Tabellenvorlage, solange der Inhalt einer Zelle gelesen wird */
+  private cellPara: ParaProps = {};
+  private cellRun: RunProps = {};
+
+  /**
+   * Wo ein verankertes Bild in der Zeile steht, wenn der Editor es dort zeigen kann: allein im Absatz (sonst fließt Text
+   * darum), nicht hinter dem Text, und links, mittig oder rechts im Text (Ausrichtung oder passender Versatz).
+   */
+  private figureAlign(anchor: XmlElement, width: number): "left" | "center" | "right" | null {
+    if (this.paraHasText || anchor.attrs.behindDoc === "1" || el(anchor, "wp:wrapNone")) return null;
+    const horizontal = el(anchor, "wp:positionH");
+    const align = el(horizontal, "wp:align");
+    if (align) {
+      const value = textOf(align).trim();
+      return value === "center" ? "center" : value === "right" || value === "outside" ? "right" : value === "left" || value === "inside" ? "left" : null;
+    }
+    const posOffset = el(horizontal, "wp:posOffset");
+    const from = horizontal?.attrs.relativeFrom;
+    if (!posOffset || (from !== "margin" && from !== "column")) return null;
+    const offset = Number(textOf(posOffset)) / 9525;
+    if (!Number.isFinite(offset) || !(width > 0)) return null;
+    const room = this.contentWidthPx - width;
+    if (Math.abs(offset) < 8) return "left";
+    if (Math.abs(offset - room) < 8) return "right";
+    if (Math.abs(offset - room / 2) < 8) return "center";
+    return null;
   }
 
   /** In welchen Platzhalter ein frei positioniertes Bild einer Kopf- oder Fußzeile gehört */
@@ -1606,12 +2044,15 @@ class Importer {
         for (let i = 0; i < c.span; i++) if (!widths[c.col + i]) widths[c.col + i] = Math.round(w / c.span);
       }
     }
-    // Rahmen: die der Tabelle, sonst die ihrer Vorlage (und deren Grundlagen); eine Zelle kann davon abweichen
+    // Rahmen je Seite: die der Tabelle, sonst die ihrer Vorlage (und deren Grundlagen); eine Zelle kann davon abweichen.
+    // Nennt die Tabelle nur die inneren Linien (insideH, insideV), kommen die äußeren aus der Vorlage ("Tabellenraster").
     const tblPr = el(tbl, "w:tblPr");
-    let tableBorders = el(tblPr, "w:tblBorders");
+    const tableBorders: XmlElement[] = [];
+    const own = el(tblPr, "w:tblBorders");
+    if (own) tableBorders.push(own);
     let tableStyle = this.styleMap.get(el(tblPr, "w:tblStyle")?.attrs["w:val"] ?? "");
-    for (let i = 0; !tableBorders && tableStyle && i < 30; i++) {
-      tableBorders = tableStyle.borders;
+    for (let i = 0; tableStyle && i < 30; i++) {
+      if (tableStyle.borders) tableBorders.push(tableStyle.borders);
       tableStyle = this.styleMap.get(tableStyle.basedOn ?? "");
     }
     // Zellbegrenzungen je Seite: an der Tabelle, sonst an ihrer Vorlage, sonst die üblichen von Word
@@ -1631,8 +2072,11 @@ class Importer {
     const rowProps = els(tbl, "w:tr").map((tr) => el(tr, "w:trPr"));
 
     const fromTable = (name: string): Border => {
-      const side = el(tableBorders, `w:${name}`) ?? (name === "left" ? el(tableBorders, "w:start") : name === "right" ? el(tableBorders, "w:end") : undefined);
-      return side ? borderFrom(side) : "none";
+      for (const source of tableBorders) {
+        const side = el(source, `w:${name}`) ?? (name === "left" ? el(source, "w:start") : name === "right" ? el(source, "w:end") : undefined);
+        if (side) return borderFrom(side);
+      }
+      return "none";
     };
 
     const fallback = Math.floor((this.contentWidthPx * 15) / columns);
@@ -1663,7 +2107,14 @@ class Importer {
         const colwidth = px.slice(cell.col, cell.col + cell.span);
         const textWidth = this.contentWidthPx;
         this.contentWidthPx = Math.max(16, colwidth.reduce((a, b) => a + b, 0) - (margins.left + margins.right) / 15);
+        // Die Tabellenvorlage setzt Abstände und Schrift der Absätze in ihren Zellen (Tabellenraster: kein Abstand nach dem
+        // Absatz, einfacher Zeilenabstand); sie gelten vor der Absatzvorlage "Standard", die nichts Eigenes sagt
+        const saved = [this.cellPara, this.cellRun] as const;
+        const tableStyles = this.chain(el(tblPr, "w:tblStyle")?.attrs["w:val"], "table");
+        this.cellPara = tableStyles.reduce<ParaProps>((acc, s) => merge(acc, s.para), {});
+        this.cellRun = tableStyles.reduce<RunProps>((acc, s) => merge(acc, s.run), {});
         const content = this.blocks(cell.tc.children, "cell");
+        [this.cellPara, this.cellRun] = saved;
         this.contentWidthPx = textWidth;
         const vAlign = el(el(cell.tc, "w:tcPr"), "w:vAlign")?.attrs["w:val"];
         const valign = vAlign === "center" || vAlign === "bottom" ? vAlign : null;
@@ -1782,6 +2233,7 @@ export async function importDocx(input: Uint8Array): Promise<ImportedDocument> {
   const sections = els(body, "w:p").filter((p) => el(el(p, "w:pPr"), "w:sectPr")).length;
   if (sections > 0) imp.flags.add("sections");
 
+  imp.findTargets(body);
   const content = imp.blocks(body.children, "body");
   imp.fillToc(content);
   if (content.length === 0) content.push({ type: "paragraph" });

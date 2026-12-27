@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { Editor } from "@tiptap/react";
 import { NodeSelection } from "@tiptap/pm/state";
-import { AlignCenter, AlignLeft, AlignRight, Copy, Crop, Image as ImageIcon, Maximize2, RotateCcw, Scan, Scissors, Trash2 } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, Captions, Copy, Crop, Image as ImageIcon, Maximize2, RotateCcw, Scan, Scissors, Trash2 } from "lucide-react";
 import { ContextMenu } from "../components/ContextMenu";
+import type { CaptionTarget } from "../components/caption/CaptionDialog";
 import { cleanCrop } from "./crop";
 import { ImageError, fitToWidth, loadImageFile } from "./extensions/Images";
 
@@ -12,10 +13,12 @@ interface ImageMenuProps {
   /** Breite des Textes in px */
   maxWidth: number;
   onError?: (message: string) => void;
+  /** "Beschriftung einfügen": öffnet den Dialog; die Beschriftung kommt hinter das Bild */
+  onCaption: (target: CaptionTarget) => void;
 }
 
 /** Rechtsklick auf ein Bild: Ausschneiden, Kopieren, Zuschneiden, Größe, Ausrichtung */
-export function ImageMenu({ editor, wrap, maxWidth, onError }: ImageMenuProps) {
+export function ImageMenu({ editor, wrap, maxWidth, onError, onCaption }: ImageMenuProps) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const close = useCallback(() => setMenu(null), []);
@@ -94,6 +97,8 @@ export function ImageMenu({ editor, wrap, maxWidth, onError }: ImageMenuProps) {
         <ContextMenu x={menu.x} y={menu.y} onClose={close}>
           {item("Ausschneiden", Scissors, () => document.execCommand("cut"), { hint: "Strg+X" })}
           {item("Kopieren", Copy, () => document.execCommand("copy"), { hint: "Strg+C" })}
+          <div className="rb-menu-sep" />
+          {item("Beschriftung einfügen …", Captions, () => onCaption({ pos: editor.state.selection.to, align: align === "center" || align === "right" ? align : "left" }))}
           <div className="rb-menu-sep" />
           {item("Zuschneiden", Crop, () => editor.chain().focus().startCrop().run())}
           {crop && item("Zuschnitt zurücksetzen", Scan, () => editor.chain().focus().resetCrop().run())}

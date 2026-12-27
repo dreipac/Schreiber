@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState, type PointerEvent as ReactPointerEven
 import type { Editor } from "@tiptap/react";
 import type { EditorView } from "@tiptap/pm/view";
 import { addShape, duplicateShape, placeShape, removeShape, selectShape, shapeState, startDrawing, updateShape, type ShapeRef, type ShapeState } from "./extensions/Shapes";
+import type { CaptionTarget } from "../components/caption/CaptionDialog";
 import { layoutScale } from "./page";
-import { ShapeDrawing } from "./ShapeDrawing";
+import { ShapeDrawing, ShapePicture, ShapeText } from "./ShapeDrawing";
 import { ShapeMenu } from "./ShapeMenu";
-import { DEFAULT_FILL, DEFAULT_STROKE, DEFAULT_STROKE_WIDTH, HANDLES, cleanShapes, drawnBox, isLine, lineEnds, resizeBox, type Handle, type Shape, type ShapeKind } from "./shapes";
+import { DEFAULT_FILL, DEFAULT_STROKE, DEFAULT_STROKE_WIDTH, HANDLES, cleanShapes, drawnBox, isLine, isPicture, lineEnds, resizeBox, type Handle, type Shape, type ShapeKind } from "./shapes";
 
 interface Placed extends ShapeRef {
   shape: Shape;
@@ -61,6 +62,27 @@ function onText(e: MouseEvent): boolean {
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
+/** Ob zwei Listen gleich viele gleiche Formen enthalten; Bilddaten werden nur als Zeichenkette verglichen (nicht als JSON) */
+function samePlaced(a: { pos: number; index: number; anchorTop: number; shape: Shape }[], b: typeof a): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((p, i) => {
+    const q = b[i];
+    if (p.pos !== q.pos || p.index !== q.index || p.anchorTop !== q.anchorTop) return false;
+    const keys = Object.keys(p.shape) as (keyof Shape)[];
+    if (keys.length !== Object.keys(q.shape).length) return false;
+    return keys.every((k) => {
+      const x = p.shape[k];
+      const y = q.shape[k];
+      if (k === "image") {
+        const i1 = x as Shape["image"];
+        const i2 = y as Shape["image"];
+        return !!i1 && !!i2 && i1.src === i2.src && i1.alt === i2.alt && JSON.stringify(i1.crop) === JSON.stringify(i2.crop);
+      }
+      return x === y;
+    });
+  });
+}
+
 /** Verfolgt das Ziehen mit der Maus bis zum Loslassen */
 function follow(move: (e: PointerEvent) => void, up: (e: PointerEvent) => void) {
   const onUp = (e: PointerEvent) => {
@@ -102,12 +124,14 @@ const newShape = (kind: ShapeKind, box: ReturnType<typeof drawnBox>, anchorTop: 
  * Sie liegen in einer eigenen Schicht, weil die Seitenränder alles darunter abdecken. Formen "hinter dem Text" werden
  * multipliziert: auf weißem Papier sieht das aus wie dahinter.
  */
-export function ShapeLayer({ editor, wrap }: { editor: Editor | null; wrap: RefObject<HTMLDivElement | null> }) {
+export function ShapeLayer({ editor, wrap, onCaption }: { editor: Editor | null; wrap: RefObject<HTMLDivElement | null>; onCaption: (target: CaptionTarget) => void }) {
   const [shapes, setShapes] = useState<Placed[]>([]);
   const [ui, setUi] = useState<ShapeState>({ selected: null, draw: null });
   /** Während des Ziehens: die Form, wie sie gerade aussieht; im Dokument steht sie erst beim Loslassen */
   const [preview, setPreview] = useState<Placed | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; ref: ShapeRef } | null>(null);
+  /** Die Form, deren Text gerade bearbeitet wird */
+  const [editing, setEditing] = useState<ShapeRef | null>(null);
 
   useEffect(() => {
     if (!editor) return;
@@ -128,7 +152,7 @@ export function ShapeLayer({ editor, wrap }: { editor: Editor | null; wrap: RefO
         }
         return false;
       });
-      setShapes((old) => (JSON.stringify(old) === JSON.stringify(found) ? old : found));
+      setShapes((old) => (samePlaced(old, found) ? old : found));
     };
     const schedule = () => {
       cancelAnimationFrame(frame);
@@ -205,7 +229,7 @@ export function ShapeLayer({ editor, wrap }: { editor: Editor | null; wrap: RefO
           const fixed = handle === "start" ? b : a;
           const line = drawnBox(s.kind, fixed, [moved[0] + x - start[0], moved[1] + y - start[1]], e.shiftKey);
           next = handle === "start" ? { ...line, flipH: !line.flipH, flipV: !line.flipV } : line;
-        } else next = resizeBox(box, handle, x - start[0], y - start[1], e.shiftKey);
+        } else next = resizeBox(box, handle, x - start[0], y - start[1], isPicture(s) ? !e.shiftKey : e.shiftKey);
         current = { ...item, shape: { ...s, x: round(next.x), y: round(next.y - item.anchorTop), width: round(next.width), height: round(next.height), flipH: !!next.flipH, flipV: !!next.flipV } };
         setPreview(current);
       },
@@ -283,6 +307,13 @@ export function ShapeLayer({ editor, wrap }: { editor: Editor | null; wrap: RefO
     );
   };
 
+  /** Doppelklick (oder "Text bearbeiten"): der Text der Form wird bearbeitet; Linien haben keinen */
+  const editText = (item: Placed) => {
+    if (!editor || isLine(item.shape.kind) || isPicture(item.shape)) return;
+    selectShape(editor.view, item);
+    setEditing({ pos: item.pos, index: item.index });
+  };
+
   const shown = shapes.map((p) => (preview && same(preview, p) ? preview : p));
   const selected = editable ? shown.find((p) => same(ui.selected, p)) : undefined;
   const menuItem = menu ? shapes.find((p) => same(menu.ref, p)) : undefined;
@@ -292,6 +323,7 @@ export function ShapeLayer({ editor, wrap }: { editor: Editor | null; wrap: RefO
       <div className="pages-shapes">
         {shown.map((p) => (
           <div key={`${p.pos}-${p.index}`} className={`doc-shape${p.shape.behind ? " behind" : ""}`} style={{ left: p.shape.x, top: p.anchorTop + p.shape.y, width: p.shape.width, height: p.shape.height }}>
+            <ShapePicture shape={p.shape} />
             <ShapeDrawing
               shape={p.shape}
               onPointerDown={
@@ -311,6 +343,16 @@ export function ShapeLayer({ editor, wrap }: { editor: Editor | null; wrap: RefO
                     }
                   : undefined
               }
+              onDoubleClick={editable && !p.shape.behind ? () => editText(p) : undefined}
+            />
+            <ShapeText
+              shape={p.shape}
+              editing={same(editing, p)}
+              onCommit={(text) => {
+                setEditing(null);
+                // Neuer Text in einer Form steht wie in Word in der Mitte (ein Textfeld, das oben beginnt, links)
+                if (editor && text !== (p.shape.text ?? "")) updateShape(editor.view, p, { text: text || undefined, ...(!p.shape.text && !p.shape.textTop && !p.shape.textAlign ? { textAlign: "center" as const } : {}) });
+              }}
             />
           </div>
         ))}
@@ -336,6 +378,7 @@ export function ShapeLayer({ editor, wrap }: { editor: Editor | null; wrap: RefO
               e.preventDefault();
               openMenu(selected, e);
             }}
+            onDoubleClick={() => editText(selected)}
           >
             {isLine(selected.shape.kind)
               ? lineEnds(selected.shape).map(([x, y], i) => <i key={i} className="shape-handle end" style={{ left: x, top: y }} onPointerDown={(e) => startResize(selected, i ? "end" : "start", e)} />)
@@ -350,6 +393,34 @@ export function ShapeLayer({ editor, wrap }: { editor: Editor | null; wrap: RefO
           y={menu.y}
           shape={menuItem.shape}
           onClose={() => setMenu(null)}
+          onEditText={() => editText(menuItem)}
+          onCaption={() => {
+            // Die Beschriftung steht unter dem Bild: vor dem ersten Block hinter dem Absatz des Bildes, der erst unter dessen
+            // Unterkante beginnt (leere Absätze, die den Platz freihalten, bleiben davor); mittig, wenn das Bild in der Mitte steht
+            const anchor = editor.state.doc.nodeAt(menu.ref.pos);
+            const root = wrap.current;
+            if (!anchor || !root) return;
+            const scale = layoutScale(root) || 1;
+            const origin = root.getBoundingClientRect().top;
+            const bottom = menuItem.anchorTop + menuItem.shape.y + menuItem.shape.height;
+            let pos = menu.ref.pos + anchor.nodeSize;
+            let found = false;
+            editor.state.doc.forEach((_node, offset) => {
+              if (found || offset < pos) return;
+              const el = editor.view.nodeDOM(offset);
+              const top = el instanceof HTMLElement ? (el.getBoundingClientRect().top - origin) / scale : null;
+              // Ein Block ohne Maß (nicht gezeichnet) zählt nicht; sonst der erste, der nicht mehr vom Bild bedeckt wird
+              if (top !== null && top >= bottom - 6) {
+                pos = offset;
+                found = true;
+              }
+            });
+            // Kein solcher Block: die Beschriftung kommt ans Ende des Textes
+            if (!found) pos = editor.state.doc.content.size;
+            const page = root.offsetWidth;
+            const middle = menuItem.shape.x + menuItem.shape.width / 2;
+            onCaption({ pos, align: page > 0 && Math.abs(middle - page / 2) < page / 8 ? "center" : "left" });
+          }}
           onChange={(patch) => updateShape(editor.view, menu.ref, patch)}
           onDuplicate={() => duplicateShape(editor.view, menu.ref)}
           onRemove={() => removeShape(editor.view, menu.ref)}

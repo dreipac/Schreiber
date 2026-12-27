@@ -4,11 +4,12 @@ Stand: Für Windows angepasst, aber dort noch nie gebaut und nicht ausprobiert. 
 
 ## Setup von GitHub holen
 
-GitHub baut das Setup selbst (`.github/workflows/windows.yml`):
+GitHub baut das Setup selbst (`.github/workflows/release.yml`):
 
-1. Im Repository auf „Actions“ → „Windows-Setup“ → „Run workflow“.
-2. Wenn der Lauf fertig ist, ihn öffnen und unter „Artifacts“ „Schreiber-Windows-Setup“ herunterladen.
-3. Die ZIP-Datei entpacken und das Setup starten.
+- **Veröffentlichtes Release:** Im Repository unter „Releases“ bei der gewünschten Version `Schreiber_<version>_x64-setup.exe` herunterladen und starten.
+- **Probebau:** „Actions“ → „Release“ → „Run workflow“. Wenn der Lauf fertig ist, ihn öffnen und unter „Artifacts“ „Schreiber-Windows“ herunterladen, die ZIP-Datei entpacken und das Setup starten.
+
+Wie ein Release entsteht: [RELEASE.md](RELEASE.md). Linux: [LINUX.md](LINUX.md).
 
 ## Selbst bauen (nur, wenn nicht über GitHub)
 

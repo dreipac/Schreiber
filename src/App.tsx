@@ -12,7 +12,8 @@ import { useDocumentFile } from "./document/useDocumentFile";
 import { openLink } from "./document/files";
 import { EditorSurface } from "./editor/EditorSurface";
 import { EMPTY_HEADER_FOOTER, HEADER_DISTANCE_TWIPS, PAGE_NUMBER_PRESETS, ZONES, hasContent, normalizeHeaderFooter, pairOfPage, updatePage, zones, type HeaderFooter, type HeaderFooterPart, type PartContent, type Zone } from "./editor/headerFooter";
-import { DEFAULT_PAGE_SETUP, MAX_ZOOM, MIN_ZOOM, type PageSetup } from "./editor/page";
+import { DEFAULT_PAGE_SETUP, DEFAULT_ZOOM, MAX_ZOOM, MIN_ZOOM, type PageSetup } from "./editor/page";
+import { useAppScale } from "./lib/appScale";
 import { DEFAULT_STYLES, type DocStyles } from "./editor/styles";
 import { useDocumentEditor } from "./editor/useDocumentEditor";
 import { useHeaderFooterEditor } from "./editor/useHeaderFooterEditor";
@@ -150,10 +151,30 @@ export default function App() {
   }, []);
   const [fileOpen, setFileOpen] = useState(false);
 
+  // Lineal über dem Text (Reiter "Ansicht"); die Wahl bleibt erhalten
+  const [showRuler, setShowRulerState] = useState(() => {
+    try {
+      return localStorage.getItem("showRuler") !== "false";
+    } catch {
+      return true;
+    }
+  });
+  const setShowRuler = useCallback((show: boolean) => {
+    setShowRulerState(show);
+    try {
+      localStorage.setItem("showRuler", String(show));
+    } catch {
+      /* nicht speicherbar: gilt nur jetzt */
+    }
+  }, []);
+  // Die Oberfläche ist je nach Einstellung kleiner oder größer als das Fenster sonst; das Dokument gleicht es aus und bleibt auf
+  // dem Papier so groß, wie sein Zoom sagt (100 % ist die Größe in Word)
+  const { factor: uiFactor } = useAppScale();
+
   // Zoom der Ansicht (Statusleiste oder Strg + Mausrad). Die Mitte der sichtbaren Fläche bleibt beim Zoomen an ihrer Stelle.
-  const [zoom, setZoomState] = useState(1);
+  const [zoom, setZoomState] = useState(DEFAULT_ZOOM);
   const setZoom = useCallback((value: number) => setZoomState(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(value * 100) / 100))), []);
-  const previousZoom = useRef(1);
+  const previousZoom = useRef(DEFAULT_ZOOM);
   useLayoutEffect(() => {
     const surface = appRef.current?.querySelector<HTMLElement>(".workspace");
     const ratio = zoom / previousZoom.current;
@@ -171,7 +192,12 @@ export default function App() {
     surface.addEventListener("wheel", onWheel, { passive: false });
     return () => surface.removeEventListener("wheel", onWheel);
   }, []);
-  const closeFile = useCallback(() => setFileOpen(false), []);
+  /** Mit welcher Seite die Datei-Ansicht beginnt: Optionen, wenn der Hinweis auf ein Update sie öffnet; sonst Informationen */
+  const [fileStart, setFileStart] = useState<"options" | null>(null);
+  const closeFile = useCallback(() => {
+    setFileOpen(false);
+    setFileStart(null);
+  }, []);
 
   // Solange die Datei-Ansicht offen ist, bleibt der Rest für Tastatur und Maus unerreichbar
   useEffect(() => {
@@ -242,6 +268,7 @@ export default function App() {
         styles={styles}
         onStyles={onStylesChange}
         onLink={openLinkDialog}
+        view={{ showRuler, onRuler: setShowRuler, outlineOpen, onOutline: toggleOutline, zoom, onZoom: setZoom }}
       />
       <div className="main">
       {outlineOpen && <Outline editor={editor} styles={styles} />}
@@ -258,13 +285,17 @@ export default function App() {
         onExitEdit={exitEdit}
         onHeights={onHeights}
         onError={(message) => reportError.current(message)}
-        zoom={zoom}
+        zoom={zoom / uiFactor}
+        showRuler={showRuler}
       />
       {linkIn && <LinkDialog editor={linkIn} onClose={closeLinkDialog} />}
       {search && editor && <SearchPanel editor={editor} request={search} onClose={closeSearch} />}
       </div>
-      <StatusBar editor={editor} setup={setup} pages={pages} message={doc.status} outlineOpen={outlineOpen} onToggleOutline={toggleOutline} zoom={zoom} onZoom={setZoom} />
-      {fileOpen && <Backstage doc={doc} setup={setup} pages={pages} onClose={closeFile} />}
+      <StatusBar editor={editor} setup={setup} pages={pages} message={doc.status} outlineOpen={outlineOpen} onToggleOutline={toggleOutline} zoom={zoom} onZoom={setZoom} onUpdate={() => {
+        setFileStart("options");
+        setFileOpen(true);
+      }} />
+      {fileOpen && <Backstage doc={doc} setup={setup} pages={pages} onClose={closeFile} start={fileStart ?? undefined} />}
       {doc.question && <ConfirmDialog title={doc.question.title} message={doc.question.message} choices={doc.question.choices} onChoose={doc.answer} />}
     </div>
   );

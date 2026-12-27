@@ -127,6 +127,8 @@ export const CARET_SCROLL = {
 };
 
 /** Zoom der Ansicht: 50 % bis 200 %. Er skaliert nur die Darstellung; Umbrüche und Maße des Dokuments bleiben dieselben. */
+/** Der Zoom, mit dem Schreiber startet */
+export const DEFAULT_ZOOM = 1.25;
 export const MIN_ZOOM = 0.5;
 export const MAX_ZOOM = 2;
 

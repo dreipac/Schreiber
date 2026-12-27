@@ -2,9 +2,10 @@ import { useEditorState, type Editor } from "@tiptap/react";
 import { cleanColor } from "../../editor/colors";
 import { DEFAULT_FONT, DEFAULT_SIZE_PT, findFont } from "../../editor/fonts";
 import { emphasisState } from "../../editor/extensions/TextFormat";
+import { isNamedStyle, type StyleId } from "../../editor/styles";
 
 export type Align = "left" | "center" | "right" | "justify";
-export type ParagraphStyle = "paragraph" | "h1" | "h2" | "h3";
+export type ParagraphStyle = StyleId;
 
 export interface RibbonState {
   bold: boolean;
@@ -90,7 +91,7 @@ export function useRibbonState(editor: Editor | null): RibbonState {
           : editor.isActive("heading", { level: 3 })
             ? "h3"
             : editor.isActive("paragraph")
-              ? "paragraph"
+              ? ((s) => (isNamedStyle(s) ? s : "paragraph"))(editor.getAttributes("paragraph").paraStyle)
               : null;
       const align = (["center", "right", "justify"] as const).find((a) => editor.isActive({ textAlign: a })) ?? "left";
       return {

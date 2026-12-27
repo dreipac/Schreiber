@@ -4,6 +4,8 @@
  * als echte Word-Formen mit. Die Arten heißen wie in der Word-Datei (a:prstGeom), die Umrisse folgen Words Standardmaßen.
  */
 
+import { cleanCrop, type Crop } from "./crop";
+
 export const SHAPE_GROUPS = [
   {
     label: "Linien",
@@ -91,6 +93,73 @@ export interface Shape {
   /** Gespiegelt; bei Linien bestimmt das die Richtung */
   flipH?: boolean;
   flipV?: boolean;
+  /** Text in der Form (ein Textfeld ist eine Form mit Text); Zeilen durch "\n" getrennt */
+  text?: string;
+  /** Schriftgröße in pt (Standard: 11) */
+  textSize?: number;
+  /** Textfarbe als Hex ohne #; ohne: schwarz bzw. weiß auf dunkler Füllung */
+  textColor?: string;
+  textBold?: boolean;
+  textItalic?: boolean;
+  textAlign?: "left" | "center" | "right";
+  /** Text am oberen Rand (Textfeld) statt in der Mitte der Form */
+  textTop?: boolean;
+  /** Ein Bild statt einer Fläche: frei verschiebbar wie eine Form (Art "rect"; Kontur und "hinter dem Text" gelten auch hier) */
+  image?: ShapeImage;
+}
+
+/** Das Bild einer frei stehenden Bildform: die Daten als Data-URL, dazu Zuschnitt und Originalgröße wie bei einem Bild im Text */
+export interface ShapeImage {
+  src: string;
+  alt?: string;
+  crop?: Crop;
+  naturalWidth?: number;
+  naturalHeight?: number;
+}
+
+/** Nur diese Bildarten nimmt Word an (siehe export/docx.ts) */
+const IMAGE_SRC = /^data:image\/(png|jpeg|gif|bmp);base64,[A-Za-z0-9+/=]+$/;
+
+/** Bilddaten, die schon geprüft sind: die Prüfung liest sonst bei jedem Zugriff Megabyte durch */
+const checked = new Set<string>();
+
+function validSrc(src: unknown): src is string {
+  if (typeof src !== "string") return false;
+  if (checked.has(src)) return true;
+  if (!IMAGE_SRC.test(src)) return false;
+  if (checked.size >= 64) checked.clear();
+  checked.add(src);
+  return true;
+}
+
+function cleanImage(value: unknown): ShapeImage | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Partial<ShapeImage>;
+  if (!validSrc(v.src)) return null;
+  const crop = cleanCrop(v.crop);
+  const size = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n > 0 && n <= 100000 ? n : undefined);
+  return {
+    src: v.src,
+    ...(typeof v.alt === "string" && v.alt ? { alt: v.alt.slice(0, 1000) } : {}),
+    ...(crop ? { crop } : {}),
+    ...(size(v.naturalWidth) ? { naturalWidth: size(v.naturalWidth) } : {}),
+    ...(size(v.naturalHeight) ? { naturalHeight: size(v.naturalHeight) } : {}),
+  };
+}
+
+export const isPicture = (shape: Pick<Shape, "image">): boolean => shape.image !== undefined;
+
+/** Abstand zwischen Rand der Form und Text: wie in Word 0,1" links und rechts, 0,05" oben und unten (in px) */
+export const TEXT_PAD_X = 9.6;
+export const TEXT_PAD_Y = 4.8;
+export const DEFAULT_TEXT_SIZE = 11;
+
+/** Die Schriftfarbe eines Textes in der Form: die eigene, sonst weiß auf dunkler und schwarz auf heller Füllung */
+export function textColorOf(shape: Pick<Shape, "fill" | "textColor">): string {
+  if (shape.textColor) return shape.textColor;
+  if (!shape.fill) return "000000";
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(shape.fill!.slice(i, i + 2), 16));
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.5 ? "FFFFFF" : "000000";
 }
 
 /** So legt Word eine neue Form an: Akzent 1 gefüllt, dunklere Kontur von 1 pt */
@@ -99,6 +168,7 @@ export const DEFAULT_STROKE = "0E2841";
 export const DEFAULT_STROKE_WIDTH = 4 / 3;
 
 const MAX_PX = 20000;
+const MAX_TEXT = 20000;
 
 const hex = (v: unknown): string | null => (typeof v === "string" && /^[0-9A-Fa-f]{6}$/.test(v) ? v.toUpperCase() : null);
 
@@ -114,9 +184,12 @@ export function cleanShapes(value: unknown): Shape[] | null {
     if (!num(s.x, -MAX_PX) || !num(s.y, -MAX_PX) || !num(s.width, min) || !num(s.height, min)) continue;
     if (isLine(kind) && s.width < 0.1 && s.height < 0.1) continue;
     // Früher hatte eine Form nur eine Farbe (die Füllung)
-    const fill = isLine(kind) ? null : hex(s.fill !== undefined ? s.fill : s.color);
+    const image = s.image === undefined ? null : cleanImage(s.image);
+    // Ein Bild ohne gültige Daten ist keine Form (es wäre unsichtbar)
+    if (s.image !== undefined && !image) continue;
+    const fill = isLine(kind) || image ? null : hex(s.fill !== undefined ? s.fill : s.color);
     out.push({
-      kind,
+      kind: image ? "rect" : kind,
       x: s.x,
       y: s.y,
       width: s.width,
@@ -127,6 +200,15 @@ export function cleanShapes(value: unknown): Shape[] | null {
       behind: s.behind === true,
       ...(s.flipH === true ? { flipH: true } : {}),
       ...(s.flipV === true ? { flipV: true } : {}),
+      // Linien haben keinen Text, Bilder auch nicht
+      ...(!isLine(kind) && !image && typeof s.text === "string" && s.text ? { text: s.text.slice(0, MAX_TEXT) } : {}),
+      ...(!isLine(kind) && !image && num(s.textSize, 1) && s.textSize <= 400 ? { textSize: s.textSize } : {}),
+      ...(!isLine(kind) && !image && hex(s.textColor) ? { textColor: hex(s.textColor)! } : {}),
+      ...(!isLine(kind) && !image && s.textBold === true ? { textBold: true } : {}),
+      ...(!isLine(kind) && !image && s.textItalic === true ? { textItalic: true } : {}),
+      ...(!isLine(kind) && !image && (s.textAlign === "center" || s.textAlign === "right") ? { textAlign: s.textAlign } : {}),
+      ...(!isLine(kind) && !image && s.textTop === true ? { textTop: true } : {}),
+      ...(image ? { image } : {}),
     });
   }
   return out.length ? out : null;

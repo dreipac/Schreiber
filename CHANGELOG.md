@@ -1,0 +1,14 @@
+# Änderungen
+
+## 0.2.0 (27.12.2026)
+
+- Beschriftungen und Abbildungsverzeichnis: Rechtsklick auf ein Bild → „Beschriftung einfügen …“ fragt Bezeichnung (Abbildung, Tabelle, Gleichung) und Text und setzt die Beschriftung unter das Bild, auch unter frei stehende Bilder. Die Zahl ist ein Feld (in Word `SEQ`) und zählt sich selbst. Unter Referenzen → „Abbildungsverzeichnis“ gibt es ein Verzeichnis, das sich mit den Beschriftungen aktualisiert, mit Seitenzahlen und Strg+Klick. Sein Reiter heißt „Abbildungsverzeichnis“. In Word wird es ein echtes `TOC \c`-Feld mit Lesezeichen.
+- Frei verschiebbare Bilder: Im Reiter „Bild“ macht „Frei verschiebbar“ ein Bild zu einem Objekt, das man ziehen und in der Größe ändern kann („Im Text“ macht es wieder zum normalen Bild). Verankerte Bilder aus Word bleiben an ihrer Stelle stehen, mit Zuschnitt, und gehen beim Export als verankerte Bilder zurück.
+- Formen und Textfelder: Formen können Text tragen (Doppelklick, Schrift, Größe, Farbe, Ausrichtung im Reiter „Form“). Textfelder aus Word kommen als Form mit Text an; ein Textfeld, das nur eine Beschriftung ist, wird ein Absatz unter dem Bild.
+- Verweise: Lesezeichen und Verweise auf Stellen im Dokument bleiben aus Word erhalten (Strg+Klick springt). Querverweise (`REF`) sind anklickbar.
+- Word-Import genauer: Tabellen behalten ihre äußeren Rahmen aus der Tabellenvorlage und haben die Zeilenhöhe wie in Word (Abstände der Tabellenvorlage), Tabulatoren, verschachtelte Tabellen ohne Rahmen und Titelbilder bleiben erhalten. Die Meldung „Nicht alles wurde übernommen“ nennt nur noch, was wirklich fehlt.
+- Formatvorlagen: Kein Leerraum, Titel, Untertitel, Zitat, Intensives Zitat und Beschriftung, wie in Word. Die Galerie zeigt die wichtigsten, ein Pfeil öffnet alle. Die Vorlagen gehen mit Word-Namen in die .docx und werden beim Öffnen wiedererkannt.
+- Neuer Reiter „Ansicht“: Lineal ein und aus, Gliederung, Zoom des Dokuments und die Größe der Programmoberfläche (80 bis 150 %). Der neue Standard der Oberfläche ist eine Stufe kleiner als bisher, das Dokument startet mit 125 %.
+- Datei-Ansicht: „Zurück“ ist ein Knopf mit Pfeil, Optionen und Informationen stehen unten, die Seitenleiste läuft oben weich aus.
+- Installation: Setups für Windows (.exe), Debian und Ubuntu (.deb), Fedora (.rpm), Arch Linux (Paket und PKGBUILD) und als AppImage; Anleitung in `docs/LINUX.md`.
+- Updates: Unter Datei → Optionen → Updates sucht Schreiber nach einer neuen Version (nach dem Start und alle paar Stunden, abschaltbar) und installiert sie nach Bestätigung, mit geprüfter Signatur. Das gilt für das Windows-Setup und das AppImage; bei Paketen der Distribution weist Schreiber auf die neue Version hin, installiert wird sie mit apt, dnf oder pacman. Ein Hinweis in der Statusleiste zeigt, dass es ein Update gibt.

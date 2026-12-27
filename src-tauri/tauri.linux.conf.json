@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": ["deb", "rpm", "appimage"],
+    "category": "Office",
+    "linux": {
+      "deb": {
+        "section": "editors"
+      }
+    },
+    "fileAssociations": [
+      {
+        "ext": ["schreiber"],
+        "name": "Schreiber-Dokument",
+        "mimeType": "application/x-schreiber",
+        "role": "Editor"
+      },
+      {
+        "ext": ["docx"],
+        "name": "Word-Dokument",
+        "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "role": "Editor"
+      }
+    ]
+  }
+}

@@ -21,6 +21,8 @@ import { zones, type HeaderFooter } from "../editor/headerFooter";
 import { DEFAULT_PAGE_SETUP, type PageSetup } from "../editor/page";
 import { DEFAULT_STYLES, type DocStyles } from "../editor/styles";
 import { buildDocx } from "../export/docx";
+import { CaptionNumber } from "../editor/extensions/Captions";
+import { Bookmarks } from "../editor/extensions/Bookmarks";
 import { importDocx } from "./docx";
 
 /** Das Schema des Editors (dieselben Erweiterungen wie in useDocumentEditor.ts): damit prüfen wir, dass der Import gültige Dokumente liefert */
@@ -34,6 +36,7 @@ const schema = getSchema([
   DocTableCell,
   PageNumber,
   PageCount,
+  CaptionNumber,
   InlineImage,
   DocImage,
   TextStyle,
@@ -42,6 +45,7 @@ const schema = getSchema([
   DocLink,
   ParagraphMark,
   ParagraphFormat,
+  Bookmarks,
   Shapes,
   PageBreak,
   TextAlign.configure({ types: ["paragraph", "heading", "image"], alignments: ["left", "center", "right", "justify"] }),
@@ -345,8 +349,10 @@ describe("Word-Import: Dateien, wie Word sie schreibt", () => {
   it("nimmt die Ausrichtung aus der Vorlage und vom Absatz", async () => {
     const r = await importDocx(await makeDocx({ styles: WORD_STYLES, body: para("Mitte", '<w:pStyle w:val="Titel"/>') + para("Rechts", '<w:jc w:val="right"/>') + para("Block", '<w:jc w:val="both"/>') }));
     expect(r.content.content!.map((n) => n.attrs?.textAlign)).toEqual(["center", "right", "justify"]);
-    // Der Titel hat Arial 28 pt in der Vorlage, der Editor kennt die Vorlage nicht: also am Text
-    expect(normalize(r.content.content![0]).content![0].marks).toEqual([{ type: "textStyle", attrs: { fontFamily: "Arial", fontSize: 28 } }]);
+    // Der Titel hat Arial 28 pt in der Vorlage: der Editor kennt die Vorlage "Titel" und nimmt sie samt ihrer Schrift, am Text steht nichts
+    expect(r.content.content![0].attrs?.paraStyle).toBe("title");
+    expect(normalize(r.content.content![0]).content![0].marks).toBeUndefined();
+    expect(r.styles.title).toMatchObject({ fontFamily: "Arial", fontSize: 28 });
   });
 
   it("ersetzt unbekannte Schriften und sagt es", async () => {

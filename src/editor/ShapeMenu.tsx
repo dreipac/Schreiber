@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { BringToFront, ChevronDown, Copy, PaintBucket, PenLine, SendToBack, Trash2 } from "lucide-react";
+import { BringToFront, Captions, ChevronDown, Copy, PaintBucket, PenLine, SendToBack, Trash2, Type } from "lucide-react";
 import { ContextMenu } from "../components/ContextMenu";
 import { ColorPalette } from "../components/ribbon/ColorPalette";
-import { isLine, type Shape } from "./shapes";
+import { isLine, isPicture, type Shape } from "./shapes";
 
 interface ShapeMenuProps {
   x: number;
@@ -10,12 +10,15 @@ interface ShapeMenuProps {
   shape: Shape;
   onClose: () => void;
   onChange: (patch: Partial<Shape>) => void;
+  onEditText: () => void;
+  /** Nur bei einem frei stehenden Bild: "Beschriftung einfügen" */
+  onCaption: () => void;
   onDuplicate: () => void;
   onRemove: () => void;
 }
 
 /** Rechtsklick auf eine Form */
-export function ShapeMenu({ x, y, shape, onClose, onChange, onDuplicate, onRemove }: ShapeMenuProps) {
+export function ShapeMenu({ x, y, shape, onClose, onChange, onEditText, onCaption, onDuplicate, onRemove }: ShapeMenuProps) {
   const [colors, setColors] = useState<"fill" | "stroke" | null>(null);
   const run = (action: () => void) => () => {
     action();
@@ -40,6 +43,16 @@ export function ShapeMenu({ x, y, shape, onClose, onChange, onDuplicate, onRemov
 
   return (
     <ContextMenu x={x} y={y} onClose={onClose}>
+      {!isLine(shape.kind) && !isPicture(shape) && (
+        <button type="button" role="menuitem" className="rb-menu-item" onClick={run(onEditText)}>
+          <Type size={14} /> <span>{shape.text ? "Text bearbeiten" : "Text hinzufügen"}</span>
+        </button>
+      )}
+      {isPicture(shape) && (
+        <button type="button" role="menuitem" className="rb-menu-item" onClick={run(onCaption)}>
+          <Captions size={14} /> <span>Beschriftung einfügen …</span>
+        </button>
+      )}
       <button type="button" role="menuitem" className="rb-menu-item" onClick={run(onDuplicate)}>
         <Copy size={14} /> <span>Duplizieren</span>
       </button>
@@ -54,7 +67,7 @@ export function ShapeMenu({ x, y, shape, onClose, onChange, onDuplicate, onRemov
         <SendToBack size={14} /> <span>Hinter den Text</span>
       </button>
       <div className="rb-menu-sep" />
-      {!isLine(shape.kind) && section("fill", "Füllung", PaintBucket, "Keine Füllung")}
+      {!isLine(shape.kind) && !isPicture(shape) && section("fill", "Füllung", PaintBucket, "Keine Füllung")}
       {section("stroke", "Kontur", PenLine, "Keine Kontur")}
     </ContextMenu>
   );

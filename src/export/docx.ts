@@ -4,15 +4,17 @@ import type { JSONContent } from "@tiptap/react";
 import type * as Docx from "docx";
 import type * as DocxShapes from "docx/shapes";
 import { HIGHLIGHT_COLORS, cleanColor } from "../editor/colors";
-import { isSafeLink } from "../editor/links";
+import { isBookmarkLink, isDocLink } from "../editor/links";
+import { cleanBookmarks } from "../editor/extensions/Bookmarks";
 import { paraFormatOf, type ParaFormat } from "../editor/extensions/ParagraphFormat";
 import { findFont } from "../editor/fonts";
-import { tocOptions } from "../editor/extensions/TableOfContents";
+import { tocCaptionLabel, tocKind, tocOptions } from "../editor/extensions/TableOfContents";
+import { captionListTitle } from "../editor/extensions/Captions";
 import { cleanCrop } from "../editor/crop";
-import { cleanShapes, type ShapeKind } from "../editor/shapes";
+import { DEFAULT_TEXT_SIZE, cleanShapes, textColorOf, type ShapeKind } from "../editor/shapes";
 import { EMPTY_HEADER_FOOTER, HEADER_DISTANCE_TWIPS, ZONES, hasContent, type HeaderFooter, type PartContent } from "../editor/headerFooter";
 import type { PageSetup } from "../editor/page";
-import { DEFAULT_STYLES, type DocStyles, type StyleDef } from "../editor/styles";
+import { DEFAULT_STYLES, NAMED_STYLES, STYLE_ALIGN, WORD_STYLE_NAMES, isNamedStyle, type DocStyles, type StyleDef } from "../editor/styles";
 
 /**
  * Export als Word-Datei (.docx), direkt aus dem Dokument des Editors (TipTap-JSON, nicht aus HTML).
@@ -95,7 +97,12 @@ interface Ctx {
   toc: boolean;
   /** Wie viele Überschriften (mit Text) bisher gelesen wurden */
   headings: number;
+  /** Die Bezeichnungen, für die das Dokument ein Abbildungsverzeichnis hat: ihre Beschriftungen bekommen Lesezeichen */
+  captionLists: Set<string>;
 }
+
+/** Name des Lesezeichens der n-ten Beschriftung einer Bezeichnung (Ziel der Einträge im Abbildungsverzeichnis) */
+const captionBookmark = (label: string, n: number) => `_TocCaption_${label.replace(/[^A-Za-z0-9]/g, "_")}_${n}`;
 
 /** Block des Dokuments: Absatz, Tabelle oder Inhaltsverzeichnis */
 type Block = Docx.Paragraph | Docx.Table | Docx.TableOfContents;
@@ -126,7 +133,7 @@ function fmtOf(node: JSONContent): Fmt {
     else if (mark.type === "strike") fmt.strike = true;
     else if (mark.type === "superscript" || mark.type === "subscript") fmt.script = mark.type;
     else if (mark.type === "highlight") fmt.highlight = cleanColor(mark.attrs?.color) ?? undefined;
-    else if (mark.type === "link") fmt.link = isSafeLink(mark.attrs?.href) ? mark.attrs.href : undefined;
+    else if (mark.type === "link") fmt.link = isDocLink(mark.attrs?.href) ? mark.attrs.href : undefined;
     else if (mark.type === "textStyle") {
       const family = findFont(mark.attrs?.fontFamily as string | null | undefined);
       if (family) fmt.font = family.name;
@@ -167,7 +174,10 @@ function runOptions(ctx: Ctx, f: Fmt): Docx.IRunOptions {
 }
 
 function textRun(ctx: Ctx, node: JSONContent): Docx.TextRun {
-  return new ctx.d.TextRun({ ...runOptions(ctx, fmtOf(node)), text: clean(node.text ?? "") });
+  const text = clean(node.text ?? "");
+  // Ein Tabulator im Text ist in Word ein eigenes Element (`w:tab`), kein Zeichen im Text
+  if (text.includes("\t")) return new ctx.d.TextRun({ ...runOptions(ctx, fmtOf(node)), children: text.split("\t").flatMap((part, i) => (i === 0 ? [part] : [new ctx.d.Tab(), part])) });
+  return new ctx.d.TextRun({ ...runOptions(ctx, fmtOf(node)), text });
 }
 
 /**
@@ -198,6 +208,16 @@ function fieldRun(ctx: Ctx, node: JSONContent): Docx.TextRun {
   return new ctx.d.TextRun({ ...runOptions(ctx, fmtOf(node)), children: [node.type === "pageNumber" ? PageNumber.CURRENT : PageNumber.TOTAL_PAGES] });
 }
 
+/**
+ * Die Zahl einer Beschriftung als Feld `SEQ Abbildung \* ARABIC`, mit der Zahl, die der Editor zeigt, als Ergebnis (Word
+ * zählt beim Aktualisieren selbst neu). Die Bibliothek setzt das Ergebnis in einen Lauf; er bekommt hier die Formatierung.
+ */
+function captionField(ctx: Ctx, node: JSONContent): Docx.ParagraphChild {
+  const label = typeof node.attrs?.label === "string" && node.attrs.label ? node.attrs.label : "Abbildung";
+  const result = { ...runOptions(ctx, fmtOf(node)), text: String(Number(node.attrs?.n) || 1) };
+  return new ctx.d.SimpleField(` SEQ ${label} \\* ARABIC `, result as unknown as string);
+}
+
 /** Ein Bild in der Zeile (in Kopf- und Fußzeile, z. B. ein Logo) */
 function inlineImageRun(ctx: Ctx, node: JSONContent): Docx.ImageRun {
   const { src, alt, width, height } = node.attrs ?? {};
@@ -219,7 +239,8 @@ function inlineContent(ctx: Ctx, node: JSONContent): Docx.ParagraphChild[] {
   // Aufeinanderfolgende Läufe mit demselben Ziel sind ein Hyperlink
   let link: { href: string; runs: Docx.TextRun[] } | null = null;
   const closeLink = () => {
-    if (link) out.push(new ctx.d.ExternalHyperlink({ link: link.href, children: link.runs }));
+    // Ein Verweis auf eine Stelle im Dokument ("#Name") zeigt auf ein Lesezeichen, ein Web-Link auf eine Adresse
+    if (link) out.push(isBookmarkLink(link.href) ? new ctx.d.InternalHyperlink({ anchor: link.href.slice(1), children: link.runs }) : new ctx.d.ExternalHyperlink({ link: link.href, children: link.runs }));
     link = null;
   };
   for (const child of node.content ?? []) {
@@ -234,6 +255,7 @@ function inlineContent(ctx: Ctx, node: JSONContent): Docx.ParagraphChild[] {
     closeLink();
     if (child.type === "hardBreak") out.push(new ctx.d.TextRun({ break: 1 }));
     else if (child.type === "pageNumber" || child.type === "pageCount") out.push(fieldRun(ctx, child));
+    else if (child.type === "captionNumber") out.push(captionField(ctx, child));
     else if (child.type === "inlineImage") out.push(inlineImageRun(ctx, child));
     else throw new Error(`Der Inhalt „${child.type}“ kann noch nicht nach Word exportiert werden.`);
   }
@@ -293,8 +315,29 @@ const SHAPE_TYPES: Partial<Record<ShapeKind, string>> = {
 /** Die verankerten Formen eines Absatzes als frei stehende Word-Formen (Lage zum Papierrand und zur Oberkante des Absatzes) */
 function shapeRuns(ctx: Ctx, node: JSONContent): Docx.ParagraphChild[] {
   const { d, shapes } = ctx;
-  return (cleanShapes(node.attrs?.shapes) ?? []).map(
-    (s, index) =>
+  return (cleanShapes(node.attrs?.shapes) ?? []).map((s, index) => {
+    // Ein frei stehendes Bild: ein verankertes Bild (Lage zum Papierrand und zur Oberkante des Absatzes), keine Form
+    if (s.image) {
+      const { type, data } = decodeDataUrl(s.image.src);
+      const crop = s.image.crop;
+      return new d.ImageRun({
+        type,
+        data,
+        transformation: { width: s.width, height: s.height },
+        ...(crop ? { crop: { left: crop.l * 100, top: crop.t * 100, right: crop.r * 100, bottom: crop.b * 100 } } : {}),
+        altText: { name: s.image.alt || "Bild", description: s.image.alt ?? "", title: "" },
+        outline: s.stroke ? { type: "solidFill", solidFillType: "rgb", value: s.stroke, width: Math.round(s.strokeWidth * 9525) } : undefined,
+        floating: {
+          horizontalPosition: { relative: d.HorizontalPositionRelativeFrom.PAGE, offset: Math.round(s.x * EMU_PER_PX) },
+          verticalPosition: { relative: d.VerticalPositionRelativeFrom.PARAGRAPH, offset: Math.round(s.y * EMU_PER_PX) },
+          behindDocument: s.behind,
+          zIndex: index + 1,
+          allowOverlap: true,
+          wrap: { type: d.TextWrappingType.NONE },
+        },
+      }) as unknown as Docx.ParagraphChild;
+    }
+    return (
       new shapes.ShapeRun({
         type: (SHAPE_TYPES[s.kind] ?? s.kind) as "rectangle",
         transformation: { width: s.width, height: s.height, ...(s.flipH || s.flipV ? { flip: { horizontal: !!s.flipH, vertical: !!s.flipV } } : {}) },
@@ -308,6 +351,20 @@ function shapeRuns(ctx: Ctx, node: JSONContent): Docx.ParagraphChild[] {
           wrap: { type: d.TextWrappingType.NONE },
         },
         ...(s.fill ? { fill: s.fill } : {}),
+        // Text in der Form: ein Absatz je Zeile, mit den Abständen von Words Textfeldern (7,2 pt links und rechts, 3,6 pt oben und unten)
+        ...(s.text
+          ? {
+              children: s.text.split("\n").map(
+                (line) =>
+                  new d.Paragraph({
+                    alignment: s.textAlign === "center" ? d.AlignmentType.CENTER : s.textAlign === "right" ? d.AlignmentType.RIGHT : undefined,
+                    spacing: { before: 0, after: 0, line: 240, lineRule: d.LineRuleType.AUTO },
+                    children: [new d.TextRun({ text: clean(line), size: half(s.textSize ?? DEFAULT_TEXT_SIZE), bold: s.textBold || undefined, italics: s.textItalic || undefined, color: textColorOf(s) })],
+                  }),
+              ),
+              textOptions: { verticalAlignment: s.textTop ? ("top" as const) : ("center" as const), margins: { top: 3.6, bottom: 3.6, left: 7.2, right: 7.2 } },
+            }
+          : {}),
         line: s.stroke
           ? {
               color: s.stroke,
@@ -316,15 +373,25 @@ function shapeRuns(ctx: Ctx, node: JSONContent): Docx.ParagraphChild[] {
               ...(s.kind === "lineDouble" ? { startArrow: "triangle" as const } : {}),
             }
           : "none",
-      }) as unknown as Docx.ParagraphChild,
-  );
+      }) as unknown as Docx.ParagraphChild
+    );
+  });
 }
 
 function paragraphOptions(ctx: Ctx, node: JSONContent): Docx.IParagraphOptions {
   const mark = markFormat(node.content ?? []);
   const own = paraFormatOf(node.attrs);
+  let children = [...shapeRuns(ctx, node), ...inlineContent(ctx, node)];
+  // Eine Beschriftung, die im Abbildungsverzeichnis steht, ist ein Lesezeichen, auf das der Eintrag verweist
+  const caption = (node.content ?? []).find((c) => c.type === "captionNumber");
+  const label = typeof caption?.attrs?.label === "string" ? caption.attrs.label : "";
+  if (caption && ctx.captionLists.has(label)) children = [new ctx.d.Bookmark({ id: captionBookmark(label, Number(caption.attrs?.n) || 1), children })];
+  // Lesezeichen, auf die Verweise im Text zeigen
+  for (const name of cleanBookmarks(node.attrs?.bookmarks) ?? []) children = [new ctx.d.Bookmark({ id: name, children })];
   return {
-    children: [...shapeRuns(ctx, node), ...inlineContent(ctx, node)],
+    children,
+    // Die Vorlage der Galerie, die der Absatz nennt (Titel, Zitat, ...)
+    style: isNamedStyle(node.attrs?.paraStyle) ? WORD_STYLE_NAMES[node.attrs.paraStyle].id : undefined,
     alignment: alignmentOf(ctx, node),
     pageBreakBefore: !ctx.inCell && node.attrs?.pageBreakBefore === true ? true : undefined,
     spacing: spacingOf(ctx, own),
@@ -609,7 +676,7 @@ function tocBlocks(ctx: Ctx, node: JSONContent): Block[] {
   const title = (node.content ?? []).find((c) => c.type === "tocTitle");
   const entries = (node.content ?? []).filter((c) => c.type === "tocEntry" && Number(c.attrs?.level) > 0);
   const out: Block[] = [];
-  if (title) out.push(new d.Paragraph({ style: "TOCHeading", pageBreakBefore: node.attrs?.pageBreakBefore === true ? true : undefined, children: [new d.TextRun({ text: clean(textOf(title)) })] }));
+  if (title && textOf(title).trim()) out.push(new d.Paragraph({ style: "TOCHeading", pageBreakBefore: node.attrs?.pageBreakBefore === true ? true : undefined, children: [new d.TextRun({ text: clean(textOf(title)) })] }));
 
   // Die Bibliothek setzt den rechten Tabulator mit Punkten fest auf 9025 Twips; er gehört an den rechten Rand des Textes
   // und trägt das gewählte Füllzeichen. Ohne Seitenzahlen entfallen Tabulator und Zahl.
@@ -628,29 +695,44 @@ function tocBlocks(ctx: Ctx, node: JSONContent): Block[] {
       .map((t) => (t.type !== "right" ? t : { type: t.type, position: t.position, ...(leader === "none" ? {} : { leader: leader === "line" ? "underscore" : "dot" }) }));
   };
   if (!numbers) proto.buildCachedContentRun = (entry, properties) => new d.TextRun({ style: properties.hyperlink && entry.href !== undefined ? "IndexLink" : undefined, text: entry.title });
+  // Das Abbildungsverzeichnis: Feld `TOC \c "Abbildung"`; seine Einträge verweisen auf die Lesezeichen der Beschriftungen
+  const captions = tocKind(node.attrs) === "captions";
+  const label = tocCaptionLabel(node.attrs);
+  const name = captions ? captionListTitle(label) : "Inhaltsverzeichnis";
   try {
-    const options = {
-      hyperlink: true,
-      headingStyleRange: `1-${levels}`,
-      ...(numbers ? {} : { pageNumbersEntryLevelsRange: `1-${levels}` }),
-      hideTabAndPageNumbersInWebView: true,
-      useAppliedParagraphOutlineLevel: true,
-      beginDirty: false,
-    };
+    const options = captions
+      ? {
+          hyperlink: true,
+          captionLabelIncludingNumbers: label,
+          ...(numbers ? {} : { pageNumbersEntryLevelsRange: "1-1" }),
+          hideTabAndPageNumbersInWebView: true,
+          beginDirty: false,
+        }
+      : {
+          hyperlink: true,
+          headingStyleRange: `1-${levels}`,
+          ...(numbers ? {} : { pageNumbersEntryLevelsRange: `1-${levels}` }),
+          hideTabAndPageNumbersInWebView: true,
+          useAppliedParagraphOutlineLevel: true,
+          beginDirty: false,
+        };
     if (entries.length === 0) {
       const text = textOf((node.content ?? []).find((c) => c.type === "tocEntry") ?? {});
-      out.push(new d.TableOfContents("Inhaltsverzeichnis", { ...options, contentChildren: [new d.Paragraph({ children: [new d.TextRun({ text: clean(text) })] })] }));
+      out.push(new d.TableOfContents(name, { ...options, contentChildren: [new d.Paragraph({ children: [new d.TextRun({ text: clean(text) })] })] }));
     } else {
       out.push(
-        new d.TableOfContents("Inhaltsverzeichnis", {
+        new d.TableOfContents(name, {
           ...options,
-          cachedEntries: entries.map((e, i) => ({
-            // Nummer und Text, wie Word sie im Verzeichnis zeigt; Word baut das Verzeichnis bei "Aktualisieren" selbst neu
-            title: clean(`${typeof e.attrs?.label === "string" && e.attrs.label ? `${e.attrs.label} ` : ""}${textOf(e)}`),
-            level: Math.min(3, Number(e.attrs?.level) || 1),
-            page: typeof e.attrs?.page === "number" ? e.attrs.page : undefined,
-            href: tocBookmark(Number.isInteger(e.attrs?.index) ? (e.attrs?.index as number) : i),
-          })),
+          cachedEntries: entries.map((e, i) => {
+            const index = Number.isInteger(e.attrs?.index) ? (e.attrs?.index as number) : i;
+            return {
+              // Nummer und Text, wie Word sie im Verzeichnis zeigt; Word baut das Verzeichnis bei "Aktualisieren" selbst neu
+              title: clean(`${typeof e.attrs?.label === "string" && e.attrs.label ? `${e.attrs.label} ` : ""}${textOf(e)}`),
+              level: Math.min(3, Number(e.attrs?.level) || 1),
+              page: typeof e.attrs?.page === "number" ? e.attrs.page : undefined,
+              href: captions ? captionBookmark(label, index + 1) : tocBookmark(index),
+            };
+          }),
         }),
       );
     }
@@ -714,7 +796,18 @@ function headerFooterParagraphs(ctx: Ctx, part: PartContent, style: "Header" | "
 /** Baut die Word-Datei und gibt ihre Bytes zurück */
 export async function buildDocx(content: JSONContent, page: PageSetup, options: ExportOptions = {}): Promise<Uint8Array> {
   const [d, shapes] = await Promise.all([import("docx"), import("docx/shapes")]);
-  const ctx: Ctx = { d, shapes, numbering: [], lists: 0, inCell: false, contentWidth: page.width - page.marginLeft - page.marginRight, toc: (content.content ?? []).some((n) => n.type === "tableOfContents"), headings: 0 };
+  const tocs = (content.content ?? []).filter((n) => n.type === "tableOfContents");
+  const ctx: Ctx = {
+    d,
+    shapes,
+    numbering: [],
+    lists: 0,
+    inCell: false,
+    contentWidth: page.width - page.marginLeft - page.marginRight,
+    toc: tocs.some((n) => tocKind(n.attrs) === "headings"),
+    headings: 0,
+    captionLists: new Set(tocs.filter((n) => tocKind(n.attrs) === "captions").map((n) => tocCaptionLabel(n.attrs))),
+  };
   const children = blocks(ctx, content);
   const hf = options.headerFooter ?? EMPTY_HEADER_FOOTER;
   const headerOf = (part: PartContent | null) => (part && hasContent(part) ? new d.Header({ children: headerFooterParagraphs(ctx, part, "Header") }) : undefined);
@@ -729,7 +822,7 @@ export async function buildDocx(content: JSONContent, page: PageSetup, options: 
   const normal = styles.paragraph;
   // Ein anderes Füllzeichen als Punkte steht auch in den Vorlagen "Verzeichnis 1 bis 3": so bleibt es, wenn Word das
   // Verzeichnis neu aufbaut
-  const toc = (content.content ?? []).find((n) => n.type === "tableOfContents");
+  const toc = tocs.find((n) => tocKind(n.attrs) === "headings");
   const { numbers: tocNumbers, leader: tocLeader } = tocOptions(toc?.attrs);
   const tocTabs =
     toc && tocNumbers && tocLeader !== "dot"
@@ -828,6 +921,16 @@ export async function buildDocx(content: JSONContent, page: PageSetup, options: 
         })),
         // Der Titel des Verzeichnisses ist keine nummerierte Überschrift, auch wenn Überschrift 1 nummeriert
         { id: "TOCHeading", name: "TOC Heading", basedOn: "Heading1", next: "Normal", quickFormat: true, paragraph: { outlineLevel: 9, ...(anyNumbered ? { numbering: false as const } : {}) } },
+        // Die Vorlagen der Galerie (Kein Leerraum, Titel, Untertitel, Zitat, Intensives Zitat, Beschriftung) mit den Namen von Word
+        ...NAMED_STYLES.map((n) => ({
+          id: WORD_STYLE_NAMES[n].id,
+          name: WORD_STYLE_NAMES[n].name,
+          basedOn: "Normal",
+          next: n === "noSpacing" ? WORD_STYLE_NAMES[n].id : "Normal",
+          quickFormat: true,
+          run: runOf(styles[n], true),
+          paragraph: { ...paraOf(styles[n]), ...(STYLE_ALIGN[n] === "center" ? { alignment: d.AlignmentType.CENTER } : {}) },
+        })),
       ],
     },
     numbering: { config: ctx.numbering },

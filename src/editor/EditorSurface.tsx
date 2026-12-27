@@ -1,5 +1,6 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { EditorContent, type Editor } from "@tiptap/react";
+import { CaptionDialog, type CaptionTarget } from "../components/caption/CaptionDialog";
 import { HeaderFooterLayer } from "./HeaderFooterLayer";
 import { ImageMenu } from "./ImageMenu";
 import { PageRuler } from "./PageRuler";
@@ -27,6 +28,8 @@ interface EditorSurfaceProps {
   onHeights: (heights: { header: number; footer: number }) => void;
   /** Zoom der Ansicht (1 = 100 %) */
   zoom: number;
+  /** Das Lineal über dem Text (Reiter "Ansicht") */
+  showRuler: boolean;
   /** Meldet einen Fehler (z. B. ein Bild, das sich nicht austauschen lässt) */
   onError: (message: string) => void;
 }
@@ -38,11 +41,13 @@ interface EditorSurfaceProps {
  *  3. die Umbruchzonen (vorn): unterer Rand, Lücke und oberer Rand zwischen zwei Seiten. Sie decken ab, was der Text
  *     dort an Auswahl oder Schreibmarke zeichnet, und lassen Klicks zum Text durch.
  */
-export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, styles, editing, onEditPart, onEditZone, onExitEdit, onHeights, zoom, onError }: EditorSurfaceProps) {
+export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, styles, editing, onEditPart, onEditZone, onExitEdit, onHeights, zoom, showRuler, onError }: EditorSurfaceProps) {
   const pageH = twipsToPx(setup.height);
   const stride = pageH + PAGE_GAP_PX;
   const indices = Array.from({ length: pages }, (_, i) => i);
   const wrap = useRef<HTMLDivElement>(null);
+  /** Die Beschriftung, die gerade eingefügt wird (Rechtsklick auf ein Bild → "Beschriftung einfügen"); der Dialog fragt Bezeichnung und Text */
+  const [captionTarget, setCaptionTarget] = useState<CaptionTarget | null>(null);
 
   /** Wo auf dem Papier ein Klick liegt: in welchem Rand welcher Seite (null: im Text oder neben dem Papier) und über welchem Platzhalter */
   const marginAt = (e: React.MouseEvent): { part: HeaderFooterPart; page: number; zone: Zone } | "text" | null => {
@@ -88,8 +93,8 @@ export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, st
   };
 
   return (
-    <div className="workspace">
-      <PageRuler editor={editor} setup={setup} styles={styles} zoom={zoom} editing={editing !== null} />
+    <div className={`workspace${showRuler ? "" : " no-ruler"}`}>
+      {showRuler && <PageRuler editor={editor} setup={setup} styles={styles} zoom={zoom} editing={editing !== null} />}
       <TableHandle editor={editor} />
       <div className="zoom-box" style={{ width: twipsToPx(setup.width) * zoom, height: stackHeight(setup, pages) * zoom }}>
       <div className="zoom-scale" style={{ width: twipsToPx(setup.width), transform: zoom === 1 ? undefined : `scale(${zoom})` }}>
@@ -112,13 +117,15 @@ export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, st
           ))}
         </div>
 
-        <ShapeLayer editor={editor} wrap={wrap} />
-        <ImageMenu editor={editor} wrap={wrap} maxWidth={twipsToPx(setup.width - setup.marginLeft - setup.marginRight)} onError={onError} />
+        <ShapeLayer editor={editor} wrap={wrap} onCaption={setCaptionTarget} />
+        <ImageMenu editor={editor} wrap={wrap} maxWidth={twipsToPx(setup.width - setup.marginLeft - setup.marginRight)} onError={onError} onCaption={setCaptionTarget} />
 
         <HeaderFooterLayer editor={editor} hfEditor={hfEditor} setup={setup} headerFooter={headerFooter} pages={pages} editing={editing} onEditZone={onEditZone} onHeights={onHeights} />
       </div>
       </div>
       </div>
+      {/* außerhalb der Seiten: deren Klicks und Tasten gelten dem Dialog nicht */}
+      {editor && captionTarget && <CaptionDialog editor={editor} target={captionTarget} onClose={() => setCaptionTarget(null)} />}
     </div>
   );
 }

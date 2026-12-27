@@ -112,6 +112,53 @@
   cursor: move;
 }
 
+/* Bild in einer Bildform: liegt unter dem Rahmen der Form, der die Klicks annimmt */
+.shape-picture {
+  position: absolute;
+  inset: 0 auto auto 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.shape-picture img {
+  position: absolute;
+  display: block;
+  max-width: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Text in einer Form: liegt über der Zeichnung, nimmt aber keine Klicks (die gehören der Form), außer im Bearbeiten */
+.shape-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  font-family: var(--st-p-family, "Calibri", sans-serif);
+  line-height: 1.2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.shape-text.editing {
+  pointer-events: auto;
+}
+
+.shape-text-input {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  outline: 1px dashed var(--paper-mark);
+  background: transparent;
+  font: inherit;
+  line-height: inherit;
+  resize: none;
+}
+
 /* Markierung, Griffe und die Fläche zum Aufziehen liegen über allem auf dem Blatt */
 .pages-shapes-ui {
   position: absolute;
@@ -455,6 +502,16 @@
 
 .doc > .toc + .toc > .toc-title {
   padding-top: max(0pt, calc(var(--st-h1-before) - 5pt));
+}
+
+/* Ein Abbildungsverzeichnis aus Word hat oft keinen eigenen Titel: davor steht eine Überschrift. Der leere Titel nimmt keinen Platz. */
+.toc > .toc-title[data-empty] {
+  display: none;
+}
+
+/* Die Zahl einer Beschriftung ("Abbildung 1") ist ein Feld: sie erbt die Schrift des Absatzes und lässt sich nur als Ganzes markieren */
+.doc .caption-no {
+  user-select: all;
 }
 
 .doc strong {

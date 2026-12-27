@@ -1,0 +1,22 @@
+.caption-card {
+  min-width: 340px;
+}
+
+/* Die Beschriftung, wie sie im Text stehen wird: kursiv und klein wie in Words Vorlage "Beschriftung" */
+.caption-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin: 0.2rem 0 1rem;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.caption-preview em {
+  min-height: 1.4em;
+  padding: 0.5rem 0.65rem;
+  border-radius: 8px;
+  background-color: var(--bg-sidebar);
+  color: var(--text);
+  font-size: 0.85rem;
+}

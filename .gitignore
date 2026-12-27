@@ -20,3 +20,8 @@ test-output
 
 # Ausgabe des Vergleichstests (tests/compare)
 tests/compare/editor-lines.json
+
+# Arch-Paket: Bauordner und fertige Pakete
+packaging/arch/src/
+packaging/arch/pkg/
+packaging/arch/*.pkg.tar.*

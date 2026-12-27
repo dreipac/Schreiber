@@ -1,0 +1,54 @@
+name: CI
+
+# Prüft bei jedem Push auf main und bei jeder Pull-Request: Versionen, Frontend (Typen, Bau, Tests) und Backend-Tests,
+# unter Windows und unter Linux (Ubuntu), damit nichts nur auf einem System läuft.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Bibliotheken für Tauri (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev libssl-dev libxdo-dev patchelf
+
+      - name: Versionen prüfen
+        run: node scripts/version.mjs
+
+      - name: Abhängigkeiten installieren
+        run: npm ci
+
+      - name: Frontend prüfen und bauen
+        run: npm run build
+
+      - name: Frontend testen
+        run: npm test
+
+      - name: Backend testen
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib

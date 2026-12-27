@@ -25,7 +25,7 @@ export function PageRuler({ editor, setup, styles, zoom, editing }: PageRulerPro
       const { $from } = editor.state.selection;
       // Nur Absätze direkt im Text: In Listen und Tabellen bestimmt die Liste oder die Spalte, wo der Text steht
       if ($from.depth !== 1 || !["paragraph", "heading"].includes($from.parent.type.name)) return null;
-      return { style: styleIdOf($from.parent.type.name, $from.parent.attrs.level), own: paraFormatOf($from.parent.attrs) };
+      return { style: styleIdOf($from.parent.type.name, $from.parent.attrs.level, $from.parent.attrs.paraStyle), own: paraFormatOf($from.parent.attrs) };
     },
   });
   const width = twipsToPx(setup.width) * zoom;

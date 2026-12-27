@@ -13,6 +13,10 @@ import {
   Settings,
   type LucideIcon,
 } from "lucide-react";
+import { Button } from "../ui/Button";
+import { SecondaryButton } from "../ui/SecondaryButton";
+import { openLink } from "../../document/files";
+import { RELEASES_URL, useUpdater, type UpdateState } from "../../lib/updater";
 import { useAppTheme } from "../../lib/appTheme";
 import { isWindows } from "../../lib/platform";
 import { PAPERS, isLandscape, paperOf, type PageSetup } from "../../editor/page";
@@ -46,6 +50,8 @@ interface BackstageProps {
   setup: PageSetup;
   pages: number;
   onClose: () => void;
+  /** Die Seite, mit der die Ansicht beginnt (Standard: Informationen) */
+  start?: PageId;
 }
 
 type PageId = "new" | "open" | "saveas" | "export" | "print" | "info" | "options";
@@ -63,16 +69,17 @@ const NAV: NavEntry[] = [
   { id: "saveas", label: "Speichern unter", icon: SaveAll },
   { id: "export", label: "Exportieren", icon: FileDown },
   { id: "print", label: "Drucken", icon: Printer },
-  { id: "info", label: "Informationen", icon: Info },
 ];
 
+/** Unten in der Seitenleiste, durch eine feine Linie abgesetzt: erst Optionen, darunter Informationen */
 const OPTIONS: NavEntry = { id: "options", label: "Optionen", icon: Settings };
+const INFO: NavEntry = { id: "info", label: "Informationen", icon: Info };
 
 /**
  * Die Datei-Ansicht wie in Word: Sie legt sich über Menüband und Seite. Links die Seitenleiste mit den Befehlen
  * (Optionen unten), rechts die Einstellungen zum gewählten Befehl. */
-export function Backstage({ doc, setup, pages, onClose }: BackstageProps) {
-  const [page, setPage] = useState<PageId>("info");
+export function Backstage({ doc, setup, pages, onClose, start }: BackstageProps) {
+  const [page, setPage] = useState<PageId>(start ?? "info");
   const rootRef = useRef<HTMLDivElement>(null);
 
   // Escape geht zurück zum Dokument; die Tastatur startet in der Seitenleiste
@@ -116,12 +123,15 @@ export function Backstage({ doc, setup, pages, onClose }: BackstageProps) {
   return (
     <div className="backstage" ref={rootRef} role="dialog" aria-label="Datei">
       <nav className="bs-nav" aria-label="Datei">
-        <button type="button" className="bs-back" onClick={onClose}>
+        <SecondaryButton className="bs-back" onClick={onClose} title="Zurück zum Dokument (Esc)">
           <ArrowLeft size={17} strokeWidth={1.9} />
-          <span>Zurück zum Dokument</span>
-        </button>
+          <span>Zurück</span>
+        </SecondaryButton>
         <div className="bs-list">{NAV.map(renderItem)}</div>
-        <div className="bs-nav-end">{renderItem(OPTIONS)}</div>
+        <div className="bs-nav-end">
+          {renderItem(OPTIONS)}
+          {renderItem(INFO)}
+        </div>
       </nav>
 
       <main className="bs-content">
@@ -244,7 +254,78 @@ function OptionsPage() {
         </div>
         <span className="bs-setting-value">{isWindows ? "Sprachen aus Windows" : "Deutsch (Schweiz), Englisch"}</span>
       </div>
+
+      <UpdateSettings />
     </Section>
+  );
+}
+
+/** Text unter dem Knopf „Nach Updates suchen“ */
+function updateMessage(state: UpdateState): string | null {
+  switch (state.kind) {
+    case "checking":
+      return "Suche läuft …";
+    case "current":
+      return "Du hast die neueste Version.";
+    case "available":
+      // Der Text des Releases ist der Changelog: lang, deshalb nur der Anfang
+      return `Version ${state.version} ist verfügbar.${state.notes ? ` ${state.notes.length > 280 ? `${state.notes.slice(0, 280).trimEnd()} …` : state.notes}` : ""}`;
+    case "downloading":
+      return `Version ${state.version} wird geladen${state.percent === null ? " …" : ` (${state.percent} %)`}`;
+    case "error":
+      return state.message;
+    default:
+      return null;
+  }
+}
+
+/** Version, Suche nach Updates und deren Einspielen. Pakete der Distribution (apt, dnf, pacman) aktualisiert der Paketmanager. */
+function UpdateSettings() {
+  const { version, state, canInstall, auto, setAuto, check, install } = useUpdater();
+  const message = updateMessage(state);
+  const busy = state.kind === "checking" || state.kind === "downloading";
+  return (
+    <>
+      <Heading>Updates</Heading>
+      <div className="bs-setting">
+        <div className="bs-setting-text">
+          <div className="bs-setting-title">Version</div>
+          <div className="bs-setting-sub">Die Version von Schreiber, die gerade läuft.</div>
+        </div>
+        <span className="bs-setting-value">{version ?? "–"}</span>
+      </div>
+      <div className="bs-setting">
+        <div className="bs-setting-text">
+          <div className="bs-setting-title">Suche nach Updates</div>
+          <div className="bs-setting-sub">
+            {auto ? "Schreiber sucht nach dem Start und danach alle paar Stunden nach einer neuen Version." : "Schreiber baut von sich aus keine Verbindung ins Internet auf. Neue Versionen holst du selbst."}
+          </div>
+        </div>
+        <div className="bs-segment" role="radiogroup" aria-label="Suche nach Updates">
+          {([true, false] as const).map((value) => (
+            <button key={String(value)} type="button" role="radio" aria-checked={auto === value} className={auto === value ? "active" : ""} onClick={() => setAuto(value)}>
+              {value ? "Automatisch" : "Aus"}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="bs-setting">
+        <div className="bs-setting-text">
+          <div className="bs-setting-title">Nach Updates suchen</div>
+          <div className="bs-setting-sub" aria-live="polite">
+            {message ?? "Fragt jetzt einmal nach, auch wenn die automatische Suche aus ist."}
+          </div>
+        </div>
+        <div className="bs-setting-actions">
+          {state.kind === "available" && canInstall && <Button onClick={() => void install()}>Installieren</Button>}
+          {state.kind === "available" && !canInstall && <SecondaryButton onClick={() => void openLink(RELEASES_URL)}>Download-Seite öffnen</SecondaryButton>}
+          <SecondaryButton disabled={busy || !version} onClick={() => void check(true)}>
+            Nach Updates suchen
+          </SecondaryButton>
+        </div>
+      </div>
+      {state.kind === "available" && !canInstall && <Empty>Schreiber ist hier als Paket der Distribution installiert. Das neue Paket steht auf der Download-Seite; installiere es wie beim ersten Mal (apt, dnf oder pacman).</Empty>}
+    </>
   );
 }
 

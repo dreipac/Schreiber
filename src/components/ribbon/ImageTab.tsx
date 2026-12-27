@@ -1,7 +1,8 @@
 import { useEditorState, type Editor } from "@tiptap/react";
-import { Crop, Maximize2, RotateCcw, Scan } from "lucide-react";
+import { Crop, Maximize2, Move, RotateCcw, Scan } from "lucide-react";
 import { cleanCrop } from "../../editor/crop";
 import { croppingPos } from "../../editor/extensions/Images";
+import { floatImage } from "../../editor/extensions/Shapes";
 import { twipsToPx, type PageSetup } from "../../editor/page";
 import { NumberField } from "./NumberField";
 import { RibbonGroup, RibbonRow, RibbonTextButton } from "./RibbonParts";
@@ -17,6 +18,8 @@ interface ImageInfo {
   shown: number;
   cropped: boolean;
   cropping: boolean;
+  /** Das Bild steht im Text, nicht in einer Tabellenzelle: nur dann lässt es sich frei verschieben */
+  top: boolean;
 }
 
 /** Das markierte Bild, oder null */
@@ -24,7 +27,7 @@ function selectedImage(editor: Editor | null): ImageInfo | null {
   if (!editor || !editor.isActive("image")) return null;
   const a = editor.getAttributes("image");
   const crop = cleanCrop(a.crop);
-  return { width: a.width, height: a.height, naturalWidth: a.naturalWidth ?? null, alt: a.alt ?? "", shown: crop ? 1 - crop.l - crop.r : 1, cropped: crop !== null, cropping: croppingPos(editor.state) !== null };
+  return { width: a.width, height: a.height, naturalWidth: a.naturalWidth ?? null, alt: a.alt ?? "", shown: crop ? 1 - crop.l - crop.r : 1, cropped: crop !== null, cropping: croppingPos(editor.state) !== null, top: editor.state.doc.resolve(editor.state.selection.from).depth === 0 };
 }
 
 const cm = (px: number) => (Math.round((px / PX_PER_CM) * 100) / 100).toString().replace(".", ",");
@@ -76,6 +79,17 @@ export function ImageTab({ editor, setup }: { editor: Editor | null; setup: Page
         </RibbonRow>
         <RibbonRow>
           <RibbonTextButton icon={Maximize2} label="Auf Textbreite" onClick={() => setWidthPx(contentWidth)} />
+        </RibbonRow>
+      </RibbonGroup>
+
+      <RibbonGroup label="Anordnen">
+        <RibbonRow>
+          <RibbonTextButton
+            icon={Move}
+            label="Frei verschiebbar"
+            disabled={!info.top || info.cropping}
+            onClick={() => floatImage(editor.view, { left: twipsToPx(setup.marginLeft), width: contentWidth })}
+          />
         </RibbonRow>
       </RibbonGroup>
 

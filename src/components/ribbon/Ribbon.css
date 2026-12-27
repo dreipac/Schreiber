@@ -314,6 +314,44 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Der Pfeil hinter den Vorlagen öffnet alle; steht eine andere Vorlage an der Schreibmarke, zeigt er ihren Namen */
+.rb-style-more {
+  gap: 0.4rem;
+  padding: 0 0.7rem;
+  font-size: 0.9rem;
+}
+
+.rb-style-more.open {
+  background-color: var(--bg-hover);
+  color: var(--text);
+}
+
+.rb-style-current {
+  max-width: 9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Das Auswahlfeld mit allen Vorlagen: untereinander, jede in ihrer Schrift */
+.rb-style-all {
+  width: 300px;
+  padding: 0.35rem;
+}
+
+.rb-style-all [role="listbox"] {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rb-style-all .rb-style {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.35rem 0.9rem;
+  border: none;
+  border-radius: var(--radius-md);
+}
+
 .rb-style-edit {
   gap: 0.5rem;
   color: var(--text);

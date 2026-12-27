@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { Check, RefreshCw, Trash2 } from "lucide-react";
-import { currentToc, DEFAULT_TOC, type TocLeader } from "../../editor/extensions/TableOfContents";
+import { currentToc, currentTocKind, DEFAULT_TOC, type TocLeader } from "../../editor/extensions/TableOfContents";
 import { Checkbox } from "../ui/Checkbox";
 import { Segment } from "../ui/Segment";
 import { RibbonBigButton, RibbonGroup, RibbonRow } from "./RibbonParts";
@@ -21,6 +21,8 @@ const LEADERS: { value: TocLeader; label: string }[] = [
 /** Reiter "Inhaltsverzeichnis": erscheint, solange das Verzeichnis angeklickt ist */
 export function TocTab({ editor }: { editor: Editor | null }) {
   const options = useEditorState({ editor, selector: ({ editor }) => (editor ? currentToc(editor.state) : DEFAULT_TOC) }) ?? DEFAULT_TOC;
+  // Ein Abbildungsverzeichnis sammelt Beschriftungen: Überschriftenebenen gibt es dort nicht
+  const captions = useEditorState({ editor, selector: ({ editor }) => (editor ? currentTocKind(editor.state) === "captions" : false) }) ?? false;
   // Das Verzeichnis hält sich selbst aktuell; der Knopf bestätigt deshalb kurz, dass er etwas getan hat
   const [updated, setUpdated] = useState(false);
   useEffect(() => {
@@ -46,12 +48,14 @@ export function TocTab({ editor }: { editor: Editor | null }) {
         </div>
       </RibbonGroup>
 
-      <RibbonGroup label="Ebenen">
-        <span className="rb-field-label">Überschriften</span>
-        <div className="rb-row" onMouseDown={(e) => e.preventDefault()}>
-          <Segment ariaLabel="Überschriftenebenen" options={LEVELS} value={options.levels} onChange={(levels) => set({ levels })} />
-        </div>
-      </RibbonGroup>
+      {!captions && (
+        <RibbonGroup label="Ebenen">
+          <span className="rb-field-label">Überschriften</span>
+          <div className="rb-row" onMouseDown={(e) => e.preventDefault()}>
+            <Segment ariaLabel="Überschriftenebenen" options={LEVELS} value={options.levels} onChange={(levels) => set({ levels })} />
+          </div>
+        </RibbonGroup>
+      )}
 
       <RibbonGroup label="Seitenzahlen">
         <RibbonRow>

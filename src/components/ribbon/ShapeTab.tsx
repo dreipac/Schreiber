@@ -1,7 +1,8 @@
 import { useEditorState, type Editor } from "@tiptap/react";
-import { BringToFront, ChevronDown, Copy, PaintBucket, PenLine, SendToBack, Trash2 } from "lucide-react";
-import { duplicateShape, removeShape, selectedShape, updateShape } from "../../editor/extensions/Shapes";
-import { isLine, type Shape } from "../../editor/shapes";
+import { AlignCenter, AlignLeft, AlignRight, Bold, BringToFront, ChevronDown, Copy, Image as ImageIcon, Italic, PaintBucket, PenLine, SendToBack, Trash2, Type } from "lucide-react";
+import { duplicateShape, inlineImage, removeShape, selectedShape, updateShape } from "../../editor/extensions/Shapes";
+import { twipsToPx, type PageSetup } from "../../editor/page";
+import { DEFAULT_TEXT_SIZE, isLine, isPicture, type Shape } from "../../editor/shapes";
 import { ColorPalette } from "./ColorPalette";
 import { NumberField } from "./NumberField";
 import { RibbonGroup, RibbonRow, RibbonTextButton, useDropdown } from "./RibbonParts";
@@ -77,10 +78,12 @@ function ShapeColorButton({ label, icon: Icon, current, none, onPick, width, onW
 }
 
 /** Reiter "Form": erscheint, solange eine Form markiert ist */
-export function ShapeTab({ editor }: { editor: Editor | null }) {
+export function ShapeTab({ editor, setup }: { editor: Editor | null; setup: PageSetup }) {
   const selected = useEditorState({ editor, selector: ({ editor }) => (editor ? selectedShape(editor.state) : null) });
   if (!editor || !selected) return null;
   const { shape } = selected;
+  // Ein frei stehendes Bild hat Rahmen, Größe und Anordnung, aber keine Füllung und keinen Text
+  const picture = isPicture(shape);
   const change = (patch: Partial<Shape>) => {
     updateShape(editor.view, selected, patch);
     editor.view.focus();
@@ -94,7 +97,7 @@ export function ShapeTab({ editor }: { editor: Editor | null }) {
   return (
     <>
       <RibbonGroup label="Formarten">
-        {!isLine(shape.kind) && (
+        {!isLine(shape.kind) && !picture && (
           <RibbonRow>
             <ShapeColorButton label="Füllung" icon={PaintBucket} current={shape.fill} none="Keine Füllung" onPick={(fill) => change({ fill })} />
           </RibbonRow>
@@ -103,6 +106,34 @@ export function ShapeTab({ editor }: { editor: Editor | null }) {
           <ShapeColorButton label="Kontur" icon={PenLine} current={shape.stroke} none="Keine Kontur" onPick={(stroke) => change({ stroke })} width={shape.strokeWidth} onWidth={(strokeWidth) => change({ strokeWidth, stroke: shape.stroke ?? "000000" })} />
         </RibbonRow>
       </RibbonGroup>
+
+      {!isLine(shape.kind) && !picture && (
+        <RibbonGroup label="Text">
+          <RibbonRow>
+            <span className="rb-field-label">Größe</span>
+            <NumberField
+              label="Schriftgröße in Punkt"
+              value={comma(shape.textSize ?? DEFAULT_TEXT_SIZE)}
+              onCommit={(t) => {
+                const v = parseFloat(t.replace(",", "."));
+                if (Number.isFinite(v) && v >= 1 && v <= 400) change({ textSize: v });
+              }}
+            />
+            <span className="rb-static">pt</span>
+            <RibbonTextButton icon={Bold} label="Fett" active={!!shape.textBold} onClick={() => change({ textBold: !shape.textBold })} />
+            <RibbonTextButton icon={Italic} label="Kursiv" active={!!shape.textItalic} onClick={() => change({ textItalic: !shape.textItalic })} />
+          </RibbonRow>
+          <RibbonRow>
+            <RibbonTextButton icon={AlignLeft} label="Links" active={!shape.textAlign || shape.textAlign === "left"} onClick={() => change({ textAlign: undefined })} />
+            <RibbonTextButton icon={AlignCenter} label="Mitte" active={shape.textAlign === "center"} onClick={() => change({ textAlign: "center" })} />
+            <RibbonTextButton icon={AlignRight} label="Rechts" active={shape.textAlign === "right"} onClick={() => change({ textAlign: "right" })} />
+          </RibbonRow>
+          <RibbonRow>
+            <ShapeColorButton label="Textfarbe" icon={Type} current={shape.textColor ?? null} none="Automatisch" onPick={(textColor) => change({ textColor: textColor ?? undefined })} />
+            <RibbonTextButton icon={Type} label={shape.textTop ? "Oben" : "Mitte"} active={!!shape.textTop} onClick={() => change({ textTop: shape.textTop ? undefined : true })} />
+          </RibbonRow>
+        </RibbonGroup>
+      )}
 
       <RibbonGroup label="Größe">
         <RibbonRow>
@@ -126,6 +157,11 @@ export function ShapeTab({ editor }: { editor: Editor | null }) {
           <RibbonTextButton icon={SendToBack} label="Hinter den Text" active={shape.behind} onClick={() => change({ behind: true })} />
           <RibbonTextButton icon={Trash2} label="Löschen" onClick={() => removeShape(editor.view, selected)} />
         </RibbonRow>
+        {picture && (
+          <RibbonRow>
+            <RibbonTextButton icon={ImageIcon} label="Im Text" onClick={() => inlineImage(editor.view, selected, { left: twipsToPx(setup.marginLeft), width: twipsToPx(setup.width - setup.marginLeft - setup.marginRight) })} />
+          </RibbonRow>
+        )}
       </RibbonGroup>
     </>
   );

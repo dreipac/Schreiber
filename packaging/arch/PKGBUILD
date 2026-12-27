@@ -1,0 +1,82 @@
+# Maintainer: Armin Durmisi
+#
+# Paket für Arch Linux. Zwei Wege:
+#   - AUR bzw. von Hand:  makepkg -si          (holt den Quelltext des Tags v$pkgver von GitHub)
+#   - Aus dem Checkout:   SCHREIBER_SRC=/pfad/zum/checkout makepkg -si
+#     (so baut es auch GitHub Actions für das Release: .github/workflows/release.yml)
+#
+# pkgver ist die Version des Programms; `node scripts/version.mjs set <version>` hält sie im Gleichschritt mit package.json.
+
+pkgname=schreiber
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Textverarbeitung, die aussieht wie Word und .docx-Dateien schreibt, die in Word gleich aussehen'
+arch=('x86_64')
+url='https://github.com/dreipac/Schreiber'
+# Das Wörterbuch (src-tauri/dictionaries) bringt seine eigenen Lizenzen mit
+license=('custom')
+depends=('webkit2gtk-4.1' 'gtk3' 'hicolor-icon-theme' 'xdg-utils')
+makedepends=('nodejs' 'npm' 'rust')
+options=('!lto')
+
+if [[ -z "${SCHREIBER_SRC:-}" ]]; then
+  source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+  sha256sums=('SKIP')
+fi
+
+# Wo der Quelltext liegt
+_src() {
+  if [[ -n "${SCHREIBER_SRC:-}" ]]; then
+    echo "$SCHREIBER_SRC"
+  else
+    echo "$srcdir/Schreiber-$pkgver"
+  fi
+}
+
+build() {
+  cd "$(_src)"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=src-tauri/target
+  npm ci
+  # Ohne Paketformate: nur das Programm; die Dateien dazu legt package() an
+  npm run tauri build -- --no-bundle
+}
+
+package() {
+  cd "$(_src)"
+  install -Dm755 src-tauri/target/release/schreiber "$pkgdir/usr/bin/schreiber"
+
+  install -Dm644 src-tauri/icons/32x32.png "$pkgdir/usr/share/icons/hicolor/32x32/apps/schreiber.png"
+  install -Dm644 src-tauri/icons/128x128.png "$pkgdir/usr/share/icons/hicolor/128x128/apps/schreiber.png"
+  install -Dm644 "src-tauri/icons/128x128@2x.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/schreiber.png"
+
+  # .schreiber ist ein eigener Dateityp; .docx wird nicht an Schreiber gebunden, nur als "Öffnen mit" angeboten
+  install -Dm644 /dev/stdin "$pkgdir/usr/share/mime/packages/schreiber.xml" <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-schreiber">
+    <comment>Schreiber-Dokument</comment>
+    <glob pattern="*.schreiber"/>
+  </mime-type>
+</mime-info>
+XML
+
+  install -Dm644 /dev/stdin "$pkgdir/usr/share/applications/schreiber.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Schreiber
+GenericName=Textverarbeitung
+Comment=Dokumente schreiben und mit Word austauschen
+Exec=schreiber %f
+Icon=schreiber
+Terminal=false
+Categories=Office;WordProcessor;
+MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/x-schreiber;
+StartupWMClass=schreiber
+DESKTOP
+
+  # Die Wörterbücher liegen im Programm; ihre Lizenzen gehören ins Paket
+  install -Dm644 src-tauri/dictionaries/GPL-3.0.txt "$pkgdir/usr/share/licenses/$pkgname/GPL-3.0.txt"
+  install -Dm644 src-tauri/dictionaries/LICENSE-de_CH.txt "$pkgdir/usr/share/licenses/$pkgname/LICENSE-de_CH.txt"
+  install -Dm644 src-tauri/dictionaries/LICENSE-en_US.txt "$pkgdir/usr/share/licenses/$pkgname/LICENSE-en_US.txt"
+}

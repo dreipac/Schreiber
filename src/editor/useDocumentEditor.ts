@@ -15,6 +15,8 @@ import { ParagraphFormat } from "./extensions/ParagraphFormat";
 import { Shapes } from "./extensions/Shapes";
 import { DocImage } from "./extensions/Images";
 import { PageCount, PageNumber } from "./extensions/PageFields";
+import { CaptionNumber } from "./extensions/Captions";
+import { Bookmarks } from "./extensions/Bookmarks";
 import { DocTable, DocTableCell, DocTableRow } from "./extensions/Tables";
 import { TableTools } from "./table/TableTools";
 import { TableOfContents, TocEntry, TocTitle } from "./extensions/TableOfContents";
@@ -77,6 +79,7 @@ export function useDocumentEditor({ setup, onPages, onError, getStyles }: Option
       // Die Felder gehören in Kopf- und Fußzeile; im Schema des Textes stehen sie, damit deren Inhalt sich hier darstellen lässt
       PageNumber,
       PageCount,
+      CaptionNumber,
       InlineImage,
       DocImage.configure({
         getMaxWidth: () => twipsToPx(setupRef.current.width - setupRef.current.marginLeft - setupRef.current.marginRight),
@@ -88,6 +91,7 @@ export function useDocumentEditor({ setup, onPages, onError, getStyles }: Option
       DocLink,
       ParagraphMark,
       ParagraphFormat,
+      Bookmarks,
       Shapes,
       PageBreak,
       Search,

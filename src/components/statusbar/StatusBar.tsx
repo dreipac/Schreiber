@@ -1,6 +1,7 @@
 import { Minus, PanelLeft, Plus } from "lucide-react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { MAX_ZOOM, MIN_ZOOM, PAGE_GAP_PX, layoutScale, twipsToPx, type PageSetup } from "../../editor/page";
+import { useUpdater } from "../../lib/updater";
 import "./StatusBar.css";
 
 interface StatusBarProps {
@@ -15,6 +16,8 @@ interface StatusBarProps {
   /** Zoom der Ansicht (1 = 100 %) */
   zoom: number;
   onZoom: (zoom: number) => void;
+  /** Öffnet die Updates in den Optionen (der Hinweis „Version … verfügbar“ in der Leiste) */
+  onUpdate: () => void;
 }
 
 interface Stats {
@@ -41,7 +44,8 @@ function pageOfCaret(editor: Editor, setup: PageSetup, pages: number): number {
 }
 
 /** Die Leiste unten: Gliederung ein/aus, Seite x von y, Wörter, Zoom */
-export function StatusBar({ editor, setup, pages, message, outlineOpen, onToggleOutline, zoom, onZoom }: StatusBarProps) {
+export function StatusBar({ editor, setup, pages, message, outlineOpen, onToggleOutline, zoom, onZoom, onUpdate }: StatusBarProps) {
+  const update = useUpdater();
   const stats = useEditorState({
     editor,
     selector: ({ editor }): Stats => {
@@ -66,6 +70,11 @@ export function StatusBar({ editor, setup, pages, message, outlineOpen, onToggle
         <span className="statusbar-message" role="status">
           {message}
         </span>
+      )}
+      {update.state.kind === "available" && (
+        <button type="button" className="statusbar-update" title="Zu den Updates in den Optionen" onClick={onUpdate}>
+          Version {update.state.version} verfügbar
+        </button>
       )}
       <div className="zoom-control" role="group" aria-label="Zoom">
         <button type="button" className="statusbar-toggle" aria-label="Verkleinern" title="Verkleinern" disabled={zoom <= MIN_ZOOM} onClick={() => onZoom(zoom - 0.1)}>

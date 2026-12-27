@@ -50,10 +50,22 @@
       }
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM0N0E4RUIyOTIyMDVDMjcKUldRblhDQ1NzbzU2TkVZcmlKa1NSTlp1RWJVOHNKamxpOXZKTVU2UEtKWTVFRUwwQ3FkU2R5OWsK",
+      "endpoints": ["https://github.com/dreipac/Schreiber/releases/latest/download/latest.json"],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  },
   "bundle": {
     "active": true,
-    "targets": ["appimage"],
+    "targets": ["deb", "rpm", "appimage"],
+    "publisher": "Armin Durmisi",
+    "copyright": "Armin Durmisi",
     "shortDescription": "Textverarbeitung im Design des Wissenszentrums",
+    "longDescription": "Schreiber ist eine Textverarbeitung, die aussieht wie Word, nur kann, was gebraucht wird, und .docx-Dateien schreibt, die in Word gleich aussehen.",
     "category": "Productivity",
     "icon": [
       "icons/32x32.png",

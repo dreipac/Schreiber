@@ -170,13 +170,21 @@ export const Pagination = Extension.create<PaginationOptions>({
       if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__layoutMs = { measure: t1 - t0, paginate: performance.now() - t1 };
       options.onLayout({ pages: result.pages });
 
-      // Die Seitenzahlen im Inhaltsverzeichnis: die Seite, auf der jede Überschrift beginnt (die erste Seite ist 1)
-      const headingPages: number[] = [];
+      // Die Seitenzahlen in Inhalts- und Abbildungsverzeichnis: die Seite, auf der die Überschrift bzw. Beschriftung steht (die
+      // erste Seite ist 1). Maßgeblich ist der letzte Block, der vor der Stelle beginnt; eine Beschriftung in einer Tabelle
+      // zählt so mit der Seite der Tabellenzeile oder, wo es keine gibt, der Tabelle.
+      const starts: { start: number; page: number }[] = [];
       blocks.forEach((b, i) => {
-        const node = b.start === undefined ? null : view.state.doc.nodeAt(b.start);
-        if (node?.type.name === "heading" && node.textContent.trim()) headingPages.push(result.blockPages[i] + 1);
+        if (b.start !== undefined) starts.push({ start: b.start, page: result.blockPages[i] + 1 });
       });
-      syncTocPages(view, headingPages);
+      syncTocPages(view, (pos) => {
+        let page: number | null = null;
+        for (const s of starts) {
+          if (s.start > pos) break;
+          page = s.page;
+        }
+        return page;
+      });
 
       const breaks = result.breaks.map((b) => ({ ...b, pos: anchorPos(view.state.doc, b) }));
       if (sameBreaks(currentBreaks(view.state), breaks)) return false;

@@ -16,6 +16,9 @@
     "dialog:allow-save",
     "dialog:allow-message",
     "dialog:allow-ask",
-    "core:window:allow-destroy"
+    "core:window:allow-destroy",
+    "core:webview:allow-set-webview-zoom",
+    "updater:default",
+    "process:allow-restart"
   ]
 }

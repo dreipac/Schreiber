@@ -17,6 +17,21 @@
   color: var(--text);
 }
 
+/* Hinweis auf ein Update: ein ruhiger Knopf, der zu den Optionen führt */
+.statusbar-update {
+  padding: 0.1rem 0.55rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.statusbar-update:hover {
+  background-color: var(--bg-hover);
+}
+
 .statusbar-toggle {
   display: inline-flex;
   align-items: center;

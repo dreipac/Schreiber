@@ -45,6 +45,11 @@
 }
 
 /* Das Lineal bleibt beim Blättern oben stehen und deckt die Seiten darunter ab */
+/* Ohne Lineal fehlt der Abstand, den es zwischen Menü und Papier hält */
+.workspace.no-ruler {
+  padding-top: 36px;
+}
+
 .ruler-bar {
   position: sticky;
   top: 0;

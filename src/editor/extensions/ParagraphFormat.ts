@@ -2,7 +2,7 @@ import { Extension, type ChainedCommands } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { MAX_INDENT_TWIPS, MAX_LINE_SPACING, MAX_SPACE_TWIPS, MIN_LINE_SPACING, styleIdOf, type StyleId } from "../styles";
+import { MAX_INDENT_TWIPS, MAX_LINE_SPACING, MAX_SPACE_TWIPS, MIN_LINE_SPACING, SHORT, isNamedStyle, namedStyleVars, styleIdOf } from "../styles";
 
 /**
  * Eigene Absatzwerte einzelner Absätze und Überschriften, die von der Formatvorlage abweichen (in Word "direkte
@@ -59,7 +59,8 @@ export function resetParaFormat(chain: ChainedCommands): ChainedCommands {
   return chain.resetAttributes("paragraph", [...PARA_KEYS]).resetAttributes("heading", [...PARA_KEYS]);
 }
 
-const SHORT: Record<StyleId, string> = { paragraph: "p", h1: "h1", h2: "h2", h3: "h3" };
+/** Ob der Absatz eine der Vorlagen der Galerie (Titel, Zitat, ...) trägt: sein Abstand zu den Nachbarn stimmt nicht mit Standard überein */
+const isStyled = (node: PMNode | null) => !!node && node.type.name === "paragraph" && isNamedStyle(node.attrs.paraStyle);
 
 /** Der Absatz, mit dem ein Block endet (bei Listen der letzte des letzten Eintrags) */
 function lastParagraph(node: PMNode): PMNode {
@@ -75,7 +76,7 @@ function afterOf(node: PMNode): string {
   const name = node.type.name;
   if (name === "paragraph" || name === "heading") {
     const own = paraFormatOf(node.attrs).spaceAfter;
-    return own !== undefined ? pt(own) : `var(--st-${SHORT[styleIdOf(name, node.attrs.level)]}-after)`;
+    return own !== undefined ? pt(own) : `var(--st-${SHORT[styleIdOf(name, node.attrs.level, node.attrs.paraStyle)]}-after)`;
   }
   if (isList(node)) {
     const own = paraFormatOf(lastParagraph(node).attrs).spaceAfter;
@@ -97,8 +98,8 @@ function build(doc: PMNode): DecorationSet {
     if (previous && (node.type.name === "paragraph" || node.type.name === "heading")) {
       const own = paraFormatOf(node.attrs).spaceBefore;
       const ownAfter = paraFormatOf(lastParagraph(previous).attrs).spaceAfter;
-      if (own !== undefined || ownAfter !== undefined) {
-        const before = own !== undefined ? pt(own) : `var(--st-${SHORT[styleIdOf(node.type.name, node.attrs.level)]}-before)`;
+      if (own !== undefined || ownAfter !== undefined || isStyled(node) || isStyled(previous)) {
+        const before = own !== undefined ? pt(own) : `var(--st-${SHORT[styleIdOf(node.type.name, node.attrs.level, node.attrs.paraStyle)]}-before)`;
         decorations.push(Decoration.node(offset, offset + node.nodeSize, { style: `padding-top: max(0pt, calc(${before} - ${afterOf(previous)}))` }));
       }
     }
@@ -118,6 +119,23 @@ export const ParagraphFormat = Extension.create({
 
   addGlobalAttributes() {
     return [
+      {
+        // Die Vorlage eines Absatzes aus der Galerie (Kein Leerraum, Titel, Untertitel, Zitat, Intensives Zitat, Beschriftung);
+        // ohne gilt Standard. Überschriften haben ihre Ebene.
+        types: ["paragraph"],
+        attributes: {
+          paraStyle: {
+            default: null,
+            // Wer in einem Titel Enter drückt, schreibt danach in Standard
+            keepOnSplit: false,
+            parseHTML: (el: HTMLElement) => {
+              const raw = el.getAttribute("data-para-style");
+              return isNamedStyle(raw) ? raw : null;
+            },
+            renderHTML: (attrs: Record<string, unknown>) => (isNamedStyle(attrs.paraStyle) ? { "data-para-style": attrs.paraStyle, style: namedStyleVars(attrs.paraStyle) } : {}),
+          },
+        },
+      },
       {
         types: ["paragraph", "heading"],
         attributes: Object.fromEntries(

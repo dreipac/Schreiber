@@ -11,22 +11,23 @@ import { ShapeTab } from "./ShapeTab";
 import { StartTab } from "./StartTab";
 import { TableTab } from "./TableTab";
 import { TocTab } from "./TocTab";
+import { ViewTab, type ViewActions } from "./ViewTab";
 import { selectedShape } from "../../editor/extensions/Shapes";
-import { isTocSelected } from "../../editor/extensions/TableOfContents";
+import { currentTocName, isTocSelected } from "../../editor/extensions/TableOfContents";
 import "./Ribbon.css";
 
-type TabId = "start" | "insert" | "layout" | "references" | "table" | "image" | "toc" | "shape" | "headerfooter";
+type TabId = "start" | "insert" | "layout" | "references" | "view" | "table" | "image" | "toc" | "shape" | "headerfooter";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "start", label: "Start" },
   { id: "insert", label: "Einfügen" },
   { id: "layout", label: "Layout" },
   { id: "references", label: "Referenzen" },
+  { id: "view", label: "Ansicht" },
 ];
 
 const TABLE_TAB = { id: "table" as const, label: "Tabelle" };
 const IMAGE_TAB = { id: "image" as const, label: "Bild" };
-const TOC_TAB = { id: "toc" as const, label: "Inhaltsverzeichnis" };
 const SHAPE_TAB = { id: "shape" as const, label: "Form" };
 const HF_TAB = { id: "headerfooter" as const, label: "Kopf- und Fußzeile" };
 
@@ -47,22 +48,26 @@ interface RibbonProps {
   onStyles: (styles: DocStyles) => void;
   /** Öffnet "Link einfügen" (auch Strg+K) */
   onLink: () => void;
+  /** Reiter "Ansicht": Lineal, Gliederung, Zoom */
+  view: ViewActions;
 }
 
 /** Das Menüband: Reiter oben, darunter die Gruppen des gewählten Reiters */
-export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFooter, hfEditor, styles, onStyles, onLink }: RibbonProps) {
+export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFooter, hfEditor, styles, onStyles, onLink, view }: RibbonProps) {
   const [tab, setTab] = useState<TabId>("start");
   // Der Reiter "Tabelle" gehört zur Tabelle und ist nur da, solange die Schreibmarke in einer steht
   const inTable = useEditorState({ editor, selector: ({ editor }) => editor?.isActive("table") ?? false }) ?? false;
   const imageSelected = useEditorState({ editor, selector: ({ editor }) => editor?.isActive("image") ?? false }) ?? false;
   const inToc = useEditorState({ editor, selector: ({ editor }) => (editor ? isTocSelected(editor.state) : false) }) ?? false;
+  // Der Reiter trägt den Namen des markierten Verzeichnisses: "Inhaltsverzeichnis" oder "Abbildungsverzeichnis"
+  const tocName = useEditorState({ editor, selector: ({ editor }) => (editor ? currentTocName(editor.state) : "Inhaltsverzeichnis") }) ?? "Inhaltsverzeichnis";
   const shapeSelected = useEditorState({ editor, selector: ({ editor }) => (editor ? selectedShape(editor.state) !== null : false) }) ?? false;
   // Die Reiter "Tabelle", "Bild", "Form", "Inhaltsverzeichnis" und "Kopf- und Fußzeile" gehören zu ihrer Sache und kommen nur dazu, solange sie gebraucht
   // werden. Beim Bearbeiten von Kopf- oder Fußzeile ist der Text gesperrt: Tabelle und Bild gibt es dann nicht.
   const editingHf = headerFooter.editing !== null;
   const gone = (tab === "table" && (!inTable || editingHf)) || (tab === "image" && (!imageSelected || editingHf)) || (tab === "toc" && (!inToc || editingHf)) || (tab === "shape" && (!shapeSelected || editingHf)) || (tab === "headerfooter" && !editingHf);
   const shown: TabId = gone ? "start" : tab;
-  const tabs = [...TABS, ...(editingHf ? [HF_TAB] : [...(inTable ? [TABLE_TAB] : []), ...(imageSelected ? [IMAGE_TAB] : []), ...(inToc ? [TOC_TAB] : []), ...(shapeSelected ? [SHAPE_TAB] : [])])];
+  const tabs = [...TABS, ...(editingHf ? [HF_TAB] : [...(inTable ? [TABLE_TAB] : []), ...(imageSelected ? [IMAGE_TAB] : []), ...(inToc ? [{ id: "toc" as const, label: tocName }] : []), ...(shapeSelected ? [SHAPE_TAB] : [])])];
   const temporary = (id: TabId) => id === "table" || id === "image" || id === "toc" || id === "shape" || id === "headerfooter";
   // Der Text, an dem die Reiter arbeiten: beim Bearbeiten von Kopf- oder Fußzeile deren Editor (Einfügen und Referenzen gelten für den Text)
   const textEditor = editingHf ? null : editor;
@@ -156,6 +161,8 @@ export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFoot
           <InsertTab editor={textEditor} setup={setup} onError={onError} hf={headerFooter} onLink={onLink} />
         ) : shown === "references" ? (
           <ReferencesTab editor={textEditor} />
+        ) : shown === "view" ? (
+          <ViewTab view={view} />
         ) : shown === "headerfooter" ? (
           <HeaderFooterTab actions={headerFooter} hfEditor={hfEditor} contentWidth={twipsToPx(setup.width - setup.marginLeft - setup.marginRight)} onError={onError} />
         ) : shown === "table" ? (
@@ -165,7 +172,7 @@ export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFoot
         ) : shown === "toc" ? (
           <TocTab editor={textEditor} />
         ) : shown === "shape" ? (
-          <ShapeTab editor={textEditor} />
+          <ShapeTab editor={textEditor} setup={setup} />
         ) : (
           <LayoutTab setup={setup} onSetup={onSetup} />
         )}
