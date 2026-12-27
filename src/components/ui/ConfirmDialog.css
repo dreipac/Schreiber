@@ -17,7 +17,7 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-xl);
   background-color: var(--bg-card);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--shadow-pop);
 }
 
 .confirm-title {

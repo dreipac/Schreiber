@@ -137,7 +137,9 @@ export function StyleDialog({ id, value, onApply, onCancel }: StyleDialogProps) 
   return createPortal(
     <div className="confirm-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
       <div className="confirm-card sd-card" role="dialog" aria-modal="true" aria-label={`Formatvorlage ändern: ${STYLE_LABELS[id]}`} ref={card}>
-        <h2 className="confirm-title">Formatvorlage ändern: {STYLE_LABELS[id]}</h2>
+        <h2 className="confirm-title sd-head">Formatvorlage ändern: {STYLE_LABELS[id]}</h2>
+
+        <div className="sd-body">
 
         <div className="sd-row">
           <span className="sd-label">Schriftart</span>
@@ -228,10 +230,13 @@ export function StyleDialog({ id, value, onApply, onCancel }: StyleDialogProps) 
                 <UnitBox ariaLabel="Position des Textes in cm" unit="cm" value={cm(textAt)} min={0} max={MAX_CM} onCommit={(v) => set({ indentLeft: toTwipsCm(v), firstLine: numberAt - toTwipsCm(v) })} />
               </div>
             )}
-            {numbering && <p className="sd-hint">Im Text der Nummer stehen %1, %2 und %3 für die Zähler der Überschriften 1 bis 3, zum Beispiel „%1.%2“.</p>}
+            {numbering && <p className="sd-hint">%1, %2 und %3 stehen für die Zähler der Überschriften 1 bis 3. „%1.%2“ ergibt zum Beispiel 2.3.</p>}
           </>
         )}
 
+        </div>
+
+        <div className="sd-foot">
         <div className="sd-paper" aria-label="Vorschau">
           {/* Wie in Word: der vorige und der folgende Absatz grau, dazwischen ein Absatz in dieser Vorlage (Maße in Punkt) */}
           <p className="sd-ghost">Vorheriger Absatz Vorheriger Absatz Vorheriger Absatz Vorheriger Absatz Vorheriger Absatz</p>
@@ -258,7 +263,7 @@ export function StyleDialog({ id, value, onApply, onCancel }: StyleDialogProps) 
                 {numbering?.follow === "space" ? " " : ""}
               </span>
             )}
-            {STYLE_LABELS[id]}: AaBbCc Beispieltext 123. Dieser Text zeigt, wie Einzug, Abstand und Zeilenabstand in dieser Formatvorlage wirken, auch über mehrere Zeilen.
+            {STYLE_LABELS[id]}: AaBbCc Beispieltext 123. Der Text zeigt, wie Einzug, Abstand und Zeilenabstand wirken.
           </p>
           <p className="sd-ghost">Folgender Absatz Folgender Absatz Folgender Absatz Folgender Absatz Folgender Absatz</p>
         </div>
@@ -272,6 +277,7 @@ export function StyleDialog({ id, value, onApply, onCancel }: StyleDialogProps) 
           <Button onClick={() => onApply(draft)} disabled={sameStyle(draft, value)}>
             OK
           </Button>
+        </div>
         </div>
       </div>
     </div>,

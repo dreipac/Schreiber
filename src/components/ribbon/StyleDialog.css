@@ -1,7 +1,30 @@
+/* Das Fenster hat einen festen Kopf, einen Teil mit Bildlauf und einen festen Fuß: Vorschau und Knöpfe bleiben immer sichtbar */
 .confirm-card.sd-card {
-  width: min(560px, 100%);
+  display: flex;
+  flex-direction: column;
+  width: min(580px, 100%);
   max-height: calc(100vh - 2rem);
+  padding: 0;
+  overflow: hidden;
+}
+
+.sd-head {
+  margin: 0;
+  padding: 1.05rem 1.4rem 0.9rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.sd-body {
+  flex: 1;
+  min-height: 0;
+  padding: 1.1rem 1.4rem 0.3rem;
   overflow-y: auto;
+}
+
+.sd-foot {
+  padding: 0.85rem 1.4rem 1rem;
+  border-top: 1px solid var(--border);
+  background-color: color-mix(in srgb, var(--bg-sidebar) 45%, transparent);
 }
 
 .sd-row {
@@ -76,12 +99,14 @@
 
 /* Der Bereich "Absatz": Beschriftung und Feld je Zelle, zwei Paare pro Zeile */
 .sd-section {
-  margin: 0.4rem 0 0.55rem;
-  font-size: 0.78rem;
+  margin: 0.5rem 0 0.8rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-soft);
+  font-size: 0.7rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--text-muted);
+  color: var(--text-faint);
 }
 
 .sd-grid {
@@ -146,6 +171,8 @@
   display: block;
   white-space: normal;
   min-height: 0;
+  max-height: 124px;
+  margin: 0 0 0.85rem;
   padding: 0.5rem 0.9rem;
 }
 
@@ -155,9 +182,12 @@
 
 .sd-ghost {
   font-family: var(--st-p-family, "Calibri", sans-serif);
-  font-size: 8pt;
-  line-height: 1.25;
-  color: #9a9a9a;
+  font-size: 7pt;
+  line-height: 1.3;
+  color: #a3a3a3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sd-check {
