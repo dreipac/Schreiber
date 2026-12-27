@@ -152,7 +152,7 @@ describe("Word-Import: Ablauf eines Rundlaufs mit dem Export", () => {
             type: "tableRow",
             content: [
               { type: "tableCell", attrs: { colspan: 2, rowspan: 1, colwidth: [100, 200], background: "FFF2CC" }, content: [{ type: "paragraph", content: [t("Kopf")] }] },
-              { type: "tableCell", attrs: { colspan: 1, rowspan: 2, colwidth: [150] }, content: [{ type: "paragraph", content: [t("hoch")] }] },
+              { type: "tableCell", attrs: { colspan: 1, rowspan: 2, colwidth: [150], background: "0E2841" }, content: [{ type: "paragraph", content: [t("hoch")] }] },
             ],
           },
           {
@@ -180,6 +180,19 @@ describe("Word-Import: Ablauf eines Rundlaufs mit dem Export", () => {
         ],
       },
       { type: "paragraph", content: [t("Nach den Bildern")] },
+      {
+        type: "table",
+        content: [
+          {
+            type: "tableRow",
+            content: [
+              // Dicke farbige Linie oben, gemeinsame Kante gestrichelt, rechts daneben gar kein Rahmen
+              { type: "tableCell", attrs: { colspan: 1, rowspan: 1, colwidth: [200], borders: { top: { style: "single", size: 24, color: "C00000" }, right: { style: "dashed", size: 8, color: "0070C0" }, bottom: { style: "double", size: 6, color: "000000" } } }, content: [{ type: "paragraph", content: [t("links")] }] },
+              { type: "tableCell", attrs: { colspan: 1, rowspan: 1, colwidth: [200], borders: { top: "none", right: "none", bottom: { style: "dotted", size: 4, color: "000000" }, left: { style: "dashed", size: 8, color: "0070C0" } } }, content: [{ type: "paragraph", content: [t("rechts")] }] },
+            ],
+          },
+        ],
+      },
       { type: "paragraph", attrs: { shapes: [{ x: 0, y: -94.47, width: 69.6, height: 1142.4, color: "000000", behind: true }, { x: 100, y: 10, width: 200, height: 2, color: "C00000", behind: false }] }, content: [t("Mit Balken")] },
     ],
   };

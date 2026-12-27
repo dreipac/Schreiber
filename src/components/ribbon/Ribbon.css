@@ -576,3 +576,132 @@
   color: var(--text-faint);
   white-space: nowrap;
 }
+
+/* ---------- Flächen "Rahmen" und "Schattierung" (Reiter Tabelle) ---------- */
+.rb-big-icon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  height: 22px;
+}
+
+/* Unter dem Eimer steht die Farbe der Zelle */
+.rb-big-icon > i {
+  width: 18px;
+  height: 3px;
+  margin-top: -3px;
+  border-radius: 1px;
+  background-color: currentColor;
+}
+
+.rb-pop-title {
+  display: block;
+  margin: 0.5rem 0 0.35rem;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.rb-pop-title:first-child {
+  margin-top: 0;
+}
+
+.rb-tiles {
+  display: grid;
+  grid-template-columns: repeat(10, 20px);
+  gap: 3px;
+}
+
+.rb-tiles.tints {
+  margin-top: 8px;
+  grid-auto-flow: row;
+}
+
+.rb-tile {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  padding: 0;
+  border: 1px solid rgba(128, 128, 128, 0.45);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.rb-tile:hover {
+  border-color: var(--ink);
+}
+
+.rb-tile.on {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.rb-palette > .rb-menu-item {
+  width: 100%;
+}
+
+.rb-borders {
+  width: 262px;
+}
+
+.rb-presets {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+
+.rb-preset,
+.rb-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.rb-preset {
+  height: 38px;
+  padding: 0;
+}
+
+.rb-preset:hover:not(:disabled),
+.rb-option:hover {
+  background-color: var(--menu-hover);
+  color: var(--text);
+}
+
+.rb-preset.on,
+.rb-option.on {
+  border-color: var(--border-strong);
+  background-color: var(--bg-selected);
+  color: var(--text);
+}
+
+.rb-preset:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.rb-options {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.rb-options > .rb-tile {
+  margin: 0 2px;
+}
+
+.rb-option {
+  flex: 1;
+  height: 28px;
+  padding: 0;
+  font-size: 0.88rem;
+}
+
+.rb-option.line > i {
+  width: 34px;
+}

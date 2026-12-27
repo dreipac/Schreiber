@@ -1,8 +1,9 @@
 import { useEditorState, type Editor } from "@tiptap/react";
 import { TableCellsMerge, TableCellsSplit, Trash2 } from "lucide-react";
-import { CELL_COLORS } from "../../editor/extensions/Tables";
 import { canSplitCell, cellAtSelection } from "../../editor/table/TableTools";
+import { BorderButton } from "./BorderButton";
 import { RibbonBigButton, RibbonBigDropdown, RibbonGroup, RibbonRow, RibbonTextButton, useDropdown } from "./RibbonParts";
+import { ShadingButton } from "./ShadingButton";
 import { SizePicker } from "./SizePicker";
 import { ColumnLeftIcon, ColumnRightIcon, RowAboveIcon, RowBelowIcon } from "./TableIcons";
 
@@ -115,22 +116,11 @@ export function TableTab({ editor }: { editor: Editor | null }) {
         </RibbonRow>
       </RibbonGroup>
 
-      <RibbonGroup label="Zellenfarbe">
-        <span className="rb-field-label">Zellenfarbe</span>
-        <RibbonRow>
-          {CELL_COLORS.map((c) => (
-            <button
-              key={c.id ?? "none"}
-              type="button"
-              className={`rb-swatch${c.id === null ? " none" : ""}${state.fill === c.id ? " on" : ""}`}
-              style={c.id ? { backgroundColor: `#${c.id}` } : undefined}
-              title={c.label}
-              aria-label={c.label}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => run((chain) => chain.setCellAttribute("background", c.id))}
-            />
-          ))}
-        </RibbonRow>
+      <RibbonGroup label="Rahmen und Schattierung">
+        <div className="rb-row rb-row-big">
+          <BorderButton editor={editor} disabled={!editor} />
+          <ShadingButton current={state.fill} disabled={!editor} onPick={(color) => run((c) => c.setCellAttribute("background", color))} />
+        </div>
       </RibbonGroup>
     </>
   );

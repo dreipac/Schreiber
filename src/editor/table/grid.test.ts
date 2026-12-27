@@ -4,7 +4,7 @@ import { TableMap } from "@tiptap/pm/tables";
 import { describe, expect, it } from "vitest";
 import { DocImage } from "../extensions/Images";
 import { DocTable, DocTableCell, DocTableRow } from "../extensions/Tables";
-import { buildTable, fitColumns, readGrid, splitCellInGrid, type SizedGrid } from "./grid";
+import { buildTable, dragColumns, fitColumns, readGrid, splitCellInGrid, type SizedGrid } from "./grid";
 
 const schema = getSchema([StarterKit, DocImage, DocTable, DocTableRow, DocTableCell]);
 
@@ -71,7 +71,18 @@ describe("Spaltenbreiten begrenzen", () => {
     expect(fitColumns([300, 300, null], 600, [300, 300])).toEqual([200, 200, 200]);
   });
 
-  it("nimmt beim Ziehen das Zuviel nur von der gezogenen Spalte", () => {
-    expect(fitColumns([300, 500], 600, [300, 300])).toEqual([300, 300]);
+});
+
+describe("Spaltenlinie ziehen", () => {
+  it("zwischen zwei Spalten bleibt die Tabelle gleich breit", () => {
+    expect(dragColumns([300, 300], 1, 50, 600)).toEqual([350, 250]);
+    expect(dragColumns([300, 300], 1, -1000, 600)).toEqual([24, 576]);
+    expect(dragColumns([300, 300], 1, 1000, 600)).toEqual([576, 24]);
+  });
+
+  it("am rechten Rand höchstens bis zum Seitenrand", () => {
+    expect(dragColumns([200, 200], 2, 500, 600)).toEqual([200, 400]);
+    expect(dragColumns([300, 300], 2, 40, 600)).toEqual([300, 300]);
+    expect(dragColumns([300, 300], 2, -100, 600)).toEqual([300, 200]);
   });
 });

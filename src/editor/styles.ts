@@ -176,7 +176,8 @@ export function styleCssVars(styles: DocStyles): CSSProperties {
     vars[`${k}-weight`] = s.bold ? "700" : "400";
     vars[`${k}-italic`] = s.italic ? "italic" : "normal";
     vars[`${k}-deco`] = s.underline ? "underline" : "none";
-    vars[`${k}-color`] = s.color ? `#${s.color}` : "var(--paper-text)";
+    // "Automatisch": Der Wert bleibt leer, damit editor.css in dunkel schattierten Zellen weiß schreiben kann
+    vars[`${k}-color`] = s.color ? `#${s.color}` : "initial";
     // Absatz: Twips sind 1/20 pt
     vars[`${k}-ind-left`] = `${s.indentLeft / 20}pt`;
     vars[`${k}-ind-right`] = `${s.indentRight / 20}pt`;

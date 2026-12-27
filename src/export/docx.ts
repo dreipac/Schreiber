@@ -1,3 +1,4 @@
+import { sideOf, type LineStyle, type Side } from "../editor/table/borders";
 import type { JSONContent } from "@tiptap/react";
 import type * as Docx from "docx";
 import type * as DocxShapes from "docx/shapes";
@@ -395,6 +396,22 @@ function cellBlocks(ctx: Ctx, cell: JSONContent): Docx.Paragraph[] {
   return out as Docx.Paragraph[];
 }
 
+/** Die Rahmen einer Zelle, wenn sie vom einfachen Rahmen der Tabelle abweichen */
+function cellBorders(d: Ctx["d"], attrs: Record<string, unknown>) {
+  if (!attrs.borders && !attrs.borderless) return undefined;
+  const styles: Record<LineStyle, (typeof d.BorderStyle)[keyof typeof d.BorderStyle]> = {
+    single: d.BorderStyle.SINGLE,
+    dashed: d.BorderStyle.DASHED,
+    dotted: d.BorderStyle.DOTTED,
+    double: d.BorderStyle.DOUBLE,
+  };
+  const side = (name: Side) => {
+    const border = sideOf(attrs, name);
+    return border === "none" ? { style: d.BorderStyle.NIL, size: 0, color: "auto" } : { style: styles[border.style], size: border.size, color: border.color, space: 0 };
+  };
+  return { top: side("top"), bottom: side("bottom"), left: side("left"), right: side("right") };
+}
+
 /**
  * Baut eine Tabelle. Spaltenbreiten stehen an den Zellen (colwidth, px je Spalte, bei verbundenen Zellen mehrere); das
  * Raster der Tabelle ergibt sich aus allen Zeilen, wobei Zellen, die von oben herunterreichen (rowspan), Plätze belegen.
@@ -441,7 +458,6 @@ function tableBlock(ctx: Ctx, table: JSONContent): Docx.Table {
   const total = grid.reduce((a, b) => a + b, 0);
 
   const line = { style: d.BorderStyle.SINGLE, size: 4, color: "auto", space: 0 };
-  const none = { style: d.BorderStyle.NIL, size: 0, color: "auto" };
   return new d.Table({
     width: { size: total, type: d.WidthType.DXA },
     columnWidths: grid,
@@ -460,7 +476,7 @@ function tableBlock(ctx: Ctx, table: JSONContent): Docx.Table {
               width: { size: grid.slice(col, col + span).reduce((a, b) => a + b, 0), type: d.WidthType.DXA },
               columnSpan: span > 1 ? span : undefined,
               rowSpan: rowSpan > 1 ? rowSpan : undefined,
-              borders: cell.attrs?.borderless ? { top: none, bottom: none, left: none, right: none } : undefined,
+              borders: cellBorders(d, cell.attrs ?? {}),
               shading: fillColor ? { type: d.ShadingType.CLEAR, color: "auto", fill: fillColor } : undefined,
             });
           }),

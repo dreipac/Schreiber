@@ -1,28 +1,19 @@
 import type { Editor, JSONContent } from "@tiptap/core";
 import { Table, TableCell, TableRow } from "@tiptap/extension-table";
+import { isDarkFill } from "../colors";
+import { borderStyle, type CellBorders } from "../table/borders";
 
 /**
- * Tabellen wie in Word: Zellen mit Rahmen, Spaltenbreiten in Twips (im Editor in px), verbundene Zellen, Zellenfarbe.
+ * Tabellen wie in Word: Zellen mit Rahmen, Spaltenbreiten in Twips (im Editor in px), verbundene Zellen, Schattierung, Rahmen.
  * Eine Zelle enthält Absätze, Listen und Bilder, keine Überschriften und keine verschachtelten Tabellen. Zellen können
  * ohne Rahmen sein (aus Word übernommen, etwa für nebeneinander stehende Bilder). Eine Tabelle ist nie
  * das Letzte im Dokument: Word verlangt dahinter einen Absatz (siehe useDocumentEditor.ts).
  */
 
-/** Die Zellenfarben im Menü, so wie Word sie in der Palette anbietet (Hex ohne #, wie in der .docx) */
-export const CELL_COLORS: { id: string | null; label: string }[] = [
-  { id: null, label: "Keine Füllung" },
-  { id: "F2F2F2", label: "Hellgrau" },
-  { id: "D9D9D9", label: "Grau" },
-  { id: "DEEAF6", label: "Hellblau" },
-  { id: "E2EFDA", label: "Hellgrün" },
-  { id: "FFF2CC", label: "Hellgelb" },
-  { id: "FBE4D5", label: "Hellorange" },
-];
-
 export const DocTable = Table.configure({
-  resizable: true,
+  // Das Ziehen der Spalten macht table/columnDrag.ts (wie in Word gibt die Nachbarspalte den Platz ab)
+  resizable: false,
   cellMinWidth: 36,
-  lastColumnResizable: true,
   allowTableNodeSelection: false,
   renderWrapper: true,
 });
@@ -46,7 +37,19 @@ export const DocTableCell = TableCell.extend({
       background: {
         default: null,
         parseHTML: (el) => (el as HTMLElement).dataset.fill ?? null,
-        renderHTML: (attrs) => (attrs.background ? { "data-fill": attrs.background, style: `background-color: #${attrs.background}` } : {}),
+        renderHTML: (attrs) =>
+          attrs.background ? { "data-fill": attrs.background, style: `background-color: #${attrs.background}`, ...(isDarkFill(attrs.background) ? { "data-dark": "true" } : {}) } : {},
+      },
+      borders: {
+        default: null,
+        parseHTML: (el) => {
+          try {
+            return JSON.parse((el as HTMLElement).dataset.borders ?? "null") as CellBorders | null;
+          } catch {
+            return null;
+          }
+        },
+        renderHTML: (attrs) => (attrs.borders ? { "data-borders": JSON.stringify(attrs.borders), style: borderStyle(attrs.borders as CellBorders) } : {}),
       },
     };
   },

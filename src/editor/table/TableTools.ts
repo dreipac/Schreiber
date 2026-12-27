@@ -2,9 +2,11 @@ import { Extension } from "@tiptap/core";
 import { isHistoryTransaction } from "@tiptap/pm/history";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
-import { cellAround, CellSelection, TableMap } from "@tiptap/pm/tables";
+import { cellAround, CellSelection, isInTable, selectedRect, TableMap } from "@tiptap/pm/tables";
 import { Mapping } from "@tiptap/pm/transform";
-import type { EditorView } from "@tiptap/pm/view";
+import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { borderAttrs, edgesFor, presetActive, sideOf, SIDES, type Border, type Line, type Preset, type Side } from "./borders";
+import { columnDrag } from "./columnDrag";
 import { buildTable, canSplitColumns, fitColumns, readGrid, splitCellInGrid, type Grid } from "./grid";
 
 /**
@@ -17,6 +19,8 @@ declare module "@tiptap/core" {
     tableTools: {
       /** Teilt die Zelle an der Schreibmarke in so viele Spalten und Zeilen */
       splitTableCell: (cols: number, rows: number) => ReturnType;
+      /** Rahmen der markierten Zellen (oder der Zelle an der Schreibmarke) wie im Menü "Rahmen" von Word */
+      setTableBorders: (preset: Preset, pen: Line) => ReturnType;
     };
   }
 }
@@ -39,6 +43,43 @@ export function cellAtSelection(state: EditorState) {
 export function canSplitCell(state: EditorState, cols: number): boolean {
   const found = cellAtSelection(state);
   return !!found && canSplitColumns(found.grid, found.grid.cells[found.index], cols);
+}
+
+/** Die markierten Zellen als Rechteck im Raster der Tabelle */
+function selectedCells(state: EditorState) {
+  if (!isInTable(state)) return null;
+  const rect = selectedRect(state);
+  return { rect, grid: readGrid(rect.table) };
+}
+
+/** Welche Schaltflächen im Menü "Rahmen" gedrückt sind, und welche hier etwas bewirken können */
+export function borderState(state: EditorState, pen: Line, presets: Preset[]): { active: Preset[]; possible: Preset[] } {
+  const found = selectedCells(state);
+  if (!found) return { active: [], possible: [] };
+  const { rect, grid } = found;
+  return {
+    active: presets.filter((p) => presetActive(grid.cells, rect, p, pen)),
+    possible: presets.filter((p) => edgesFor(grid.cells, rect, p).some((e) => !e.neighbour)),
+  };
+}
+
+/** Unterste, rechte und gerade bearbeitete Zellen bekommen Klassen für die Zeichnung der Rahmen */
+function cellClasses(state: EditorState): DecorationSet {
+  const out: Decoration[] = [];
+  const { from } = state.selection;
+  state.doc.descendants((table, pos) => {
+    if (table.type.name !== "table") return true;
+    const map = TableMap.get(table);
+    const active = from > pos && from < pos + table.nodeSize;
+    for (const offset of new Set(map.map)) {
+      const cell = table.nodeAt(offset)!;
+      const rect = map.findCell(offset);
+      const names = [rect.right === map.width && "tc-right", rect.bottom === map.height && "tc-bottom", active && "tc-active"].filter(Boolean).join(" ");
+      if (names) out.push(Decoration.node(pos + 1 + offset, pos + 1 + offset + cell.nodeSize, { class: names }));
+    }
+    return false;
+  });
+  return DecorationSet.create(state.doc, out);
 }
 
 /** Legt eine leere Zeile an `pos` an und setzt die Schreibmarke hinein */
@@ -81,6 +122,34 @@ export const TableTools = Extension.create<{ getContentWidth: () => number }>({
 
   addCommands() {
     return {
+      setTableBorders:
+        (preset, pen) =>
+        ({ state, tr, dispatch }) => {
+          const found = selectedCells(state);
+          if (!found) return false;
+          const { rect, grid } = found;
+          const edges = edgesFor(grid.cells, rect, preset);
+          if (!edges.some((e) => !e.neighbour)) return false;
+          if (dispatch) {
+            // Ein zweiter Klick auf eine gedrückte Schaltfläche nimmt die Linien wieder weg
+            const value: Border = preset === "none" || presetActive(grid.cells, rect, preset, pen) ? "none" : pen;
+            const changed = new Map<number, Record<Side, Border>>();
+            for (const { index, side } of edges) {
+              const attrs = grid.cells[index].node.attrs;
+              const sides = changed.get(index) ?? (Object.fromEntries(SIDES.map((s) => [s, sideOf(attrs, s)])) as Record<Side, Border>);
+              sides[side] = value;
+              changed.set(index, sides);
+            }
+            for (const [index, sides] of changed) {
+              const cell = grid.cells[index];
+              const at = rect.tableStart + rect.map.map[cell.r0 * rect.map.width + cell.c0];
+              tr.setNodeMarkup(at, undefined, { ...cell.node.attrs, ...borderAttrs(sides) });
+            }
+            // setNodeMarkup verschiebt nichts, die Markierung bleibt
+            dispatch(tr);
+          }
+          return true;
+        },
       splitTableCell:
         (cols, rows) =>
         ({ state, tr, dispatch }) => {
@@ -121,6 +190,7 @@ export const TableTools = Extension.create<{ getContentWidth: () => number }>({
   addProseMirrorPlugins() {
     const options = this.options;
     return [
+      columnDrag(options.getContentWidth),
       new Plugin({
         key: new PluginKey("tableTools"),
         // Nach jeder Änderung an einer Tabelle (Spalte eingefügt, Breite gezogen, eingefügt aus der Ablage): im Rand bleiben
@@ -154,6 +224,7 @@ export const TableTools = Extension.create<{ getContentWidth: () => number }>({
           return tr.docChanged ? tr : null;
         },
         props: {
+          decorations: cellClasses,
           handleDOMEvents: {
             // Klick knapp über eine Tabelle, vor der keine Zeile steht: dort eine anlegen
             mousedown: (view, event) => {

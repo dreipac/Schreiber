@@ -25,8 +25,8 @@ export interface Grid {
 /** Ein Raster, in dem jede Spalte eine Breite hat */
 export type SizedGrid = Omit<Grid, "widths"> & { widths: number[] };
 
-/** Schmaler wird keine Spalte beim Teilen (Text braucht neben dem Innenabstand etwas Platz) */
-export const MIN_SPLIT_WIDTH = 24;
+/** Schmaler wird keine Spalte beim Teilen und Ziehen (Text braucht neben dem Innenabstand etwas Platz) */
+export const MIN_COL_WIDTH = 24;
 /** So viel darf eine Tabelle breiter sein als der Text: Word lässt den Zellabstand (2 × 0,19 cm) in den Rand ragen */
 export const OVERHANG = 15;
 
@@ -66,9 +66,9 @@ const twips = (px: number) => Math.round(px * 15) / 15;
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
 /**
- * Die Spaltenbreiten so, dass die Tabelle im Text bleibt. `before` sind die Breiten vor der Änderung: Wurde nur gezogen
- * (gleich viele Spalten), geht das Zuviel von den gezogenen ab; sonst rücken alle Spalten im Verhältnis zusammen, wie in
- * Word beim Einfügen einer Spalte. Gibt null zurück, wenn nichts zu ändern ist.
+ * Die Spaltenbreiten so, dass die Tabelle im Text bleibt. Passt sie nicht, rücken alle Spalten im Verhältnis zusammen,
+ * wie in Word beim Einfügen einer Spalte. `before` sind die Breiten vor der Änderung. Gibt null zurück, wenn nichts zu
+ * ändern ist.
  */
 export function fitColumns(widths: (number | null)[], contentWidth: number, before: (number | null)[] | null): number[] | null {
   const known = widths.filter((w): w is number => !!w);
@@ -78,28 +78,39 @@ export function fitColumns(widths: (number | null)[], contentWidth: number, befo
   const total = sum(out);
   if (total <= contentWidth + OVERHANG) return known.length === widths.length ? null : out.map(twips);
 
-  const old = before && before.every((w): w is number => !!w) ? (before as number[]) : null;
-  const oldTotal = old ? sum(old) : 0;
+  const oldTotal = before && before.every((w) => !!w) ? sum(before as number[]) : 0;
   // Ragte die Tabelle schon vorher ein wenig in den Rand (aus Word), bleibt das so
   const limit = oldTotal >= contentWidth && oldTotal <= contentWidth + OVERHANG ? oldTotal : contentWidth;
-
-  if (old && old.length === out.length) {
-    const changed = out.map((w, i) => (Math.abs(w - old[i]) > 0.5 ? i : -1)).filter((i) => i >= 0);
-    const room = sum(changed.map((i) => out[i] - MIN_SPLIT_WIDTH));
-    const excess = total - limit;
-    if (changed.length && room >= excess) {
-      for (const i of changed) out[i] -= (excess * (out[i] - MIN_SPLIT_WIDTH)) / room;
-      return out.map(twips);
-    }
-  }
-
   const scaled = out.map((w) => twips((w * limit) / total));
   scaled[scaled.length - 1] = twips(scaled[scaled.length - 1] + limit - sum(scaled));
   return scaled;
 }
 
+const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+
+/**
+ * Eine Spaltenlinie um `delta` px ziehen wie in Word: Zwischen zwei Spalten gibt die eine ab, was die andere bekommt,
+ * die Tabelle bleibt gleich breit. Am rechten Rand wird die Tabelle breiter (höchstens bis zum Seitenrand) oder
+ * schmaler. `boundary` zählt die Linien ab 1 (rechts neben der ersten Spalte).
+ */
+export function dragColumns(widths: number[], boundary: number, delta: number, contentWidth: number): number[] {
+  const out = [...widths];
+  const left = widths[boundary - 1];
+  const low = Math.min(0, MIN_COL_WIDTH - left);
+  if (boundary < widths.length) {
+    const right = widths[boundary];
+    out[boundary - 1] = twips(left + clamp(delta, low, Math.max(0, right - MIN_COL_WIDTH)));
+    out[boundary] = twips(left + right - out[boundary - 1]);
+  } else {
+    const total = sum(widths);
+    const limit = total <= contentWidth + OVERHANG ? Math.max(contentWidth, total) : contentWidth;
+    out[boundary - 1] = twips(left + clamp(delta, low, Math.max(0, limit - total)));
+  }
+  return out;
+}
+
 /** Ob sich die Zelle in so viele Spalten teilen lässt, ohne dass sie zu schmal werden */
-export const canSplitColumns = (grid: Grid, cell: GridCell, cols: number) => sum(grid.widths.slice(cell.c0, cell.c1).map((w) => w ?? 0)) / cols >= MIN_SPLIT_WIDTH || cols <= cell.c1 - cell.c0;
+export const canSplitColumns = (grid: Grid, cell: GridCell, cols: number) => sum(grid.widths.slice(cell.c0, cell.c1).map((w) => w ?? 0)) / cols >= MIN_COL_WIDTH || cols <= cell.c1 - cell.c0;
 
 /**
  * Teilt eine Zelle wie "Zellen teilen" in Word in `cols` Spalten und `rows` Zeilen. Die anderen Zellen behalten ihre

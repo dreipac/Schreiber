@@ -1,3 +1,4 @@
+import { borderAttrs, type Border, type Side } from "../editor/table/borders";
 import type { JSONContent } from "@tiptap/react";
 import { DocumentFormatError } from "../document/format";
 import { DEFAULT_TOC, TOC_EMPTY, TOC_TITLE, type TocLeader, type TocOptions } from "../editor/extensions/TableOfContents";
@@ -89,7 +90,7 @@ interface StyleInfo {
   basedOn?: string;
   isDefault: boolean;
   /** Tabellenvorlagen: ob sie Rahmen zeichnet (undefined: sagt nichts dazu) */
-  borders?: boolean;
+  borders?: XmlElement;
   run: RunProps;
   para: ParaProps;
 }
@@ -266,14 +267,51 @@ function readPara(pPr: XmlElement | undefined): ParaProps {
   return p;
 }
 
-const SIDES = ["w:top", "w:left", "w:bottom", "w:right"];
-
 const drawn = (side: XmlElement) => !["nil", "none"].includes(side.attrs["w:val"] ?? "none");
 
-/** Ob Rahmenangaben (tblBorders) Linien zeichnen; undefined, wenn es keine gibt */
-function visibleBorders(borders: XmlElement | undefined): boolean | undefined {
-  if (!borders) return undefined;
-  return borders.children.some((c) => isEl(c) && drawn(c));
+/** Eine Rahmenseite (`w:top` usw.) als Linie des Editors; Linienarten, die es hier nicht gibt, werden zur ähnlichsten */
+function borderFrom(side: XmlElement): Border {
+  if (!drawn(side)) return "none";
+  const val = side.attrs["w:val"];
+  const style = /double|triple/i.test(val) ? "double" : val === "dotted" ? "dotted" : /dash|dot/i.test(val) ? "dashed" : "single";
+  const color = side.attrs["w:color"] ?? "";
+  return { style, size: Math.min(96, Math.max(2, Number(side.attrs["w:sz"]) || 4)), color: /^[0-9a-f]{6}$/i.test(color) ? color.toUpperCase() : "000000" };
+}
+
+/** Die Angabe für eine Seite; neuere Dateien schreiben links und rechts als `start` und `end` */
+const borderElement = (borders: XmlElement | undefined, side: Side) => el(borders, `w:${side}`) ?? (side === "left" ? el(borders, "w:start") : side === "right" ? el(borders, "w:end") : undefined);
+
+interface FramedCell {
+  node: JSONContent;
+  r0: number;
+  r1: number;
+  c0: number;
+  c1: number;
+  sides: Record<Side, { border: Border; explicit: boolean }>;
+}
+
+/**
+ * Gemeinsame Kanten auf einen Wert bringen (im Editor gehören sie beiden Zellen): Eine Angabe an der Zelle geht vor der
+ * der Tabelle; sagen beide Zellen etwas, gewinnt die gezeichnete Linie. Dann die Attribute setzen.
+ */
+function applyBorders(cells: FramedCell[]): void {
+  const join = (a: FramedCell, sideA: Side, b: FramedCell, sideB: Side) => {
+    const x = a.sides[sideA];
+    const y = b.sides[sideB];
+    const winner = x.explicit !== y.explicit ? (x.explicit ? x : y) : y.border === "none" ? x : y;
+    a.sides[sideA] = winner;
+    b.sides[sideB] = winner;
+  };
+  for (const b of cells) {
+    for (const a of cells) {
+      if (a.c1 === b.c0 && a.r0 < b.r1 && a.r1 > b.r0) join(a, "right", b, "left");
+      if (a.r1 === b.r0 && a.c0 < b.c1 && a.c1 > b.c0) join(a, "bottom", b, "top");
+    }
+  }
+  for (const cell of cells) {
+    const { borderless, borders } = borderAttrs({ top: cell.sides.top.border, right: cell.sides.right.border, bottom: cell.sides.bottom.border, left: cell.sides.left.border });
+    Object.assign(cell.node.attrs!, borderless ? { borderless } : {}, borders ? { borders } : {});
+  }
 }
 
 // --- Schriften -----------------------------------------------------------------------------------
@@ -509,7 +547,7 @@ class Importer {
         isDefault: s.attrs["w:default"] === "1" || s.attrs["w:default"] === "true",
         run: readRun(el(s, "w:rPr"), this.theme),
         para: readPara(el(s, "w:pPr")),
-        borders: visibleBorders(el(el(s, "w:tblPr"), "w:tblBorders")),
+        borders: el(el(s, "w:tblPr"), "w:tblBorders"),
       };
       this.styleMap.set(id, info);
       if (info.type === "paragraph" && info.isDefault) this.defaultParaStyle = id;
@@ -1433,35 +1471,38 @@ class Importer {
         for (let i = 0; i < c.span; i++) if (!widths[c.col + i]) widths[c.col + i] = Math.round(w / c.span);
       }
     }
-    // Rahmen: die der Tabelle, sonst die ihrer Vorlage (und deren Grundlagen); eine Zelle kann sie abschalten
+    // Rahmen: die der Tabelle, sonst die ihrer Vorlage (und deren Grundlagen); eine Zelle kann davon abweichen
     const tblPr = el(tbl, "w:tblPr");
-    let tableBorders = visibleBorders(el(tblPr, "w:tblBorders"));
+    let tableBorders = el(tblPr, "w:tblBorders");
     let tableStyle = this.styleMap.get(el(tblPr, "w:tblStyle")?.attrs["w:val"] ?? "");
-    for (let i = 0; tableBorders === undefined && tableStyle && i < 30; i++) {
+    for (let i = 0; !tableBorders && tableStyle && i < 30; i++) {
       tableBorders = tableStyle.borders;
       tableStyle = this.styleMap.get(tableStyle.basedOn ?? "");
     }
-    const borderless = (tcPr: XmlElement | undefined) => {
-      const own = el(tcPr, "w:tcBorders");
-      return SIDES.every((name) => {
-        const side = el(own, name) ?? el(own, name === "w:left" ? "w:start" : name === "w:right" ? "w:end" : name);
-        return side ? !drawn(side) : !tableBorders;
-      });
+    const fromTable = (name: string): Border => {
+      const side = el(tableBorders, `w:${name}`) ?? (name === "left" ? el(tableBorders, "w:start") : name === "right" ? el(tableBorders, "w:end") : undefined);
+      return side ? borderFrom(side) : "none";
     };
 
     const fallback = Math.floor((this.contentWidthPx * 15) / columns);
     const px = widths.map((x) => Math.round(((x || fallback) / 15) * 100) / 100);
 
     const outRows: JSONContent[] = [];
+    const framed: FramedCell[] = [];
     rows.forEach((cells, r) => {
       const out: JSONContent[] = [];
       for (const cell of cells) {
         if (cell.merge === "continue") continue;
         let rowspan = 1;
+        // Die untere Linie einer hohen Zelle steht an ihrer letzten Fortsetzung
+        let last = cell;
         if (cell.merge === "restart") {
           for (let k = r + 1; k < rows.length; k++) {
             const below = rows[k].find((c) => c.col === cell.col);
-            if (below?.merge === "continue") rowspan++;
+            if (below?.merge === "continue") {
+              rowspan++;
+              last = below;
+            }
             else break;
           }
         }
@@ -1473,14 +1514,20 @@ class Importer {
         this.contentWidthPx = Math.max(16, colwidth.reduce((a, b) => a + b, 0) - 14.4);
         const content = this.blocks(cell.tc.children, "cell");
         this.contentWidthPx = textWidth;
-        out.push({
-          type: "tableCell",
-          attrs: { colspan: cell.span, rowspan, colwidth, background, ...(borderless(el(cell.tc, "w:tcPr")) ? { borderless: true } : {}) },
-          content: content.length ? content : [{ type: "paragraph" }],
-        });
+        const node: JSONContent = { type: "tableCell", attrs: { colspan: cell.span, rowspan, colwidth, background }, content: content.length ? content : [{ type: "paragraph" }] };
+        out.push(node);
+        const place = { r0: r, r1: r + rowspan, c0: cell.col, c1: cell.col + cell.span };
+        const outer: Record<Side, boolean> = { top: place.r0 === 0, bottom: place.r1 === rows.length, left: place.c0 === 0, right: place.c1 === columns };
+        const side = (name: Side) => {
+          const own = borderElement(el(el((name === "bottom" ? last : cell).tc, "w:tcPr"), "w:tcBorders"), name);
+          if (own) return { border: borderFrom(own), explicit: true };
+          return { border: fromTable(outer[name] ? name : name === "top" || name === "bottom" ? "insideH" : "insideV"), explicit: false };
+        };
+        framed.push({ node, ...place, sides: { top: side("top"), right: side("right"), bottom: side("bottom"), left: side("left") } });
       }
       if (out.length) outRows.push({ type: "tableRow", content: out });
     });
+    applyBorders(framed);
     return outRows.length ? { type: "table", content: outRows } : null;
   }
 
