@@ -1,12 +1,27 @@
+// Drucken, PDF und die Einrichtung der WebView sprechen sie direkt an und sind deshalb je System eigener Code
+#[cfg_attr(target_os = "windows", path = "desktop_windows.rs")]
 mod desktop;
+#[cfg(target_os = "windows")]
+mod webview2;
+// Nur WebKitGTK braucht Wörterbücher von Schreiber; Windows bringt die Rechtschreibprüfung mit
+#[cfg(target_os = "linux")]
 mod dictionaries;
 
-use std::fs;
+use std::fs::{self, File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Manager};
+
+/// Papiermaße in Punkt, die sich drucken lassen
+fn check_paper(width: f64, height: f64) -> Result<(), String> {
+    if (72.0..=14400.0).contains(&width) && (72.0..=14400.0).contains(&height) {
+        Ok(())
+    } else {
+        Err("Dieses Papierformat lässt sich nicht drucken.".into())
+    }
+}
 
 /// Liest eine Datei als rohe Bytes (kein JSON, auch große Dateien sind schnell). Fehler kommen als lesbarer deutscher
 /// Text zurück. Schreiber-Dokumente (UTF-8-Text) und Word-Dateien (ZIP) werden beide so gelesen.
@@ -126,9 +141,30 @@ fn recovery_clear(app: AppHandle) -> Result<(), String> {
     }
 }
 
+/// Jedes laufende Schreiber hält "<Prozessnummer>.lock" gesperrt. Die Sperre endet mit dem Prozess, auch bei einem Absturz.
+fn hold_lock(dir: &Path, pid: u32) -> std::io::Result<File> {
+    let file = File::options().create(true).write(true).truncate(false).open(dir.join(format!("{pid}.lock")))?;
+    file.try_lock()?;
+    Ok(file)
+}
+
 /// Läuft unter dieser Nummer noch ein Schreiber?
-fn is_running(pid: u32) -> bool {
-    matches!((fs::read_to_string("/proc/self/comm"), fs::read_to_string(format!("/proc/{pid}/comm"))), (Ok(own), Ok(other)) if own == other)
+fn is_running(dir: &Path, pid: u32) -> bool {
+    let Ok(file) = File::open(dir.join(format!("{pid}.lock"))) else {
+        return false;
+    };
+    matches!(file.try_lock(), Err(TryLockError::WouldBlock))
+}
+
+/// Sperrdateien beendeter Prozesse wegräumen
+fn remove_stale_locks(dir: &Path, own: u32) {
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let pid = name.to_str().and_then(|n| n.strip_suffix(".lock")).and_then(|n| n.parse::<u32>().ok());
+        if pid.is_some_and(|pid| pid != own && !is_running(dir, pid)) {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// Die liegen gebliebenen Sicherungen. Sie werden dabei in "orphan-…" umbenannt, damit sie niemand mehr überschreibt
@@ -164,7 +200,10 @@ fn claim_orphans(dir: &Path, own: u32, running: impl Fn(u32) -> bool) -> Vec<Orp
 
 #[tauri::command]
 fn recovery_orphans(app: AppHandle) -> Result<Vec<Orphan>, String> {
-    Ok(claim_orphans(&data_dir(&app, "recovery")?, std::process::id(), is_running))
+    let dir = data_dir(&app, "recovery")?;
+    let orphans = claim_orphans(&dir, std::process::id(), |pid| is_running(&dir, pid));
+    remove_stale_locks(&dir, std::process::id());
+    Ok(orphans)
 }
 
 #[tauri::command]
@@ -207,10 +246,18 @@ fn decode_path(encoded: &str) -> String {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let context = tauri::generate_context!();
+    #[cfg(target_os = "linux")]
     dictionaries::make_available(&context.config().identifier);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            // Die Sperre gilt, solange die App läuft (siehe is_running)
+            match data_dir(app.handle(), "recovery").map(|dir| hold_lock(&dir, std::process::id())) {
+                Ok(Ok(lock)) => {
+                    app.manage(lock);
+                }
+                _ => eprintln!("Die Sperrdatei für die automatische Sicherung ließ sich nicht anlegen."),
+            }
             if let Some(window) = app.get_webview_window("main") {
                 desktop::set_up(&window)?;
             }
@@ -257,6 +304,22 @@ mod tests {
         assert!(dir.join("10.json").exists() && !dir.join("20.json").exists() && !dir.join("30.json").exists());
         // beim nächsten Mal sind es dieselben
         assert_eq!(claim_orphans(&dir, 30, |_| false).len(), 4);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn knows_which_schreiber_is_still_running() {
+        let dir = std::env::temp_dir().join(format!("schreiber-lock-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let lock = hold_lock(&dir, 10).unwrap();
+        assert!(is_running(&dir, 10));
+        assert!(!is_running(&dir, 20));
+        remove_stale_locks(&dir, 30);
+        assert!(dir.join("10.lock").exists());
+        drop(lock);
+        assert!(!is_running(&dir, 10));
+        remove_stale_locks(&dir, 30);
+        assert!(!dir.join("10.lock").exists());
         fs::remove_dir_all(&dir).unwrap();
     }
 

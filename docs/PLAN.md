@@ -90,7 +90,7 @@ Der teure Teil ist, die Zeilen aller Absätze zu vermessen. Unveränderte Absät
 
 ## Windows
 
-Vorgesehen, noch nicht angegangen: `src-tauri/src/desktop.rs` (Drucken, PDF, Rechtschreibprüfung) spricht WebKitGTK direkt an und lässt sich dort so nicht übersetzen.
+Angepasst, noch nicht dort ausprobiert; Bauen und Testliste in [WINDOWS.md](WINDOWS.md). Je System eigen sind Drucken, PDF und die Einrichtung der WebView: `desktop.rs` (WebKitGTK), `desktop_windows.rs` und `webview2.rs` (WebView2). Das PDF schreibt WebView2 direkt (`PrintToPdf`); Drucken öffnet den Druckdialog von Windows (`ShowPrintUI`). Der meldet nicht, wann er fertig ist, deshalb bleiben die Druckblätter stehen, bis wieder geklickt oder getippt wird (`document/print.ts`). Ob ein anderes Schreiber noch läuft, zeigt auf beiden Systemen eine Sperrdatei neben seiner Sicherung.
 
 ## Offene Entscheidungen
 

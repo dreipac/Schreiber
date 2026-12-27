@@ -393,11 +393,7 @@ export function useDocumentFile({ editor, setup, setSetup, headerFooter, setHead
     async (target: string | null) => {
       const { wrap, setup, pages } = await preparePrint();
       const sheets = await buildPrintPages(wrap, setup, pages);
-      try {
-        return await sendToPrinter(setup, current.current.name, target);
-      } finally {
-        sheets.remove();
-      }
+      return sendToPrinter(sheets, setup, current.current.name, target);
     },
     [preparePrint],
   );

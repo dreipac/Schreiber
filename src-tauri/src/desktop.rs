@@ -1,4 +1,4 @@
-//! Was nur die WebView unter Linux (WebKitGTK) kann: Drucken, PDF und die Rechtschreibprüfung.
+//! Was nur die WebView unter Linux (WebKitGTK) kann: Drucken, PDF und die Rechtschreibprüfung. Unter Windows: desktop_windows.rs.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -37,9 +37,7 @@ pub fn set_up(window: &tauri::WebviewWindow) -> tauri::Result<()> {
 /// Mit `target` direkt als PDF dorthin, sonst über den Druckdialog. Gibt `false` zurück, wenn der Dialog abgebrochen wird.
 #[tauri::command]
 pub async fn print_document(window: tauri::WebviewWindow, width: f64, height: f64, name: String, target: Option<String>) -> Result<bool, String> {
-    if !(72.0..=14400.0).contains(&width) || !(72.0..=14400.0).contains(&height) {
-        return Err("Dieses Papierformat lässt sich nicht drucken.".into());
-    }
+    crate::check_paper(width, height)?;
     let (done, mut result) = tauri::async_runtime::channel::<Result<bool, String>>(1);
     let file = target.map(PathBuf::from);
     window

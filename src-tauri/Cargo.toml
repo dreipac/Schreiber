@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Schreiber – Textverarbeitung im Design des Wissenszentrums"
 authors = ["Armin"]
 edition = "2021"
+rust-version = "1.89"
 
 [lib]
 name = "schreiber_lib"
@@ -22,6 +23,10 @@ tauri-plugin-dialog = "2.9.0"
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.19"
 webkit2gtk = { version = "3.1", features = ["v2_38"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+webview2-com = "0.39"
+windows = "0.62"
 
 [profile.release]
 codegen-units = 1

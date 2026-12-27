@@ -53,6 +53,8 @@ Noch nicht dabei: Textfelder, Diagramme, Gleichungen, Fußnoten, Kommentare, Ver
 
 Baut das Programm und richtet es für den angemeldeten Benutzer ein: Startmenü-Eintrag und „Öffnen mit“ für `.docx` und `.schreiber`. Wer Word-Dateien per Doppelklick in Schreiber öffnen will, wählt es im Dateimanager als Standardprogramm. Nach Änderungen am Code noch einmal ausführen; `./scripts/install.sh --entfernen` nimmt es wieder weg.
 
+Windows: für Windows angepasst, aber dort noch nicht ausprobiert. Bauen und Testen: [docs/WINDOWS.md](docs/WINDOWS.md).
+
 ## Voraussetzungen (Arch Linux)
 
 ```bash

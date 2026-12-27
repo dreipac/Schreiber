@@ -5,6 +5,7 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import { inTauri } from "./files";
+import { isWindows } from "../lib/platform";
 import { layoutScale, twipsToPx, PAGE_GAP_PX, type PageSetup } from "../editor/page";
 import "./print.css";
 
@@ -66,6 +67,9 @@ export async function buildPrintPages(wrap: HTMLElement, setup: PageSetup, pages
   const stride = height + PAGE_GAP_PX;
   const blocks = measure(wrap);
 
+  // Unter Windows bleiben die Blätter stehen, solange der Druckdialog offen ist (sendToPrinter)
+  document.querySelectorAll(".print-root").forEach((old) => old.remove());
+
   const root = document.createElement("div");
   root.className = "print-root";
   root.setAttribute("aria-hidden", "true");
@@ -86,6 +90,13 @@ export async function buildPrintPages(wrap: HTMLElement, setup: PageSetup, pages
     root.append(page);
   }
 
+  // WebView2 nimmt Papier und Ränder aus der Seite; unter Linux setzt sie der Druckauftrag (desktop.rs)
+  if (isWindows) {
+    const paper = document.createElement("style");
+    paper.textContent = `@page { size: ${setup.width / 20}pt ${setup.height / 20}pt; margin: 0; }`;
+    root.append(paper);
+  }
+
   document.body.append(root);
   await document.fonts.ready;
   await Promise.all(Array.from(root.querySelectorAll("img"), (img) => img.decode().catch(() => undefined)));
@@ -93,15 +104,34 @@ export async function buildPrintPages(wrap: HTMLElement, setup: PageSetup, pages
   return root;
 }
 
+/** Der Druckdialog von Windows sperrt das Fenster: Wird darin wieder geklickt oder getippt, ist der Dialog zu */
+function removeAfterDialog(sheets: HTMLElement) {
+  const signs = ["afterprint", "pointerdown", "keydown"];
+  const remove = () => {
+    sheets.remove();
+    signs.forEach((sign) => window.removeEventListener(sign, remove, true));
+  };
+  signs.forEach((sign) => window.addEventListener(sign, remove, true));
+}
+
 /**
- * Druckt die Blätter: über den Druckdialog, oder mit `target` direkt als PDF dorthin. Gibt `false` zurück, wenn der
- * Dialog abgebrochen wird. Im Browser gibt es nur dessen Druckdialog.
+ * Druckt die Blätter und räumt sie danach weg: über den Druckdialog, oder mit `target` direkt als PDF dorthin. Gibt
+ * `false` zurück, wenn der Dialog abgebrochen wird. Im Browser gibt es nur dessen Druckdialog.
  */
-export async function sendToPrinter(setup: PageSetup, name: string, target: string | null): Promise<boolean> {
-  if (!inTauri) {
-    window.print();
-    return true;
+export async function sendToPrinter(sheets: HTMLElement, setup: PageSetup, name: string, target: string | null): Promise<boolean> {
+  let dialogOpen = false;
+  try {
+    if (!inTauri) {
+      window.print();
+      return true;
+    }
+    // Papiermaße in Punkt: 1 Punkt = 20 Twips
+    const done = await invoke<boolean>("print_document", { width: setup.width / 20, height: setup.height / 20, name, target });
+    // Unter Linux ist der Dialog jetzt fertig, unter Windows erst offen
+    dialogOpen = isWindows && target === null;
+    return done;
+  } finally {
+    if (dialogOpen) removeAfterDialog(sheets);
+    else sheets.remove();
   }
-  // Papiermaße in Punkt: 1 Punkt = 20 Twips
-  return invoke<boolean>("print_document", { width: setup.width / 20, height: setup.height / 20, name, target });
 }

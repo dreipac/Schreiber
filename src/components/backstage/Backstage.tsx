@@ -14,6 +14,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useAppTheme } from "../../lib/appTheme";
+import { isWindows } from "../../lib/platform";
 import { PAPERS, isLandscape, paperOf, type PageSetup } from "../../editor/page";
 import { documentNameOf } from "../../document/format";
 import type { RecentFile } from "../../document/recent";
@@ -241,7 +242,7 @@ function OptionsPage() {
           <div className="bs-setting-title">Rechtschreibung</div>
           <div className="bs-setting-sub">Falsch geschriebene Wörter werden unterstrichen; Vorschläge gibt es mit Rechtsklick.</div>
         </div>
-        <span className="bs-setting-value">Deutsch (Schweiz), Englisch</span>
+        <span className="bs-setting-value">{isWindows ? "Sprachen aus Windows" : "Deutsch (Schweiz), Englisch"}</span>
       </div>
     </Section>
   );
