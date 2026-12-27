@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { AUTO_COLOR, TEXT_COLORS } from "../../editor/colors";
+import { AUTO_COLOR, STANDARD_COLORS, THEME_COLORS } from "../../editor/colors";
+import { ColorPalette } from "./ColorPalette";
 import { useDropdown } from "./RibbonParts";
+import { useNativeColor } from "./useNativeColor";
 
 /** Die zuletzt gewählte Farbe bleibt am Knopf, auch wenn man den Reiter wechselt (in Word ist es anfangs Rot) */
 let lastColor = "FF0000";
@@ -20,10 +22,6 @@ interface FontColorButtonProps {
 export function FontColorButton({ current, disabled, onPick }: FontColorButtonProps) {
   const { open, trigger, toggle, close, render } = useDropdown();
   const [last, setLast] = useState(lastColor);
-  const custom = useRef<HTMLInputElement>(null);
-  const pickRef = useRef(onPick);
-  pickRef.current = onPick;
-
   const pick = (color: string | null) => {
     if (color !== null) {
       lastColor = color;
@@ -33,23 +31,9 @@ export function FontColorButton({ current, disabled, onPick }: FontColorButtonPr
     onPick(color);
   };
 
-  // Der Farbwähler des Systems meldet mit "change" die fertige Wahl ("input" käme bei jeder Bewegung)
-  useEffect(() => {
-    const input = custom.current;
-    if (!input) return;
-    const onChange = () => {
-      const color = input.value.slice(1).toUpperCase();
-      lastColor = color;
-      setLast(color);
-      pickRef.current(color);
-    };
-    input.addEventListener("change", onChange);
-    return () => input.removeEventListener("change", onChange);
-  }, []);
-
-  const swatch = (hex: string | null) => (hex ? { backgroundColor: `#${hex}` } : undefined);
-  const lastLabel = TEXT_COLORS.find((c) => c.hex === (last === AUTO_COLOR ? null : last))?.label ?? `#${last}`;
-  const [auto, ...colors] = TEXT_COLORS;
+  const { input, openPicker } = useNativeColor((color) => pick(color));
+  const known = [...THEME_COLORS.flat(), ...STANDARD_COLORS].find((c) => c.hex === last);
+  const lastLabel = last === AUTO_COLOR ? "Automatisch" : (known?.label ?? `#${last}`);
 
   return (
     <div className="rb-split">
@@ -62,19 +46,16 @@ export function FontColorButton({ current, disabled, onPick }: FontColorButtonPr
       <button ref={trigger} type="button" className={`rb-btn rb-split-arrow${open ? " active" : ""}`} aria-label="Schriftfarbe wählen" title="Schriftfarbe wählen" aria-haspopup="true" aria-expanded={open} disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={toggle}>
         <ChevronDown size={13} />
       </button>
-      <input ref={custom} className="rb-native-color" type="color" tabIndex={-1} aria-hidden="true" defaultValue="#ff0000" />
+      <input ref={input} className="rb-native-color" type="color" tabIndex={-1} aria-hidden="true" defaultValue="#ff0000" />
 
       {render(
-        <div className="rb-menu rb-colors">
+        <div className="rb-palette">
           <button type="button" className={`rb-menu-item${current === AUTO_COLOR ? " on" : ""}`} onClick={() => pick(AUTO_COLOR)}>
-            <span className="rb-swatch auto" />
-            <span>{auto.label}</span>
+            <i className="rb-tile auto" />
+            <span>Automatisch</span>
           </button>
-          <div className="rb-color-grid" role="group" aria-label="Farben">
-            {colors.map((c) => (
-              <button key={c.label} type="button" className={`rb-swatch${current === c.hex ? " on" : ""}`} style={swatch(c.hex)} aria-label={c.label} aria-pressed={current === c.hex} title={c.label} onClick={() => pick(c.hex)} />
-            ))}
-          </div>
+          <div className="rb-menu-sep" />
+          <ColorPalette current={current} onPick={pick} />
           <div className="rb-menu-sep" />
           <button type="button" className="rb-menu-item" onClick={() => pick(null)}>
             <span>Farbe der Formatvorlage</span>
@@ -84,10 +65,10 @@ export function FontColorButton({ current, disabled, onPick }: FontColorButtonPr
             className="rb-menu-item"
             onClick={() => {
               close();
-              custom.current?.click();
+              openPicker();
             }}
           >
-            <span>Andere Farbe …</span>
+            <span>Weitere Farben …</span>
           </button>
         </div>,
       )}

@@ -1,5 +1,5 @@
 import { ChevronDown, PaintBucket } from "lucide-react";
-import { STANDARD_COLORS, THEME_COLORS } from "../../editor/colors";
+import { ColorPalette } from "./ColorPalette";
 import { useDropdown } from "./RibbonParts";
 import { useNativeColor } from "./useNativeColor";
 
@@ -18,11 +18,6 @@ export function ShadingButton({ current, disabled, onPick }: ShadingButtonProps)
     close();
     onPick(color);
   };
-  const swatch = (c: { hex: string; label: string }) => (
-    <button key={c.label} type="button" className={`rb-tile${current === c.hex ? " on" : ""}`} style={{ backgroundColor: `#${c.hex}` }} aria-label={c.label} aria-pressed={current === c.hex} title={c.label} onClick={() => pick(c.hex)} />
-  );
-  const [base, ...tints] = THEME_COLORS;
-
   return (
     <>
       <button ref={trigger} type="button" className={`rb-big${open ? " open" : ""}`} aria-haspopup="true" aria-expanded={open} disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={toggle}>
@@ -37,11 +32,7 @@ export function ShadingButton({ current, disabled, onPick }: ShadingButtonProps)
       <input ref={input} className="rb-native-color" type="color" tabIndex={-1} aria-hidden="true" defaultValue="#d9d9d9" />
       {render(
         <div className="rb-palette">
-          <span className="rb-pop-title">Designfarben</span>
-          <div className="rb-tiles">{base.map(swatch)}</div>
-          <div className="rb-tiles tints">{tints.flat().map(swatch)}</div>
-          <span className="rb-pop-title">Standardfarben</span>
-          <div className="rb-tiles">{STANDARD_COLORS.map(swatch)}</div>
+          <ColorPalette current={current} onPick={pick} />
           <div className="rb-menu-sep" />
           <button type="button" className={`rb-menu-item${current === null ? " on" : ""}`} onClick={() => pick(null)}>
             <span>Keine Farbe</span>

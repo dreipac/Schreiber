@@ -411,21 +411,10 @@
   pointer-events: none;
 }
 
-/* das Feld "Automatisch" bleibt rund, statt die Zeile zu füllen */
-.rb-colors .rb-menu-item > .rb-swatch {
-  flex: none;
-}
-
-.rb-color-grid {
-  display: grid;
-  grid-template-columns: repeat(7, 28px);
-  gap: 4px 2px;
-  padding: 0.4rem 0.6rem;
-}
-
 /* Farbfelder: Zellenfarben, Schriftfarbe und Textfarbe der Formatvorlagen */
 /* "Automatisch": halb weiß, halb schwarz, wie das Papier und die Schrift darauf */
-.rb-swatch.auto {
+.rb-swatch.auto,
+.rb-tile.auto {
   background: linear-gradient(135deg, #ffffff 50%, #000000 50%);
 }
 
@@ -577,7 +566,7 @@
   white-space: nowrap;
 }
 
-/* ---------- Flächen "Rahmen" und "Schattierung" (Reiter Tabelle) ---------- */
+/* ---------- Flächen mit Farbfeldern und Linien ("Schriftfarbe", "Rahmen", "Schattierung") ---------- */
 .rb-big-icon {
   display: flex;
   flex-direction: column;
@@ -638,6 +627,11 @@
 
 .rb-palette > .rb-menu-item {
   width: 100%;
+}
+
+/* das Feld vor "Automatisch" behält seine Größe, statt die Zeile zu füllen */
+.rb-palette .rb-menu-item > .rb-tile {
+  flex: none;
 }
 
 .rb-borders {
