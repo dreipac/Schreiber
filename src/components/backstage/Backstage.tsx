@@ -37,6 +37,8 @@ export interface BackstageDocument {
   save: () => void;
   saveAs: (kind?: "document" | "word") => void;
   exportWord: () => void;
+  exportPdf: () => void;
+  print: () => void;
 }
 
 interface BackstageProps {
@@ -161,15 +163,14 @@ export function Backstage({ doc, setup, pages, onClose }: BackstageProps) {
           {page === "export" && (
             <Section title="Exportieren">
               <Option icon={FileDown} title="Kopie als Word-Dokument (.docx)" text="Legt eine Kopie ab; du arbeitest an der bisherigen Datei weiter." onClick={run(doc.exportWord)} />
-              <Option icon={FileText} title="Als PDF" text="Fertige Seiten zum Weitergeben und Drucken." soon />
+              <Option icon={FileText} title="Als PDF" text="Fertige Seiten zum Weitergeben und Drucken." onClick={run(doc.exportPdf)} />
               <Option icon={FileType} title="Als reiner Text (.txt)" text="Nur der Text, ohne Formatierung." soon />
             </Section>
           )}
 
           {page === "print" && (
             <Section title="Drucken">
-              <Option icon={Printer} title="Drucken" text="Schickt das Dokument an einen Drucker." shortcut="Strg+P" soon />
-              <Option icon={FileText} title="Seitenansicht" text="Zeigt, wie die Seiten gedruckt aussehen." soon />
+              <Option icon={Printer} title="Drucken" text="Öffnet den Druckdialog. Gedruckt werden die Seiten so, wie sie im Editor stehen." shortcut="Strg+P" onClick={run(doc.print)} />
             </Section>
           )}
 

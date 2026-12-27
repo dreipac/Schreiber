@@ -1,0 +1,107 @@
+/**
+ * Drucken und PDF: Gedruckt wird genau das, was der Editor zeigt. Für jede Seite entsteht ein Blatt in Papiergröße, das
+ * wie ein Fenster auf eine Kopie der Seitenfläche blickt (um die Höhe der Seiten davor nach oben geschoben). Die WebView
+ * bricht nach jedem Blatt um und gibt Text als Text aus, nicht als Bild.
+ */
+import { invoke } from "@tauri-apps/api/core";
+import { inTauri } from "./files";
+import { layoutScale, twipsToPx, PAGE_GAP_PX, type PageSetup } from "../editor/page";
+import "./print.css";
+
+/** Was von der Oberfläche nicht aufs Papier gehört */
+const UI_ONLY = ".pages-shapes-ui, .img-handle, .img-crop, .column-resize-handle, .rb-pop, .hf-ph";
+/** Zustände der Bearbeitung, die man sonst sähe */
+const STATES = ["selected", "selectedCell", "ProseMirror-selectednode", "ProseMirror-selectedcell", "cropping", "open", "active", "hf-editing", "search-hit", "search-current"];
+/** Was die Blätter vom Platz der Seitenfläche in der Oberfläche erben, damit die Zeilen gleich umbrechen */
+const INHERITED = ["font-family", "font-size", "font-weight", "line-height", "letter-spacing", "word-spacing", "color", "text-rendering", "font-kerning", "font-variant-ligatures"];
+
+interface Block {
+  top: number;
+  bottom: number;
+  height: string;
+}
+
+function clean(copy: HTMLElement) {
+  copy.querySelectorAll(UI_ONLY).forEach((el) => el.remove());
+  for (const el of [copy, ...copy.querySelectorAll<HTMLElement>("*")]) {
+    el.classList.remove(...STATES);
+    el.removeAttribute("contenteditable");
+    el.removeAttribute("data-shape-selected");
+    el.removeAttribute("id");
+  }
+  copy.querySelectorAll(".doc").forEach((doc) => doc.setAttribute("spellcheck", "false"));
+}
+
+/** Absätze und Überschriften direkt im Text, mit ihrer Lage auf der Seitenfläche */
+function measure(wrap: HTMLElement): (Block | null)[] {
+  const scale = layoutScale(wrap);
+  const origin = wrap.getBoundingClientRect().top;
+  return Array.from(wrap.querySelector(":scope > div > .doc")?.children ?? [], (el) => {
+    if (!/^(P|H1|H2|H3)$/.test(el.tagName)) return null;
+    const rect = el.getBoundingClientRect();
+    return { top: (rect.top - origin) / scale, bottom: (rect.bottom - origin) / scale, height: getComputedStyle(el).height };
+  });
+}
+
+/**
+ * Leert in der Kopie, was nicht auf dieses Blatt reicht: Die Höhe bleibt, damit alles andere am Platz bleibt, aber die
+ * WebView muss nicht für jede Seite den ganzen Text setzen.
+ */
+function prune(copy: HTMLElement, blocks: (Block | null)[], from: number, to: number) {
+  const children = copy.querySelector(":scope > div > .doc")?.children;
+  blocks.forEach((block, i) => {
+    // Spielraum für Unterlängen und Zeichen, die über ihre Zeile ragen
+    if (!block || (block.bottom > from - 100 && block.top < to + 100)) return;
+    const el = children?.[i] as HTMLElement | undefined;
+    if (!el) return;
+    el.style.height = block.height;
+    el.replaceChildren();
+  });
+}
+
+/** Die Blätter zum Drucken, fertig gesetzt im Dokument; nach dem Drucken mit `remove()` wieder entfernen */
+export async function buildPrintPages(wrap: HTMLElement, setup: PageSetup, pages: number): Promise<HTMLElement> {
+  const width = twipsToPx(setup.width);
+  const height = twipsToPx(setup.height);
+  const stride = height + PAGE_GAP_PX;
+  const blocks = measure(wrap);
+
+  const root = document.createElement("div");
+  root.className = "print-root";
+  root.setAttribute("aria-hidden", "true");
+  const inherited = getComputedStyle(wrap.parentElement ?? wrap);
+  for (const property of INHERITED) root.style.setProperty(property, inherited.getPropertyValue(property));
+
+  for (let i = 0; i < pages; i++) {
+    const page = document.createElement("div");
+    page.className = "print-page";
+    page.style.width = `${width}px`;
+    // Eine Spur niedriger als das Papier: sonst rutscht durch Rundung ein leeres Blatt hinter jede Seite
+    page.style.height = `${Math.floor(height) - 1}px`;
+    const copy = wrap.cloneNode(true) as HTMLElement;
+    copy.style.transform = `translateY(${-i * stride}px)`;
+    prune(copy, blocks, i * stride, i * stride + height);
+    clean(copy);
+    page.append(copy);
+    root.append(page);
+  }
+
+  document.body.append(root);
+  await document.fonts.ready;
+  await Promise.all(Array.from(root.querySelectorAll("img"), (img) => img.decode().catch(() => undefined)));
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  return root;
+}
+
+/**
+ * Druckt die Blätter: über den Druckdialog, oder mit `target` direkt als PDF dorthin. Gibt `false` zurück, wenn der
+ * Dialog abgebrochen wird. Im Browser gibt es nur dessen Druckdialog.
+ */
+export async function sendToPrinter(setup: PageSetup, name: string, target: string | null): Promise<boolean> {
+  if (!inTauri) {
+    window.print();
+    return true;
+  }
+  // Papiermaße in Punkt: 1 Punkt = 20 Twips
+  return invoke<boolean>("print_document", { width: setup.width / 20, height: setup.height / 20, name, target });
+}

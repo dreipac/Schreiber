@@ -31,6 +31,7 @@ function useMaximized() {
 
 export default function App() {
   const maximized = useMaximized();
+  const appRef = useRef<HTMLDivElement>(null);
   const [setup, setSetup] = useState<PageSetup>(DEFAULT_PAGE_SETUP);
   const [pages, setPages] = useState(1);
   const [styles, setStyles] = useState<DocStyles>(DEFAULT_STYLES);
@@ -51,7 +52,16 @@ export default function App() {
   const stylesRef = useRef(styles);
   stylesRef.current = styles;
   const editor = useDocumentEditor({ setup: layoutSetup, onPages: setPages, onError: (message) => reportError.current(message), getStyles: () => stylesRef.current });
-  const doc = useDocumentFile({ editor, setup, setSetup, headerFooter, setHeaderFooter, styles, setStyles });
+  // Zum Drucken: Kopf- und Fußzeile schließen, damit die Seiten so dastehen, wie sie gelten
+  const printState = useRef({ setup: layoutSetup, pages, exit: () => {} });
+  const preparePrint = useCallback(async () => {
+    printState.current.exit();
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const wrap = appRef.current?.querySelector<HTMLElement>(".pages-wrap");
+    if (!wrap) throw new Error("Die Seiten sind nicht bereit.");
+    return { wrap, setup: printState.current.setup, pages: printState.current.pages };
+  }, []);
+  const doc = useDocumentFile({ editor, setup, setSetup, headerFooter, setHeaderFooter, styles, setStyles, preparePrint });
   reportError.current = (message) => void doc.fail("Bild einfügen", message);
 
   // Neue Formatvorlagen ändern Größen und Zeilenhöhen: die Seiten werden danach neu gerechnet
@@ -75,6 +85,7 @@ export default function App() {
     // Ohne Scrollen: Die Schreibmarke steht irgendwo im Text, die Ansicht soll bleiben, wo sie ist
     editor?.commands.focus(null, { scrollIntoView: false });
   }, [editor]);
+  printState.current = { setup: layoutSetup, pages, exit: hfEdit ? exitEdit : () => {} };
   const hfEditor = useHeaderFooterEditor({
     editing: hfEdit,
     content: hfEdit ? (pairOfPage(headerFooter, hfEdit.page)[hfEdit.part]?.[hfEdit.zone] ?? null) : null,
@@ -134,7 +145,6 @@ export default function App() {
     });
   }, []);
   const [fileOpen, setFileOpen] = useState(false);
-  const appRef = useRef<HTMLDivElement>(null);
 
   // Zoom der Ansicht (Statusleiste oder Strg + Mausrad). Die Mitte der sichtbaren Fläche bleibt beim Zoomen an ihrer Stelle.
   const [zoom, setZoomState] = useState(1);

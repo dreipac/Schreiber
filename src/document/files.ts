@@ -9,11 +9,12 @@ import { FILE_EXTENSION } from "./format";
  */
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-export type FileKind = "document" | "word";
+export type FileKind = "document" | "word" | "pdf";
 
 const FILTERS: Record<FileKind, { name: string; extensions: string[] }> = {
   document: { name: "Schreiber-Dokument", extensions: [FILE_EXTENSION] },
   word: { name: "Word-Dokument", extensions: ["docx"] },
+  pdf: { name: "PDF", extensions: ["pdf"] },
 };
 
 export interface OpenedFile {

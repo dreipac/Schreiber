@@ -1,0 +1,62 @@
+/* Die Blätter zum Drucken (print.ts): am Bildschirm außer Sicht, aber gesetzt */
+.print-root {
+  position: absolute;
+  top: 0;
+  left: -100000px;
+}
+
+/* "auto" statt "hidden": Nur in ein Fenster zum Rollen greift WebKit beim Drucken nicht ein. Sonst rückt es die hohen Zeilen
+ * mit den Platzhaltern (Pagination.ts) auf das nächste Blatt, und alles dahinter verrutscht. */
+.print-page {
+  position: relative;
+  overflow: auto;
+  break-after: page;
+}
+
+.print-page::-webkit-scrollbar {
+  display: none;
+}
+
+.print-page:last-child {
+  break-after: auto;
+}
+
+/* doppelt genannt, damit es auch die Regeln des hellen und dunklen Schemas übertrumpft */
+:root .print-root.print-root .pages-wrap {
+  /* Auch ein Inline-Block ist für WebKit ein Stück, in dem es nicht umbricht */
+  display: inline-block;
+  position: relative;
+  vertical-align: top;
+  margin: 0;
+  --page-edge: transparent;
+  --canvas: #ffffff;
+}
+
+/* Gitternetzlinien sind eine Hilfe am Bildschirm */
+.print-root .doc {
+  --gridline: 0 none;
+}
+
+.print-root * {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+  caret-color: transparent;
+}
+
+@media print {
+  :root,
+  :root body {
+    height: auto !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  body:has(> .print-root) > :not(.print-root) {
+    display: none !important;
+  }
+
+  .print-root {
+    position: static;
+  }
+}

@@ -1,3 +1,5 @@
+mod desktop;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -47,6 +49,14 @@ fn data_dir(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
     let dir = app.path().app_data_dir().map_err(|e| format!("Kein Ordner für die Daten der Anwendung: {e}"))?.join(name);
     fs::create_dir_all(&dir).map_err(|e| format!("Der Ordner {} konnte nicht angelegt werden: {e}", dir.display()))?;
     Ok(dir)
+}
+
+/// Die Datei, mit der Schreiber gestartet wurde (Doppelklick im Dateimanager, "Öffnen mit")
+#[tauri::command]
+fn startup_file() -> Option<String> {
+    let arg = std::env::args_os().nth(1)?;
+    let path = std::path::absolute(PathBuf::from(arg)).ok()?;
+    path.is_file().then(|| path.to_string_lossy().into_owned())
 }
 
 fn now_millis() -> u128 {
@@ -172,7 +182,24 @@ fn decode_path(encoded: &str) -> String {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![read_file, write_file, backup_file, recovery_write, recovery_clear, recovery_orphans, recovery_remove])
+        .setup(|app| {
+            if let Some(window) = app.get_webview_window("main") {
+                desktop::enable_spell_checking(&window)?;
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            read_file,
+            write_file,
+            backup_file,
+            recovery_write,
+            recovery_clear,
+            recovery_orphans,
+            recovery_remove,
+            startup_file,
+            desktop::dictionaries,
+            desktop::print_document
+        ])
         .run(tauri::generate_context!())
         .expect("Schreiber konnte nicht gestartet werden");
 }

@@ -8,6 +8,7 @@ import { DEFAULT_STYLES, sameStyles, type DocStyles } from "../editor/styles";
 import { askSavePath, backupFile, decodeText, encodeText, inTauri, openFile, readFileAt, writeFileBytes, type FileKind, type OpenedFile } from "./files";
 import { DocumentFormatError, documentNameOf, parseDocument, serializeDocument, type DocumentData } from "./format";
 import { loadRecent, storeRecent, withRecent, withoutRecent, type RecentFile } from "./recent";
+import { buildPrintPages, sendToPrinter } from "./print";
 import { clearRecovery, orphanedRecoveries, removeRecovery, writeRecovery, type WordOrigin } from "./recovery";
 import { copyPathOf, isWordPath, withExtension } from "./saving";
 
@@ -29,6 +30,8 @@ interface Options {
   setHeaderFooter: (headerFooter: HeaderFooter) => void;
   styles: DocStyles;
   setStyles: (styles: DocStyles) => void;
+  /** Macht die Ansicht druckbereit und nennt die Seitenfläche, ihr Papier und die Zahl der Seiten */
+  preparePrint: () => Promise<{ wrap: HTMLElement; setup: PageSetup; pages: number }>;
 }
 
 const samePage = (a: PageSetup, b: PageSetup) =>
@@ -52,7 +55,7 @@ async function fileBytes(target: string, data: DocumentData): Promise<Uint8Array
  * ersten Überschreiben eines Originals wird es gesichert. Wer ungespeicherte Änderungen verwerfen würde, wird vorher
  * gefragt; bis dahin sichert das Programm den Stand selbst (recovery.ts).
  */
-export function useDocumentFile({ editor, setup, setSetup, headerFooter, setHeaderFooter, styles, setStyles }: Options) {
+export function useDocumentFile({ editor, setup, setSetup, headerFooter, setHeaderFooter, styles, setStyles, preparePrint }: Options) {
   const [path, setPath] = useState<string | null>(null);
   const [name, setName] = useState(UNTITLED);
   /** Die Word-Datei, aus der das Dokument stammt */
@@ -384,6 +387,51 @@ export function useDocumentFile({ editor, setup, setSetup, headerFooter, setHead
     }
   }, [editor, saveTo, snapshotData, notify, fail]);
 
+  // ---- Drucken und PDF
+
+  const printWith = useCallback(
+    async (target: string | null) => {
+      const { wrap, setup, pages } = await preparePrint();
+      const sheets = await buildPrintPages(wrap, setup, pages);
+      try {
+        return await sendToPrinter(setup, current.current.name, target);
+      } finally {
+        sheets.remove();
+      }
+    },
+    [preparePrint],
+  );
+
+  const print = useCallback(async () => {
+    if (!editor || busy.current) return;
+    busy.current = true;
+    try {
+      await printWith(null);
+    } catch (e) {
+      await fail("Drucken nicht möglich", e);
+    } finally {
+      busy.current = false;
+    }
+  }, [editor, printWith, fail]);
+
+  const exportPdf = useCallback(async () => {
+    if (!editor || busy.current) return;
+    busy.current = true;
+    try {
+      const { path, word, name } = current.current;
+      const target = await askSavePath(withExtension(path ?? word?.path ?? name, "pdf"), ["pdf"]);
+      if (!target) return;
+      notify("PDF wird erstellt …");
+      await printWith(target);
+      notify(`Als PDF gespeichert: ${fileNameOf(target)}`);
+    } catch (e) {
+      setStatus(null);
+      await fail("PDF nicht möglich", e);
+    } finally {
+      busy.current = false;
+    }
+  }, [editor, printWith, notify, fail]);
+
   // ---- Automatisches Sichern und Wiederherstellen
 
   const secure = useCallback(async () => {
@@ -472,12 +520,13 @@ export function useDocumentFile({ editor, setup, setSetup, headerFooter, setHead
         if (!questionRef.current) fn();
       };
       if (key === "s") run(() => void (e.shiftKey ? saveAs() : save()));
+      else if (key === "p" && !e.shiftKey) run(() => void print());
       else if (key === "o" && !e.shiftKey) run(() => void openDocument());
       else if (key === "n" && !e.shiftKey) run(() => void newDocument());
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [save, saveAs, openDocument, newDocument]);
+  }, [save, saveAs, openDocument, newDocument, print]);
 
   // Fenster schließen: bei ungespeicherten Änderungen nachfragen
   const confirmLeaveRef = useRef(confirmLeave);
@@ -499,5 +548,5 @@ export function useDocumentFile({ editor, setup, setSetup, headerFooter, setHead
     return () => void unlisten.then((off) => off());
   }, []);
 
-  return { name, path, word, dirty, status, recent, question, answer, newDocument, openDocument, openRecent, save, saveAs, exportWord, fail };
+  return { name, path, word, dirty, status, recent, question, answer, newDocument, openDocument, openRecent, save, saveAs, exportWord, exportPdf, print, fail };
 }
