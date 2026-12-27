@@ -7,7 +7,7 @@ import { StatusBar } from "./components/statusbar/StatusBar";
 import { ConfirmDialog } from "./components/ui/ConfirmDialog";
 import { useDocumentFile } from "./document/useDocumentFile";
 import { EditorSurface } from "./editor/EditorSurface";
-import { EMPTY_HEADER_FOOTER, HEADER_DISTANCE_TWIPS, PAGE_NUMBER_PRESETS, hasContent, type HeaderFooter, type HeaderFooterPart } from "./editor/headerFooter";
+import { EMPTY_HEADER_FOOTER, HEADER_DISTANCE_TWIPS, PAGE_NUMBER_PRESETS, ZONES, hasContent, normalizePart, zones, type HeaderFooter, type HeaderFooterPart, type PartContent, type Zone } from "./editor/headerFooter";
 import { DEFAULT_PAGE_SETUP, type PageSetup } from "./editor/page";
 import { DEFAULT_STYLES, type DocStyles } from "./editor/styles";
 import { useDocumentEditor } from "./editor/useDocumentEditor";
@@ -34,7 +34,7 @@ export default function App() {
   const [pages, setPages] = useState(1);
   const [styles, setStyles] = useState<DocStyles>(DEFAULT_STYLES);
   const [headerFooter, setHeaderFooter] = useState<HeaderFooter>(EMPTY_HEADER_FOOTER);
-  const [hfEdit, setHfEdit] = useState<{ part: HeaderFooterPart; page: number } | null>(null);
+  const [hfEdit, setHfEdit] = useState<{ part: HeaderFooterPart; zone: Zone; page: number } | null>(null);
   const [heights, setHeights] = useState({ header: 0, footer: 0 });
 
   // Eine hohe Kopf- oder Fußzeile schiebt den Text nach innen, wie in Word: Der Text beginnt erst unter der Kopfzeile
@@ -63,15 +63,16 @@ export default function App() {
   const exitEdit = useCallback(() => {
     setHfEdit(null);
     // Ein Teil ohne Inhalt gilt als nicht vorhanden (und schiebt den Text nicht)
-    setHeaderFooter((hf) => ({ header: hasContent(hf.header) ? hf.header : null, footer: hasContent(hf.footer) ? hf.footer : null }));
+    setHeaderFooter((hf) => ({ header: normalizePart(hf.header), footer: normalizePart(hf.footer) }));
     editor?.commands.focus();
   }, [editor]);
   const hfEditor = useHeaderFooterEditor({
     editing: hfEdit,
-    content: hfEdit ? headerFooter[hfEdit.part] : null,
+    content: hfEdit ? (headerFooter[hfEdit.part]?.[hfEdit.zone] ?? null) : null,
     pages,
-    onChange: (part, content) => setHeaderFooter((hf) => ({ ...hf, [part]: content })),
+    onChange: (part, zone, content) => setHeaderFooter((hf) => ({ ...hf, [part]: { ...(hf[part] ?? zones({})), [zone]: content } as PartContent })),
     onExit: exitEdit,
+    onMove: (direction) => setHfEdit((at) => (at ? { ...at, zone: ZONES[(ZONES.indexOf(at.zone) + direction + ZONES.length) % ZONES.length] } : at)),
   });
 
   // Der Text ist gesperrt, solange Kopf- oder Fußzeile bearbeitet wird
@@ -84,7 +85,7 @@ export default function App() {
       editing: hfEdit,
       hasHeader: hasContent(headerFooter.header),
       hasFooter: hasContent(headerFooter.footer),
-      edit: (part: HeaderFooterPart) => setHfEdit({ part, page: 0 }),
+      edit: (part: HeaderFooterPart, zone: Zone = "left") => setHfEdit({ part, zone, page: 0 }),
       close: exitEdit,
       remove: (part: HeaderFooterPart) => setHeaderFooter((hf) => ({ ...hf, [part]: null })),
       applyPreset: (id: string) => {
@@ -111,7 +112,7 @@ export default function App() {
     <div ref={appRef} className={`app${maximized ? " maximized" : ""}`}>
       <TitleBar title={doc.name} modified={doc.dirty} />
       <Ribbon
-        editor={hfEdit ? hfEditor : editor}
+        editor={editor}
         setup={setup}
         onSetup={setSetup}
         onOpenFile={() => setFileOpen(true)}
@@ -129,7 +130,8 @@ export default function App() {
         headerFooter={headerFooter}
         styles={styles}
         editing={hfEdit}
-        onEditPart={(part, page) => setHfEdit({ part, page })}
+        onEditPart={(part, page, zone) => setHfEdit({ part, zone, page })}
+        onEditZone={(part, zone, page) => setHfEdit({ part, zone, page })}
         onExitEdit={exitEdit}
         onHeights={onHeights}
       />

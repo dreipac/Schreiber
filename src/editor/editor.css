@@ -483,39 +483,83 @@
   right: 0;
 }
 
+/* Drei Platzhalter nebeneinander: links, Mitte, rechts. Ein leerer bleibt weiß und zeigt nichts (nur beim Bearbeiten
+ * einen Hinweis, der nicht gedruckt wird). */
 .hf-part {
   position: absolute;
   box-sizing: border-box;
+  display: flex;
 }
 
-.hf-part.active {
+.hf-zone {
+  flex: 1 1 0;
+  min-width: 0;
+  /* Dieselbe Grundschrift wie der Text darin, damit ein Hinweis und ein Text gleich hoch stehen */
+  font-family: var(--st-p-family, "Calibri", sans-serif);
+  font-size: var(--st-p-size, 11pt);
+  line-height: var(--lhf, 1.2207);
+}
+
+.hf-zone.left,
+.hf-zone.left p {
+  text-align: left !important;
+}
+
+.hf-zone.center,
+.hf-zone.center p {
+  text-align: center !important;
+}
+
+.hf-zone.right,
+.hf-zone.right p {
+  text-align: right !important;
+}
+
+/* Bearbeiten: Die Zeile ist anklickbar, unter (Kopfzeile) bzw. über (Fußzeile) ihr steht eine gestrichelte graue Linie */
+.hf-part.open {
   pointer-events: auto;
-  outline: 1px dashed var(--accent);
-  outline-offset: 3px;
 }
 
-.hf-tag {
+.hf-part.open::after {
+  content: "";
   position: absolute;
   left: 0;
-  padding: 0 0.45rem;
-  border-radius: var(--radius-sm);
-  background-color: var(--accent);
-  color: white;
+  right: 0;
+  border-top: 1px dashed #9aa0a6;
+  pointer-events: none;
+}
+
+.hf-part.header.open::after {
+  top: calc(100% + 6px);
+}
+
+.hf-part.footer.open::after {
+  bottom: calc(100% + 6px);
+}
+
+.hf-zone.empty {
+  cursor: text;
+}
+
+.hf-ph {
+  display: inline-block;
+  padding: 0 0.35rem;
+  border-radius: 3px;
+  color: #9aa0a6;
   font-family: system-ui, sans-serif;
-  font-size: 0.68rem;
-  line-height: 17px;
-  transform: translateY(-100%);
-  top: -4px;
+  font-size: 0.75rem;
+  line-height: inherit;
   user-select: none;
 }
 
-.hf-part.footer .hf-tag {
-  top: auto;
-  bottom: auto;
-  transform: none;
-  margin-top: 0;
-  top: 100%;
-  margin-top: 4px;
+.hf-zone.empty:hover .hf-ph {
+  background-color: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
+.hf-zone.active {
+  border-radius: 3px;
+  background-color: rgba(0, 0, 0, 0.04);
 }
 
 .doc.hf-text {
@@ -534,7 +578,7 @@
   user-select: none;
 }
 
-.hf-part.active .hf-text .hf-field {
+.hf-part.open .hf-text .hf-field {
   border-radius: 3px;
   background-color: color-mix(in srgb, var(--accent) 18%, transparent);
 }

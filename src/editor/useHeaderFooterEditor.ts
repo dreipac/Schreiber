@@ -7,28 +7,31 @@ import TextAlign from "@tiptap/extension-text-align";
 import { TextFormat } from "./extensions/TextFormat";
 import { ParagraphMark } from "./extensions/ParagraphMark";
 import { editablePageFields } from "./extensions/PageFields";
-import { EMPTY_PART, type HeaderFooterPart } from "./headerFooter";
+import { EMPTY_PART, type HeaderFooterPart, type Zone } from "./headerFooter";
 
 interface Options {
-  /** Welcher Teil gerade bearbeitet wird (null: keiner) */
-  editing: { part: HeaderFooterPart; page: number } | null;
-  /** Der gespeicherte Inhalt dieses Teils */
+  /** Welcher Platzhalter welches Teils gerade bearbeitet wird (null: keiner) */
+  editing: { part: HeaderFooterPart; zone: Zone; page: number } | null;
+  /** Der gespeicherte Inhalt dieses Platzhalters */
   content: JSONContent | null;
   /** Anzahl der Seiten, für das Feld "Seitenanzahl" */
   pages: number;
   /** Jede Änderung des Inhalts */
-  onChange: (part: HeaderFooterPart, content: JSONContent) => void;
+  onChange: (part: HeaderFooterPart, zone: Zone, content: JSONContent) => void;
   /** Esc im Text */
   onExit: () => void;
+  /** Tab und Umschalt+Tab: zum nächsten bzw. vorigen Platzhalter */
+  onMove: (direction: 1 | -1) => void;
 }
 
 /**
- * Der Editor für Kopf- und Fußzeile: wenige Absätze mit Text, Schrift und Ausrichtung sowie den Feldern für die
- * Seitenzahl. Es gibt einen einzigen; er bekommt beim Öffnen den Inhalt des gewählten Teils.
+ * Der Editor für Kopf- und Fußzeile: wenige Absätze mit Text und Schrift sowie den Feldern für die Seitenzahl. Die
+ * Ausrichtung ergibt sich aus dem Platzhalter (links, Mitte, rechts). Es gibt einen einzigen Editor; er bekommt beim
+ * Öffnen den Inhalt des gewählten Platzhalters.
  */
-export function useHeaderFooterEditor({ editing, content, pages, onChange, onExit }: Options): Editor | null {
-  const live = useRef({ editing, content, pages, onChange, onExit });
-  live.current = { editing, content, pages, onChange, onExit };
+export function useHeaderFooterEditor({ editing, content, pages, onChange, onExit, onMove }: Options): Editor | null {
+  const live = useRef({ editing, content, pages, onChange, onExit, onMove });
+  live.current = { editing, content, pages, onChange, onExit, onMove };
 
   const editor = useEditor({
     extensions: [
@@ -61,19 +64,25 @@ export function useHeaderFooterEditor({ editing, content, pages, onChange, onExi
     editorProps: {
       attributes: { class: "doc hf-text", lang: "de", spellcheck: "true" },
       handleKeyDown: (_view, event) => {
-        if (event.key !== "Escape") return false;
-        live.current.onExit();
-        return true;
+        if (event.key === "Escape") {
+          live.current.onExit();
+          return true;
+        }
+        if (event.key === "Tab" && !event.ctrlKey && !event.altKey && !event.metaKey) {
+          live.current.onMove(event.shiftKey ? -1 : 1);
+          return true;
+        }
+        return false;
       },
     },
     onUpdate: ({ editor }) => {
-      const part = live.current.editing?.part;
-      if (part) live.current.onChange(part, editor.getJSON());
+      const at = live.current.editing;
+      if (at) live.current.onChange(at.part, at.zone, editor.getJSON());
     },
   });
 
   // Beim Öffnen eines Teils den Inhalt laden und ans Ende springen
-  const key = editing ? `${editing.part}-${editing.page}` : null;
+  const key = editing ? `${editing.part}-${editing.zone}-${editing.page}` : null;
   useEffect(() => {
     if (!editor || !key) return;
     editor.commands.setContent(live.current.content ?? EMPTY_PART, { emitUpdate: false });

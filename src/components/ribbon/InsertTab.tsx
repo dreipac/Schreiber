@@ -93,9 +93,9 @@ export function InsertTab({ editor, setup, onError, hf }: { editor: Editor | nul
     </RibbonGroup>
     <RibbonGroup label="Kopf- und Fußzeile">
       <div className="rb-row rb-row-big">
-        <RibbonBigButton icon={PanelTop} label="Kopfzeile" disabled={!editor} onClick={() => hf.edit("header")} />
-        <RibbonBigButton icon={PanelBottom} label="Fußzeile" disabled={!editor} onClick={() => hf.edit("footer")} />
-        <RibbonBigDropdown icon={Hash} label="Seitenzahl" disabled={!editor}>
+        <RibbonBigButton icon={PanelTop} label="Kopfzeile" disabled={!editor && !hf.editing} onClick={() => hf.edit("header")} />
+        <RibbonBigButton icon={PanelBottom} label="Fußzeile" disabled={!editor && !hf.editing} onClick={() => hf.edit("footer")} />
+        <RibbonBigDropdown icon={Hash} label="Seitenzahl" disabled={!editor && !hf.editing}>
           {(close) => (
             <div className="rb-menu">
               {PAGE_NUMBER_PRESETS.map((p) => (

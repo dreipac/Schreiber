@@ -1,16 +1,16 @@
 import type { Editor } from "@tiptap/react";
 import { ArrowDownToLine, ArrowUpToLine, Files, Hash, X } from "lucide-react";
-import type { HeaderFooterPart } from "../../editor/headerFooter";
+import type { HeaderFooterPart, Zone } from "../../editor/headerFooter";
 import { RibbonBigButton, RibbonGroup, RibbonRow, RibbonTextButton } from "./RibbonParts";
 
 /** Was die Menüband-Reiter mit Kopf- und Fußzeile tun können */
 export interface HeaderFooterActions {
   /** Welcher Teil gerade bearbeitet wird */
-  editing: { part: HeaderFooterPart; page: number } | null;
+  editing: { part: HeaderFooterPart; zone: Zone; page: number } | null;
   hasHeader: boolean;
   hasFooter: boolean;
   /** Teil zum Bearbeiten öffnen (auf Seite 1) */
-  edit: (part: HeaderFooterPart) => void;
+  edit: (part: HeaderFooterPart, zone?: Zone) => void;
   /** Bearbeiten beenden, zurück zum Text */
   close: () => void;
   /** Teil leeren und entfernen */

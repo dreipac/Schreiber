@@ -1,7 +1,7 @@
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import type { JSONContent } from "@tiptap/react";
-import type { HeaderFooter } from "../editor/headerFooter";
+import { zones, type HeaderFooter, type PartContent } from "../editor/headerFooter";
 import { DEFAULT_PAGE_SETUP } from "../editor/page";
 import { DEFAULT_STYLES, type DocStyles } from "../editor/styles";
 import { buildDocx } from "./docx";
@@ -256,7 +256,7 @@ describe("Word-Export", () => {
       };
       return { names, header: await read(/word\/header\d*\.xml$/), footer: await read(/word\/footer\d*\.xml$/), document: await read(/word\/document\.xml$/), styles: await read(/word\/styles\.xml$/) };
     };
-    const footer = { type: "doc", content: [{ type: "paragraph", attrs: { textAlign: "center" }, content: [{ type: "text", text: "Seite " }, { type: "pageNumber" }, { type: "text", text: " von " }, { type: "pageCount" }] }] };
+    const footer: PartContent = zones({ center: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Seite " }, { type: "pageNumber" }, { type: "text", text: " von " }, { type: "pageCount" }] }] } });
 
     it("schreibt ohne Kopf- und Fußzeile keine Teile", async () => {
       const r = await withHf({ header: null, footer: null });
@@ -269,15 +269,27 @@ describe("Word-Export", () => {
       expect(r.footer).toContain("PAGE");
       expect(r.footer).toContain("NUMPAGES");
       expect(r.footer).toContain('<w:pStyle w:val="Footer"/>');
-      expect(r.footer).toContain('<w:jc w:val="center"/>');
+      // Mitte: ein Tabulator davor; Tabulatoren in der Mitte und am rechten Rand
+      expect(r.footer).toMatch(/<w:tab\/>[\s\S]*Seite /);
+      expect(r.footer).toContain('w:val="center"');
+      expect(r.footer).toContain('w:val="right"');
       expect(r.footer).toContain("Seite ");
       expect(r.document).toMatch(/<w:footerReference[^>]*w:type="default"/);
       expect(r.styles).toMatch(/w:styleId="Footer"[\s\S]*?w:after="0"/);
     });
 
     it("lässt eine Zeile ohne Text und Felder weg", async () => {
-      const r = await withHf({ header: { type: "doc", content: [{ type: "paragraph" }] }, footer: null });
+      const r = await withHf({ header: zones({ left: { type: "doc", content: [{ type: "paragraph" }] } }), footer: null });
       expect(r.header).toBe("");
+    });
+
+    it("setzt links, Mitte und rechts durch Tabulatoren auseinander", async () => {
+      const t = (s: string) => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: s }] }] });
+      const r = await withHf({ header: zones({ left: t("L"), right: t("R") }), footer: null });
+      // L, Tabulator (Mitte, leer), Tabulator (rechts), R
+      expect(r.header.replace(/<w:tab\/>/g, "|").replace(/<[^>]+>/g, "")).toBe("L||R");
+      const only = await withHf({ header: zones({ right: t("R") }), footer: null });
+      expect(only.header.replace(/<w:tab\/>/g, "|").replace(/<[^>]+>/g, "")).toBe("||R");
     });
 
     it("hält Kopf- und Fußzeile 1,27 cm vom Rand", async () => {

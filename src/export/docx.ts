@@ -1,7 +1,7 @@
 import type { JSONContent } from "@tiptap/react";
 import type * as Docx from "docx";
 import { findFont } from "../editor/fonts";
-import { EMPTY_HEADER_FOOTER, HEADER_DISTANCE_TWIPS, hasContent, type HeaderFooter } from "../editor/headerFooter";
+import { EMPTY_HEADER_FOOTER, HEADER_DISTANCE_TWIPS, ZONES, hasContent, type HeaderFooter, type PartContent } from "../editor/headerFooter";
 import type { PageSetup } from "../editor/page";
 import { DEFAULT_STYLES, type DocStyles, type StyleDef } from "../editor/styles";
 
@@ -485,18 +485,52 @@ function tocBlocks(ctx: Ctx, node: JSONContent): Block[] {
 
 // --- Kopf- und Fußzeile -------------------------------------------------------------------------
 
-/** Absätze einer Kopf- oder Fußzeile: Vorlage "Header"/"Footer" (einfacher Zeilenabstand, kein Abstand danach) */
-function headerFooterParagraphs(ctx: Ctx, part: JSONContent, style: "Header" | "Footer"): Docx.Paragraph[] {
+/**
+ * Absätze einer Kopf- oder Fußzeile: Vorlage "Header"/"Footer" (einfacher Zeilenabstand, kein Abstand danach). Die drei
+ * Platzhalter stehen wie in Word in einem Absatz je Zeile, getrennt durch Tabulatoren: einer in der Mitte, einer am
+ * rechten Rand des Textes. Ein leerer Platzhalter davor bekommt seinen Tabulator trotzdem, damit der Text an seinem Ort
+ * bleibt.
+ */
+function headerFooterParagraphs(ctx: Ctx, part: PartContent, style: "Header" | "Footer"): Docx.Paragraph[] {
+  const { d } = ctx;
+  const lines = Math.max(1, ...ZONES.map((z) => part[z]?.content?.length ?? 0));
+  const width = ctx.contentWidth;
+  const out: Docx.Paragraph[] = [];
   const before = ctx.inCell;
   ctx.inCell = true;
   try {
-    return (part.content ?? []).map((node) => {
-      if (node.type !== "paragraph") throw new Error(`Der Inhalt „${node.type}“ in Kopf- oder Fußzeile kann noch nicht nach Word exportiert werden.`);
-      return new ctx.d.Paragraph({ ...paragraphOptions(ctx, node), style });
-    });
+    for (let i = 0; i < lines; i++) {
+      const nodes = ZONES.map((z) => part[z]?.content?.[i]);
+      for (const n of nodes) if (n && n.type !== "paragraph") throw new Error(`Der Inhalt „${n.type}“ in Kopf- oder Fußzeile kann noch nicht nach Word exportiert werden.`);
+      const runs = nodes.map((n) => (n ? inlineContent(ctx, n) : []));
+      const filled = runs.map((r) => r.length > 0);
+      // Bis zum letzten gefüllten Platzhalter; dazwischen je ein Tabulator
+      const last = filled.lastIndexOf(true);
+      const children: Docx.TextRun[] = [];
+      for (let z = 0; z <= Math.max(0, last); z++) {
+        if (z > 0) children.push(new d.TextRun({ children: [new d.Tab()] }));
+        children.push(...runs[z]);
+      }
+      // Hat nur ein Platzhalter Text in dieser Zeile, bestimmt er Schrift und Größe der Absatzmarke
+      const only = filled.filter(Boolean).length === 1 ? nodes[filled.indexOf(true)] : undefined;
+      const mark = only ? markFormat(only.content ?? []) : {};
+      out.push(
+        new d.Paragraph({
+          children,
+          style,
+          tabStops: [
+            { type: d.TabStopType.CENTER, position: Math.round(width / 2) },
+            { type: d.TabStopType.RIGHT, position: width },
+          ],
+          spacing: { after: 0, line: 240, lineRule: d.LineRuleType.AUTO },
+          run: mark.font || mark.sizePt ? { font: mark.font ? fontOptions(mark.font) : undefined, size: mark.sizePt ? half(mark.sizePt) : undefined } : undefined,
+        }),
+      );
+    }
   } finally {
     ctx.inCell = before;
   }
+  return out;
 }
 
 /** Baut die Word-Datei und gibt ihre Bytes zurück */

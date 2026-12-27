@@ -2,7 +2,7 @@ import type { JSONContent } from "@tiptap/react";
 import { DocumentFormatError } from "../document/format";
 import { TOC_EMPTY, TOC_TITLE } from "../editor/extensions/TableOfContents";
 import { clampSize, findFont } from "../editor/fonts";
-import { EMPTY_HEADER_FOOTER, hasContent, type HeaderFooter } from "../editor/headerFooter";
+import { EMPTY_HEADER_FOOTER, ZONES, normalizePart, zones, type HeaderFooter, type PartContent, type Zone } from "../editor/headerFooter";
 import { A4, type PageSetup } from "../editor/page";
 import { DEFAULT_STYLES, type DocStyles, type StyleDef } from "../editor/styles";
 import { el, els, findDesc, isEl, parseXml, textOf, type XmlChild, type XmlElement } from "./xml";
@@ -67,6 +67,8 @@ interface ParaProps {
   lineRule?: string;
   /** "Seitenumbruch davor" */
   pageBreakBefore?: boolean;
+  /** Tabulatoren (Position in Twips, Art) */
+  tabs?: { pos: number; type: string }[];
 }
 
 interface StyleInfo {
@@ -161,6 +163,8 @@ function readPara(pPr: XmlElement | undefined): ParaProps {
     const lvl = el(numPr, "w:ilvl")?.attrs["w:val"];
     if (lvl !== undefined) p.ilvl = Math.max(0, Number(lvl) || 0);
   }
+  const tabs = els(el(pPr, "w:tabs"), "w:tab");
+  if (tabs.length) p.tabs = tabs.map((t) => ({ pos: Number(t.attrs["w:pos"]) || 0, type: t.attrs["w:val"] ?? "left" }));
   const pageBreak = el(pPr, "w:pageBreakBefore");
   if (pageBreak) p.pageBreakBefore = onOff(pageBreak);
   const outline = el(pPr, "w:outlineLvl")?.attrs["w:val"];
@@ -212,6 +216,25 @@ function imageSize(b: Uint8Array, mime: string): { width: number; height: number
     }
   }
   return null;
+}
+
+/** In welchen Platzhalter führt dieser Tabulator? */
+function zoneOfStop(stop: { pos: number; type: string }, width: number): Zone {
+  if (stop.type === "center") return "center";
+  if (stop.type === "right" || stop.type === "end") return "right";
+  const ratio = stop.pos / Math.max(1, width);
+  return ratio < 0.25 ? "left" : ratio < 0.75 ? "center" : "right";
+}
+
+/** Leerraum am Anfang und Ende eines Textes entfernen (vor und hinter den Tabulatoren steht oft eines) */
+function trimInline(nodes: JSONContent[]): JSONContent[] | undefined {
+  const out = nodes.map((n) => ({ ...n }));
+  const first = out[0];
+  if (first?.type === "text") first.text = (first.text ?? "").replace(/^\s+/, "");
+  const last = out[out.length - 1];
+  if (last?.type === "text") last.text = (last.text ?? "").replace(/\s+$/, "");
+  const kept = out.filter((n) => n.type !== "text" || n.text);
+  return kept.length ? kept : undefined;
 }
 
 /** Pfad innerhalb der .docx, ausgehend vom Ordner `base` ("word/") */
@@ -465,11 +488,36 @@ class Importer {
 
   // ---- Kopf- und Fußzeile, Seite
 
-  headerFooterPart(root: XmlElement | undefined): JSONContent | null {
+  /**
+   * Kopf- oder Fußzeile: Jeder Absatz wird an seinen Tabulatoren zerlegt, die Teile kommen in die Platzhalter links, Mitte
+   * und rechts. Welcher Tabulator wohin führt, bestimmen die Tabulatoren des Absatzes und seiner Vorlage (Mitte und rechter
+   * Rand in der Vorlage "Kopfzeile" von Word); ohne sie gilt der erste als Mitte und der zweite als rechts. Ein Absatz ohne
+   * Tabulator kommt nach seiner Ausrichtung in einen Platzhalter.
+   */
+  headerFooterPart(root: XmlElement | undefined, widthTwips: number): PartContent | null {
     if (!root) return null;
-    const content = this.blocks(root.children, "part").filter((b) => b.type === "paragraph");
-    const doc: JSONContent = { type: "doc", content: content.length ? content : [{ type: "paragraph" }] };
-    return hasContent(doc) ? doc : null;
+    const paragraphs = this.blocks(root.children, "part").filter((b) => b.type === "paragraph");
+    const lines: Record<Zone, JSONContent[]> = { left: [], center: [], right: [] };
+    for (const p of paragraphs) {
+      const stops = ((p.attrs?.__stops as { pos: number; type: string }[] | undefined) ?? []).filter((s) => s.pos > 0);
+      const align = p.attrs?.textAlign;
+      let zone: Zone = align === "center" ? "center" : align === "right" ? "right" : "left";
+      let tab = 0;
+      const parts: Record<Zone, JSONContent[]> = { left: [], center: [], right: [] };
+      for (const n of p.content ?? []) {
+        if (n.type === "__tab") {
+          const stop = stops[tab++];
+          zone = stop ? zoneOfStop(stop, widthTwips) : stops.length ? "right" : tab === 1 ? "center" : "right";
+        } else if (n.type === "__zone") zone = n.attrs?.zone as Zone;
+        else parts[zone].push(n);
+      }
+      for (const z of ZONES) lines[z].push({ type: "paragraph", content: trimInline(parts[z]) });
+    }
+    // Leere Zeilen am Ende fallen weg
+    let count = lines.left.length;
+    while (count > 0 && ZONES.every((z) => !lines[z][count - 1].content?.length)) count--;
+    const docs = Object.fromEntries(ZONES.map((z) => [z, count ? { type: "doc", content: lines[z].slice(0, count) } : null])) as Partial<PartContent>;
+    return normalizePart(zones(docs));
   }
 
   // ---- Blöcke
@@ -674,6 +722,20 @@ class Importer {
 
   // ---- Absätze
 
+  /** Die Tabulatoren eines Absatzes: die der Vorlagen, dann die des Absatzes; "clear" entfernt einen */
+  private tabStops(styleId: string | undefined, pPr: XmlElement | undefined): { pos: number; type: string }[] {
+    const map = new Map<number, string>();
+    const apply = (tabs?: { pos: number; type: string }[]) => {
+      for (const t of tabs ?? []) {
+        if (t.type === "clear") map.delete(t.pos);
+        else map.set(t.pos, t.type);
+      }
+    };
+    for (const s of this.chain(styleId, "paragraph")) apply(s.para.tabs);
+    apply(readPara(pPr).tabs);
+    return [...map].map(([pos, type]) => ({ pos, type })).sort((x, y) => x.pos - y.pos);
+  }
+
   private paragraph(p: XmlElement, mode: Mode): ParagraphResult {
     const pPr = el(p, "w:pPr");
     const direct = readPara(pPr);
@@ -716,6 +778,7 @@ class Importer {
     const attrs = (extra?: Record<string, unknown>) => {
       const a: Record<string, unknown> = { ...extra };
       if (para.align && para.align !== "left") a.textAlign = para.align;
+      if (mode === "part") a.__stops = this.tabStops(styleId, pPr);
       // Listeneinträge tragen keinen Umbruch; blocks() setzt dafür einen leeren Absatz davor
       if (this.breakPending && mode === "body" && !numbered && !insideToc && !this.tocStarted) {
         a.pageBreakBefore = true;
@@ -889,8 +952,18 @@ class Importer {
           break;
         case "w:tab":
           if (this.visible) {
-            this.flags.add("tabs");
-            this.addText(w, "    ", markList());
+            if (w.mode === "part") w.inline.push({ type: "__tab" });
+            else {
+              this.flags.add("tabs");
+              this.addText(w, "    ", markList());
+            }
+          }
+          break;
+        case "w:ptab":
+          // Absoluter Tabulator (Kopf- und Fußzeilen aus Word: Mitte und rechts)
+          if (this.visible && w.mode === "part") {
+            const a = c.attrs["w:alignment"];
+            w.inline.push({ type: "__zone", attrs: { zone: a === "center" ? "center" : a === "right" ? "right" : "left" } });
           }
           break;
         case "w:noBreakHyphen":
@@ -1192,7 +1265,7 @@ export async function importDocx(input: Uint8Array): Promise<ImportedDocument> {
     if (refs.some((r) => r.attrs["w:type"] === "first" || r.attrs["w:type"] === "even")) imp.flags.add("headerFirst");
     const ref = refs.find((r) => (r.attrs["w:type"] ?? "default") === "default");
     const rel = ref ? rels.get(ref.attrs["r:id"] ?? "") : undefined;
-    return rel ? imp.headerFooterPart(await parse(rel.target)) : null;
+    return rel ? imp.headerFooterPart(await parse(rel.target), page.width - page.marginLeft - page.marginRight) : null;
   };
   headerFooter = { header: await partOf("w:headerReference"), footer: await partOf("w:footerReference") };
 

@@ -89,7 +89,7 @@ Was dafür im Editor nötig war (alles in `editor.css`, `ParagraphMark.ts`, `Pag
 
 - **Tabellen:** Einfügen über Raster (Reiter Einfügen), Reiter „Tabelle“ mit Zeilen/Spalten, Verbinden/Teilen, Zellfarbe. Zellen enthalten Absätze und Listen (keine Überschriften, Bilder, verschachtelten Tabellen). Umbruch zwischen Zeilen (Abstandszeile im Editor), Export mit festem Layout, Spaltenbreiten in Twips, Zeilen `cantSplit`.
 - **Bilder:** eigener Block, Größe per Ziehpunkt oder Breite in cm, Ausrichtung, Alternativtext, Einfügen per Dialog, Einfügen und Ziehen von Bilddateien. Export als `ImageRun`.
-- **Kopf- und Fußzeile:** gleich auf allen Seiten, 1,27 cm vom Papierrand. Doppelklick in den oberen oder unteren Seitenrand (oder Einfügen → Kopfzeile/Fußzeile) bearbeitet sie an Ort und Stelle; Felder „Seitenzahl“ und „Seitenanzahl“ (Word: `PAGE`, `NUMPAGES`). Eine hohe Kopfzeile schiebt den Text nach innen wie in Word (Rand = max(Einstellung, 1,27 cm + Höhe)). Voreinstellungen für Seitenzahlen unter Einfügen → Seitenzahl.
+- **Kopf- und Fußzeile:** gleich auf allen Seiten, 1,27 cm vom Papierrand, je mit drei Platzhaltern nebeneinander (links, Mitte, rechts). Ein leerer Platzhalter bleibt weiß und zeigt nichts; beim Bearbeiten steht dort ein Hinweis („Kopfzeile links“ usw.), ein Klick öffnet ihn, Tab springt zum nächsten. Bearbeitet wird an Ort und Stelle (Doppelklick in den oberen oder unteren Seitenrand, der Platzhalter ergibt sich aus der Stelle, oder Einfügen → Kopfzeile/Fußzeile); der Rand ist dabei nur eine gestrichelte graue Linie. Der Reiter „Kopf- und Fußzeile“ kommt zu den anderen dazu (wie „Tabelle“ und „Bild“ in der Akzentfarbe). In Word ist es ein Absatz je Zeile mit einem Tabulator in der Mitte und einem am rechten Rand; beim Import werden die Teile an den Tabulatoren (auch `ptab`) auf die Platzhalter verteilt. Dateien der ersten Fassung (ein Dokument aus Absätzen) kommen nach der Ausrichtung der Absätze in die Platzhalter. Felder „Seitenzahl“ und „Seitenanzahl“ (Word: `PAGE`, `NUMPAGES`). Eine hohe Kopfzeile schiebt den Text nach innen wie in Word (Rand = max(Einstellung, 1,27 cm + Höhe)). Voreinstellungen für Seitenzahlen unter Einfügen → Seitenzahl.
 
 ## Seitenumbruch
 
@@ -119,7 +119,7 @@ Bekannte Abweichungen:
 - LibreOffice rundet Zeilenhöhen auf ganze Twips; Tabellenzeilen sind dort 13,95 pt, im Editor 13,93 pt. In sehr langen Tabellen (100 Zeilen) kann deshalb eine Zeile mehr oder weniger auf einer Seite stehen.
 - Bildzeilen haben im Editor genau die Bildhöhe; ob Word darunter noch den Schriftabstand (Descent) ergänzt, ist nicht gegen Word geprüft.
 - Keine „Erste Seite anders“ und „Gerade/ungerade“ (im Menüband als „Bald“ markiert); Calibri Light fehlt (Carlito hat keinen Schnitt dafür).
-- Kopf- und Fußzeile enthalten nur Absätze mit Text, Schrift, Ausrichtung und Feldern.
+- Kopf- und Fußzeile enthalten nur Absätze mit Text, Schrift und Feldern; die Ausrichtung ergibt sich aus dem Platzhalter (links, Mitte, rechts). Tabulatoren in Kopfzeilen aus Word, die auf andere Stellen als Mitte und rechten Rand zeigen, werden dem nächstliegenden Platzhalter zugeordnet.
 
 ## Funktionsumfang für Phase 1 bis 3 (zur Korrektur)
 

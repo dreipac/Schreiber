@@ -12,7 +12,7 @@ import { ParagraphMark } from "../editor/extensions/ParagraphMark";
 import { DocTable, DocTableCell, DocTableRow } from "../editor/extensions/Tables";
 import { TableOfContents, TocEntry, TocTitle } from "../editor/extensions/TableOfContents";
 import { TextFormat } from "../editor/extensions/TextFormat";
-import type { HeaderFooter } from "../editor/headerFooter";
+import { zones, type HeaderFooter } from "../editor/headerFooter";
 import type { PageSetup } from "../editor/page";
 import { DEFAULT_STYLES, type DocStyles } from "../editor/styles";
 import { buildDocx } from "../export/docx";
@@ -101,8 +101,8 @@ describe("Word-Import: Ablauf eines Rundlaufs mit dem Export", () => {
     h1: { ...DEFAULT_STYLES.h1, fontFamily: "Times New Roman", fontSize: 20, bold: true, color: "C00000" },
   };
   const headerFooter: HeaderFooter = {
-    header: { type: "doc", content: [{ type: "paragraph", attrs: { textAlign: "right" }, content: [{ type: "text", text: "Kopf" }] }] },
-    footer: { type: "doc", content: [{ type: "paragraph", attrs: { textAlign: "center" }, content: [{ type: "text", text: "Seite " }, { type: "pageNumber" }, { type: "text", text: " von " }, { type: "pageCount" }] }] },
+    header: zones({ left: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Links" }] }] }, right: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Kopf" }] }] } }),
+    footer: zones({ center: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Seite " }, { type: "pageNumber" }, { type: "text", text: " von " }, { type: "pageCount" }] }] } }),
   };
   const t = (text: string, ...marks: { type: string; attrs?: Record<string, unknown> }[]): JSONContent => ({ type: "text", text, ...(marks.length ? { marks } : {}) });
   const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -177,8 +177,11 @@ describe("Word-Import: Ablauf eines Rundlaufs mit dem Export", () => {
   it("liefert Seite, Kopf- und Fußzeile und Formatvorlagen zurück", async () => {
     const back = await importDocx(await buildDocx(content, page, { styles, headerFooter }));
     expect(back.page).toEqual(page);
-    expect(normalize(back.headerFooter.header!)).toEqual(normalize(headerFooter.header!));
-    expect(normalize(back.headerFooter.footer!)).toEqual(normalize(headerFooter.footer!));
+    for (const part of ["header", "footer"] as const)
+      for (const zone of ["left", "center", "right"] as const) {
+        const want = headerFooter[part]![zone];
+        expect(back.headerFooter[part]![zone] ? normalize(back.headerFooter[part]![zone]!) : null).toEqual(want ? normalize(want) : null);
+      }
     expect(back.styles).toEqual(styles);
     // Der Export nutzt nichts, was dem Editor fehlt; also gibt es nichts zu melden
     expect(back.warnings).toEqual([]);
@@ -318,8 +321,35 @@ describe("Word-Import: Dateien, wie Word sie schreibt", () => {
       },
     });
     const r = await importDocx(bytes);
-    expect(normalize(r.headerFooter.header!)).toEqual({ type: "doc", content: [{ type: "paragraph", attrs: { textAlign: "right" }, content: [{ type: "text", text: "Firma" }] }] });
-    expect(normalize(r.headerFooter.footer!).content![0].content).toEqual([{ type: "text", text: "Seite " }, { type: "pageNumber" }, { type: "text", text: " von " }, { type: "pageCount" }]);
+    // Ohne Tabulator entscheidet die Ausrichtung des Absatzes über den Platzhalter
+    expect(r.headerFooter.header!.left).toBeNull();
+    expect(normalize(r.headerFooter.header!.right!)).toEqual({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Firma" }] }] });
+    expect(normalize(r.headerFooter.footer!.left!).content![0].content).toEqual([{ type: "text", text: "Seite " }, { type: "pageNumber" }, { type: "text", text: " von " }, { type: "pageCount" }]);
+  });
+
+  it("verteilt Kopfzeilen mit Tabulatoren auf links, Mitte und rechts", async () => {
+    const hdr = (inner: string) => `<?xml version="1.0"?><w:hdr ${NS}>${inner}</w:hdr>`;
+    const tab = '<w:r><w:tab/></w:r>';
+    const run = (t: string) => `<w:r><w:t>${t}</w:t></w:r>`;
+    const bytes = await makeDocx({
+      body: para("Text"),
+      sectPr: '<w:sectPr><w:headerReference w:type="default" r:id="rId8"/><w:footerReference w:type="default" r:id="rId9"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708"/></w:sectPr>',
+      rels:
+        '<Relationship Id="rId8" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>' +
+        '<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>',
+      extra: {
+        // Mit eigenen Tabulatoren (Mitte, rechter Rand): links | Mitte | rechts
+        "word/header1.xml": hdr(`<w:p><w:pPr><w:tabs><w:tab w:val="center" w:pos="4513"/><w:tab w:val="right" w:pos="9026"/></w:tabs></w:pPr>${run("Links")}${tab}${run("Mitte")}${tab}${run("Rechts")}</w:p>`),
+        // Nur rechts: zwei Tabulatoren ohne Text davor
+        "word/footer1.xml": hdr(`<w:p><w:pPr><w:tabs><w:tab w:val="center" w:pos="4513"/><w:tab w:val="right" w:pos="9026"/></w:tabs></w:pPr>${tab}${tab}${run("Nur rechts")}</w:p>`),
+      },
+    });
+    const r = await importDocx(bytes);
+    const text = (z: JSONContent | null | undefined) => z?.content?.map((p) => p.content?.map((n) => n.text).join("")).join("\n");
+    expect([text(r.headerFooter.header!.left), text(r.headerFooter.header!.center), text(r.headerFooter.header!.right)]).toEqual(["Links", "Mitte", "Rechts"]);
+    expect(r.headerFooter.footer!.left).toBeNull();
+    expect(r.headerFooter.footer!.center).toBeNull();
+    expect(text(r.headerFooter.footer!.right)).toBe("Nur rechts");
   });
 
   it("ersetzt ein Inhaltsverzeichnis von Word durch das des Editors", async () => {

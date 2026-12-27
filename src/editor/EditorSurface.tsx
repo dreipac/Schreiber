@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { EditorContent, type Editor } from "@tiptap/react";
 import { HeaderFooterLayer } from "./HeaderFooterLayer";
-import type { HeaderFooter, HeaderFooterPart } from "./headerFooter";
+import type { HeaderFooter, HeaderFooterPart, Zone } from "./headerFooter";
 import { PAGE_GAP_PX, pageCssVars, twipsToPx, type PageSetup } from "./page";
 import { styleCssVars, type DocStyles } from "./styles";
 
@@ -15,8 +15,10 @@ interface EditorSurfaceProps {
   /** Die Formatvorlagen: Schrift, Größe und Farbe der Absätze */
   styles: DocStyles;
   /** Welcher Teil gerade bearbeitet wird */
-  editing: { part: HeaderFooterPart; page: number } | null;
-  onEditPart: (part: HeaderFooterPart, page: number) => void;
+  editing: { part: HeaderFooterPart; zone: Zone; page: number } | null;
+  /** Öffnet einen Platzhalter von Kopf- oder Fußzeile einer Seite (Doppelklick in den Rand) */
+  onEditPart: (part: HeaderFooterPart, page: number, zone: Zone) => void;
+  onEditZone: (part: HeaderFooterPart, zone: Zone, page: number) => void;
   onExitEdit: () => void;
   onHeights: (heights: { header: number; footer: number }) => void;
 }
@@ -28,7 +30,7 @@ interface EditorSurfaceProps {
  *  3. die Umbruchzonen (vorn): unterer Rand, Lücke und oberer Rand zwischen zwei Seiten. Sie decken ab, was der Text
  *     dort an Auswahl oder Schreibmarke zeichnet, und lassen Klicks zum Text durch.
  */
-export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, styles, editing, onEditPart, onExitEdit, onHeights }: EditorSurfaceProps) {
+export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, styles, editing, onEditPart, onEditZone, onExitEdit, onHeights }: EditorSurfaceProps) {
   const pageH = twipsToPx(setup.height);
   const stride = pageH + PAGE_GAP_PX;
   const indices = Array.from({ length: pages }, (_, i) => i);
@@ -42,8 +44,13 @@ export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, st
     const page = Math.floor(y / stride);
     const inPage = y - page * stride;
     if (page < 0 || page >= pages || inPage > pageH) return;
-    if (inPage < twipsToPx(setup.marginTop)) onEditPart("header", page);
-    else if (inPage >= pageH - twipsToPx(setup.marginBottom)) onEditPart("footer", page);
+    // Der Platzhalter ergibt sich aus der Stelle: das linke, mittlere oder rechte Drittel der Textbreite
+    const textLeft = twipsToPx(setup.marginLeft);
+    const third = twipsToPx(setup.width - setup.marginLeft - setup.marginRight) / 3;
+    const x = e.clientX - rect.left - textLeft;
+    const zone: Zone = x < third ? "left" : x < 2 * third ? "center" : "right";
+    if (inPage < twipsToPx(setup.marginTop)) onEditPart("header", page, zone);
+    else if (inPage >= pageH - twipsToPx(setup.marginBottom)) onEditPart("footer", page, zone);
     else if (editing) onExitEdit();
     else return;
     e.preventDefault();
@@ -52,7 +59,7 @@ export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, st
   /** Ein Klick außerhalb der Kopf- oder Fußzeile beendet das Bearbeiten (der Doppelklick in den Rand wechselt direkt) */
   const onMouseDownCapture = (e: React.MouseEvent) => {
     if (!editing || e.detail > 1) return;
-    if ((e.target as HTMLElement).closest(".hf-part.active")) return;
+    if ((e.target as HTMLElement).closest(".hf-part.open")) return;
     onExitEdit();
   };
 
@@ -77,7 +84,7 @@ export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, st
           ))}
         </div>
 
-        <HeaderFooterLayer editor={editor} hfEditor={hfEditor} setup={setup} headerFooter={headerFooter} pages={pages} editing={editing} onHeights={onHeights} />
+        <HeaderFooterLayer editor={editor} hfEditor={hfEditor} setup={setup} headerFooter={headerFooter} pages={pages} editing={editing} onEditZone={onEditZone} onHeights={onHeights} />
       </div>
     </div>
   );

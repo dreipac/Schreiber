@@ -31,6 +31,13 @@
   color: var(--text);
 }
 
+/* Reiter, die nur zeitweise da sind (Tabelle, Bild, Kopf- und Fußzeile): in der Akzentfarbe */
+.rb-tab.temporary,
+.rb-tab.temporary:hover,
+.rb-tab.temporary.active {
+  color: var(--accent);
+}
+
 .rb-indicator {
   position: absolute;
   left: 0;

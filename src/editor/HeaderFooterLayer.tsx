@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { EditorContent, type Editor, type JSONContent } from "@tiptap/react";
 import { DOMSerializer } from "@tiptap/pm/model";
 import { paragraphMarkStyle } from "./extensions/ParagraphMark";
-import { HEADER_DISTANCE_TWIPS, type HeaderFooter, type HeaderFooterPart } from "./headerFooter";
+import { HEADER_DISTANCE_TWIPS, PART_LABELS, ZONES, ZONE_LABELS, zoneHasContent, type HeaderFooter, type HeaderFooterPart, type Zone } from "./headerFooter";
 import { PAGE_GAP_PX, twipsToPx, type PageSetup } from "./page";
 
 interface Props {
@@ -14,7 +14,9 @@ interface Props {
   setup: PageSetup;
   headerFooter: HeaderFooter;
   pages: number;
-  editing: { part: HeaderFooterPart; page: number } | null;
+  editing: { part: HeaderFooterPart; zone: Zone; page: number } | null;
+  /** Ein Klick auf einen Platzhalter des Teils, der gerade bearbeitet wird */
+  onEditZone: (part: HeaderFooterPart, zone: Zone, page: number) => void;
   /** Wie hoch Kopf- und Fußzeile sind (px), damit der Text darunter bzw. darüber Platz lässt */
   onHeights: (heights: { header: number; footer: number }) => void;
 }
@@ -44,7 +46,7 @@ function renderPart(editor: Editor, json: JSONContent, page: number, pages: numb
  * Kopf- und Fußzeile auf jeder Seite. Sie liegen in einer eigenen Schicht über dem Text und den Randzonen, damit sie auch
  * im Seitenrand sichtbar sind. Wird eine bearbeitet, steht an ihrer Stelle auf der gewählten Seite der Editor.
  */
-export function HeaderFooterLayer({ editor, hfEditor, setup, headerFooter, pages, editing, onHeights }: Props) {
+export function HeaderFooterLayer({ editor, hfEditor, setup, headerFooter, pages, editing, onEditZone, onHeights }: Props) {
   const pageH = twipsToPx(setup.height);
   const stride = pageH + PAGE_GAP_PX;
   const distance = twipsToPx(HEADER_DISTANCE_TWIPS);
@@ -53,11 +55,14 @@ export function HeaderFooterLayer({ editor, hfEditor, setup, headerFooter, pages
   const root = useRef<HTMLDivElement>(null);
 
   const html = useMemo(() => {
-    const out: Record<HeaderFooterPart, string[]> = { header: [], footer: [] };
+    const empty = () => ({ left: [] as string[], center: [] as string[], right: [] as string[] });
+    const out: Record<HeaderFooterPart, Record<Zone, string[]>> = { header: empty(), footer: empty() };
     if (!editor) return out;
     for (const part of ["header", "footer"] as const) {
-      const json = headerFooter[part];
-      for (let i = 0; i < pages; i++) out[part].push(json ? renderPart(editor, json, i, pages) : "");
+      for (const zone of ZONES) {
+        const json = headerFooter[part]?.[zone];
+        for (let i = 0; i < pages; i++) out[part][zone].push(json ? renderPart(editor, json, i, pages) : "");
+      }
     }
     return out;
   }, [editor, headerFooter, pages]);
@@ -89,17 +94,30 @@ export function HeaderFooterLayer({ editor, hfEditor, setup, headerFooter, pages
   }, [headerFooter, editing, pages, html, onHeights]);
 
   const renderOne = (part: HeaderFooterPart, page: number) => {
-    const active = editing?.part === part && editing.page === page;
+    const open = editing?.part === part && editing.page === page;
     const style = { left, width, ...(part === "header" ? { top: distance } : { bottom: distance }) };
-    if (active && hfEditor) {
-      return (
-        <div key={part} className={`hf-part ${part} active`} data-part={part} data-page={page} style={style}>
-          <span className="hf-tag">{part === "header" ? "Kopfzeile" : "Fußzeile"}</span>
-          <EditorContent editor={hfEditor} />
-        </div>
-      );
-    }
-    return <div key={part} className={`hf-part ${part}`} data-part={part} data-page={page} style={style} dangerouslySetInnerHTML={{ __html: `<div class="doc hf-text">${html[part][page] ?? ""}</div>` }} />;
+    return (
+      <div key={part} className={`hf-part ${part}${open ? " open" : ""}`} data-part={part} data-page={page} style={style}>
+        {ZONES.map((zone) => {
+          if (open && editing.zone === zone && hfEditor) {
+            return (
+              <div key={zone} className={`hf-zone ${zone} active`} data-zone={zone}>
+                <EditorContent editor={hfEditor} />
+              </div>
+            );
+          }
+          const filled = zoneHasContent(headerFooter[part]?.[zone]);
+          const inner = filled ? `<div class="doc hf-text">${html[part][zone][page] ?? ""}</div>` : "";
+          if (!open) return <div key={zone} className={`hf-zone ${zone}`} data-zone={zone} dangerouslySetInnerHTML={{ __html: inner }} />;
+          // Beim Bearbeiten zeigt jeder leere Platzhalter einen Hinweis, der nicht gedruckt wird; ein Klick öffnet ihn
+          return (
+            <div key={zone} className={`hf-zone ${zone}${filled ? "" : " empty"}`} data-zone={zone} onClick={() => onEditZone(part, zone, page)}>
+              {filled ? <div dangerouslySetInnerHTML={{ __html: inner }} /> : <span className="hf-ph">{`${PART_LABELS[part]} ${ZONE_LABELS[zone]}`}</span>}
+            </div>
+          );
+        })}
+      </div>
+    );
   };
 
   return (

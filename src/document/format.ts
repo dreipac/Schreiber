@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/react";
-import type { HeaderFooter } from "../editor/headerFooter";
+import { ZONES, partFromLegacy, zones, type HeaderFooter, type PartContent } from "../editor/headerFooter";
 import type { PageSetup } from "../editor/page";
 import { checkStyles, type DocStyles } from "../editor/styles";
 
@@ -36,12 +36,28 @@ function parseStyles(raw: unknown): DocStyles {
   }
 }
 
-/** Kopf- oder Fußzeile aus der Datei: fehlt sie, gibt es keine; sonst muss es ein Dokument aus Absätzen sein */
-function checkPart(part: unknown, label: string): JSONContent | null {
-  if (part === undefined || part === null) return null;
-  const doc = part as JSONContent;
-  if (typeof part !== "object" || doc.type !== "doc" || !Array.isArray(doc.content)) throw new DocumentFormatError(`Die ${label} in der Datei ist ungültig.`);
+/** Ein Platzhalter aus der Datei: fehlt er, ist er leer; sonst muss es ein Dokument aus Absätzen sein */
+function checkZone(zone: unknown, label: string): JSONContent | null {
+  if (zone === undefined || zone === null) return null;
+  const doc = zone as JSONContent;
+  if (typeof zone !== "object" || doc.type !== "doc" || !Array.isArray(doc.content)) throw new DocumentFormatError(`Die ${label} in der Datei ist ungültig.`);
   return doc;
+}
+
+/**
+ * Kopf- oder Fußzeile aus der Datei: fehlt sie, gibt es keine. Neu ist ein Objekt mit den Platzhaltern left, center und
+ * right; die erste Fassung war ein Dokument aus Absätzen, die nach ihrer Ausrichtung in die Platzhalter kommen.
+ */
+function checkPart(part: unknown, label: string): PartContent | null {
+  if (part === undefined || part === null) return null;
+  if (typeof part !== "object" || Array.isArray(part)) throw new DocumentFormatError(`Die ${label} in der Datei ist ungültig.`);
+  const obj = part as Record<string, unknown>;
+  if (obj.type === "doc") {
+    if (!Array.isArray(obj.content)) throw new DocumentFormatError(`Die ${label} in der Datei ist ungültig.`);
+    return partFromLegacy(obj as JSONContent);
+  }
+  if (!ZONES.some((z) => z in obj)) throw new DocumentFormatError(`Die ${label} in der Datei ist ungültig.`);
+  return zones(Object.fromEntries(ZONES.map((z) => [z, checkZone(obj[z], label)])) as Partial<PartContent>);
 }
 
 const PAGE_KEYS: (keyof PageSetup)[] = ["width", "height", "marginTop", "marginRight", "marginBottom", "marginLeft"];

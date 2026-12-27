@@ -20,6 +20,15 @@ describe("Dateiformat", () => {
     expect(() => parseDocument(JSON.stringify({ format: "schreiber", version: 1, page: DEFAULT_PAGE_SETUP, content: doc, header: { type: "paragraph" } }))).toThrow(/Kopfzeile/);
   });
 
+  it("liest Kopf- und Fußzeilen der ersten Fassung: die Ausrichtung bestimmt den Platzhalter", () => {
+    const legacy = { type: "doc", content: [{ type: "paragraph", attrs: { textAlign: "center" }, content: [{ type: "text", text: "Mitte" }] }, { type: "paragraph", attrs: { textAlign: "right" }, content: [{ type: "text", text: "Rechts" }] }] };
+    const file = JSON.stringify({ format: "schreiber", version: 1, page: DEFAULT_PAGE_SETUP, content: doc, footer: legacy });
+    const part = parseDocument(file).headerFooter.footer!;
+    expect(part.left).toBeNull();
+    expect(part.center?.content?.[0].content?.[0].text).toBe("Mitte");
+    expect(part.right?.content?.[0].content?.[0].text).toBe("Rechts");
+  });
+
   it("schreibt und liest geänderte Formatvorlagen; Dateien ohne sie haben die von Word", () => {
     const styles = { ...DEFAULT_STYLES, h1: { fontFamily: "Arial", fontSize: 20, bold: true, italic: false, underline: false, color: "C00000" } };
     expect(parseDocument(serializeDocument({ content: doc, page: DEFAULT_PAGE_SETUP, headerFooter: EMPTY_HEADER_FOOTER, styles })).styles).toEqual(styles);

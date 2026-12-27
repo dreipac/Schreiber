@@ -34,7 +34,7 @@ interface RibbonProps {
   onError: (message: string) => void;
   /** Kopf- und Fußzeile: Bearbeiten und Seitenzahlen */
   headerFooter: HeaderFooterActions;
-  /** Der Editor von Kopf- und Fußzeile, solange eine von beiden bearbeitet wird */
+  /** Der Editor des Platzhalters von Kopf- oder Fußzeile, solange einer bearbeitet wird */
   hfEditor: Editor | null;
   /** Die Formatvorlagen und ihre Änderung (Rechtsklick in der Galerie) */
   styles: DocStyles;
@@ -47,11 +47,15 @@ export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFoot
   // Der Reiter "Tabelle" gehört zur Tabelle und ist nur da, solange die Schreibmarke in einer steht
   const inTable = useEditorState({ editor, selector: ({ editor }) => editor?.isActive("table") ?? false }) ?? false;
   const imageSelected = useEditorState({ editor, selector: ({ editor }) => editor?.isActive("image") ?? false }) ?? false;
-  // Beim Bearbeiten von Kopf- oder Fußzeile gibt es nur Start und den Reiter dafür; der Text ist dann gesperrt
+  // Die Reiter "Tabelle", "Bild" und "Kopf- und Fußzeile" gehören zu ihrer Sache und kommen nur dazu, solange sie gebraucht
+  // werden. Beim Bearbeiten von Kopf- oder Fußzeile ist der Text gesperrt: Tabelle und Bild gibt es dann nicht.
   const editingHf = headerFooter.editing !== null;
-  const gone = !editingHf && ((tab === "table" && !inTable) || (tab === "image" && !imageSelected) || tab === "headerfooter");
-  const shown: TabId = editingHf ? (tab === "start" ? "start" : "headerfooter") : gone ? "start" : tab;
-  const tabs = editingHf ? [TABS[0], HF_TAB] : [...TABS, ...(inTable ? [TABLE_TAB] : []), ...(imageSelected ? [IMAGE_TAB] : [])];
+  const gone = (tab === "table" && (!inTable || editingHf)) || (tab === "image" && (!imageSelected || editingHf)) || (tab === "headerfooter" && !editingHf);
+  const shown: TabId = gone ? "start" : tab;
+  const tabs = [...TABS, ...(editingHf ? [HF_TAB] : [...(inTable ? [TABLE_TAB] : []), ...(imageSelected ? [IMAGE_TAB] : [])])];
+  const temporary = (id: TabId) => id === "table" || id === "image" || id === "headerfooter";
+  // Der Text, an dem die Reiter arbeiten: beim Bearbeiten von Kopf- oder Fußzeile deren Editor (Einfügen und Referenzen gelten für den Text)
+  const textEditor = editingHf ? null : editor;
   // Wer Kopf- oder Fußzeile öffnet, landet im passenden Reiter
   useEffect(() => {
     if (editingHf) setTab("headerfooter");
@@ -98,7 +102,7 @@ export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFoot
             type="button"
             role="tab"
             aria-selected={shown === t.id}
-            className={`rb-tab${shown === t.id ? " active" : ""}`}
+            className={`rb-tab${shown === t.id ? " active" : ""}${temporary(t.id) ? " temporary" : ""}`}
             onClick={() => setTab(t.id)}
           >
             {t.label}
@@ -108,17 +112,17 @@ export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFoot
       </div>
       <div className="rb-body" role="tabpanel">
         {shown === "start" ? (
-          <StartTab editor={editor} styles={styles} onStyles={onStyles} />
+          <StartTab editor={editingHf ? hfEditor : editor} styles={styles} onStyles={onStyles} />
         ) : shown === "insert" ? (
-          <InsertTab editor={editor} setup={setup} onError={onError} hf={headerFooter} />
+          <InsertTab editor={textEditor} setup={setup} onError={onError} hf={headerFooter} />
         ) : shown === "references" ? (
-          <ReferencesTab editor={editor} />
+          <ReferencesTab editor={textEditor} />
         ) : shown === "headerfooter" ? (
           <HeaderFooterTab actions={headerFooter} hfEditor={hfEditor} />
         ) : shown === "table" ? (
-          <TableTab editor={editor} />
+          <TableTab editor={textEditor} />
         ) : shown === "image" ? (
-          <ImageTab editor={editor} setup={setup} />
+          <ImageTab editor={textEditor} setup={setup} />
         ) : (
           <LayoutTab setup={setup} onSetup={onSetup} />
         )}
