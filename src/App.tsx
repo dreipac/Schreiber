@@ -64,7 +64,8 @@ export default function App() {
     setHfEdit(null);
     // Ein Teil ohne Inhalt gilt als nicht vorhanden (und schiebt den Text nicht)
     setHeaderFooter((hf) => ({ header: normalizePart(hf.header), footer: normalizePart(hf.footer) }));
-    editor?.commands.focus();
+    // Ohne Scrollen: Die Schreibmarke steht irgendwo im Text, die Ansicht soll bleiben, wo sie ist
+    editor?.commands.focus(null, { scrollIntoView: false });
   }, [editor]);
   const hfEditor = useHeaderFooterEditor({
     editing: hfEdit,

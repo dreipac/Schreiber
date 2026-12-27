@@ -36,30 +36,42 @@ export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, st
   const indices = Array.from({ length: pages }, (_, i) => i);
   const wrap = useRef<HTMLDivElement>(null);
 
-  /** Ein Doppelklick in den oberen oder unteren Rand öffnet Kopf- bzw. Fußzeile dieser Seite, einer in den Text schließt sie */
-  const onDoubleClick = (e: React.MouseEvent) => {
+  /** Wo auf dem Papier ein Klick liegt: in welchem Rand welcher Seite (null: im Text oder neben dem Papier) und über welchem Platzhalter */
+  const marginAt = (e: React.MouseEvent): { part: HeaderFooterPart; page: number; zone: Zone } | "text" | null => {
     const rect = wrap.current?.getBoundingClientRect();
-    if (!rect) return;
+    if (!rect) return null;
     const y = e.clientY - rect.top;
     const page = Math.floor(y / stride);
     const inPage = y - page * stride;
-    if (page < 0 || page >= pages || inPage > pageH) return;
+    if (page < 0 || page >= pages || inPage > pageH) return null;
     // Der Platzhalter ergibt sich aus der Stelle: das linke, mittlere oder rechte Drittel der Textbreite
     const textLeft = twipsToPx(setup.marginLeft);
     const third = twipsToPx(setup.width - setup.marginLeft - setup.marginRight) / 3;
     const x = e.clientX - rect.left - textLeft;
     const zone: Zone = x < third ? "left" : x < 2 * third ? "center" : "right";
-    if (inPage < twipsToPx(setup.marginTop)) onEditPart("header", page, zone);
-    else if (inPage >= pageH - twipsToPx(setup.marginBottom)) onEditPart("footer", page, zone);
-    else if (editing) onExitEdit();
+    if (inPage < twipsToPx(setup.marginTop)) return { part: "header", page, zone };
+    if (inPage >= pageH - twipsToPx(setup.marginBottom)) return { part: "footer", page, zone };
+    return "text";
+  };
+
+  /** Ein Doppelklick in den oberen oder unteren Rand öffnet Kopf- bzw. Fußzeile dieser Seite, einer in den Text schließt sie */
+  const onDoubleClick = (e: React.MouseEvent) => {
+    const at = marginAt(e);
+    if (at === "text" && editing) onExitEdit();
+    else if (at && at !== "text") onEditPart(at.part, at.page, at.zone);
     else return;
     e.preventDefault();
   };
 
-  /** Ein Klick außerhalb der Kopf- oder Fußzeile beendet das Bearbeiten (der Doppelklick in den Rand wechselt direkt) */
+  /**
+   * Ein Klick außerhalb der Kopf- oder Fußzeile beendet das Bearbeiten. Ein Klick in den Rand einer Seite gehört schon zum
+   * Doppelklick, der dort die Zeile öffnet und direkt wechselt; ein Ende dazwischen ließe die Ansicht zum Text springen.
+   */
   const onMouseDownCapture = (e: React.MouseEvent) => {
     if (!editing || e.detail > 1) return;
     if ((e.target as HTMLElement).closest(".hf-part.open")) return;
+    const at = marginAt(e);
+    if (at && at !== "text") return;
     onExitEdit();
   };
 
