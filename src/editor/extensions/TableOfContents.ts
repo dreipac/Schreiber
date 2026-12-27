@@ -2,6 +2,8 @@ import { Node, mergeAttributes } from "@tiptap/core";
 import type { Node as PMNode, Schema } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
+import { headingLabels } from "../numbering";
+import { DEFAULT_STYLES, type DocStyles } from "../styles";
 
 /**
  * Das Inhaltsverzeichnis: ein Block aus Titel und einem Eintrag je Überschrift (Ebene 1 bis 3), jeder mit Seitenzahl und
@@ -17,20 +19,29 @@ export interface TocHeading {
   index: number;
   level: number;
   text: string;
+  /** Die Nummer der Überschrift ("2.3"), wenn ihre Formatvorlage nummeriert */
+  label: string | null;
   /** Position vor dem Knoten */
   pos: number;
 }
 
-/** Die Überschriften des Dokuments in Lesereihenfolge; leere zählen nicht (auch Word listet sie nicht) */
-export function collectHeadings(doc: PMNode): TocHeading[] {
-  const out: TocHeading[] = [];
+/**
+ * Die Überschriften des Dokuments in Lesereihenfolge; leere zählen nicht (auch Word listet sie nicht). Die Nummern zählen
+ * alle Überschriften mit, auch leere (der Editor nummeriert sie ebenfalls).
+ */
+export function collectHeadings(doc: PMNode, styles: DocStyles = DEFAULT_STYLES): TocHeading[] {
+  const found: { level: number; text: string; pos: number }[] = [];
   doc.descendants((node, pos) => {
     if (node.type.name === "heading") {
-      const text = node.textContent.trim();
-      if (text) out.push({ index: out.length, level: Math.min(3, Math.max(1, Number(node.attrs.level) || 1)), text, pos });
+      found.push({ level: Math.min(3, Math.max(1, Number(node.attrs.level) || 1)), text: node.textContent.trim(), pos });
       return false;
     }
     return !node.isTextblock;
+  });
+  const labels = headingLabels(found.map((h) => h.level), styles);
+  const out: TocHeading[] = [];
+  found.forEach((h, i) => {
+    if (h.text) out.push({ index: out.length, level: h.level, text: h.text, label: labels[i], pos: h.pos });
   });
   return out;
 }
@@ -57,21 +68,24 @@ export const hasToc = (state: EditorState) => findToc(state.doc) !== null;
 function buildToc(schema: Schema, headings: TocHeading[], pages: (number | null | undefined)[], attrs: Record<string, unknown> | null = null): PMNode {
   const { tableOfContents, tocTitle, tocEntry } = schema.nodes;
   const entries = headings.length
-    ? headings.map((h, i) => tocEntry.create({ level: h.level, index: h.index, page: pages[i] ?? null }, schema.text(h.text)))
-    : [tocEntry.create({ level: 0, index: 0, page: null }, schema.text(TOC_EMPTY))];
+    ? headings.map((h, i) => tocEntry.create({ level: h.level, index: h.index, page: pages[i] ?? null, label: h.label }, schema.text(h.text)))
+    : [tocEntry.create({ level: 0, index: 0, page: null, label: null }, schema.text(TOC_EMPTY))];
   return tableOfContents.create(attrs, [tocTitle.create(null, schema.text(TOC_TITLE)), ...entries]);
 }
 
 /** Die Einträge (Text, Ebene) eines vorhandenen Blocks */
-function entriesOf(toc: PMNode): { text: string; level: number; page: number | null }[] {
-  const out: { text: string; level: number; page: number | null }[] = [];
+function entriesOf(toc: PMNode): { text: string; level: number; page: number | null; label: string | null }[] {
+  const out: { text: string; level: number; page: number | null; label: string | null }[] = [];
   toc.forEach((child) => {
-    if (child.type.name === "tocEntry") out.push({ text: child.textContent, level: child.attrs.level as number, page: (child.attrs.page as number | null) ?? null });
+    if (child.type.name === "tocEntry") out.push({ text: child.textContent, level: child.attrs.level as number, page: (child.attrs.page as number | null) ?? null, label: (child.attrs.label as string | null) ?? null });
   });
   return out;
 }
 
 const key = new PluginKey("tableOfContents");
+
+/** Meta einer Transaktion, die das Verzeichnis neu aufbauen lässt (z. B. nach geänderter Nummerierung der Überschriften) */
+const REFRESH = "tableOfContentsRefresh";
 
 /** Trägt die Seitenzahlen der Überschriften (in Lesereihenfolge, ab 1) in die Einträge ein. Ändert nichts, wenn sie stimmen. */
 export function syncTocPages(view: EditorView, pages: number[]): void {
@@ -99,6 +113,8 @@ declare module "@tiptap/core" {
       insertTableOfContents: () => ReturnType;
       /** Entfernt das Inhaltsverzeichnis */
       removeTableOfContents: () => ReturnType;
+      /** Baut die Einträge neu auf (nach einer geänderten Nummerierung der Überschriften) */
+      refreshTableOfContents: () => ReturnType;
     };
   }
 }
@@ -110,7 +126,7 @@ export const TocEntry = Node.create({
   marks: "",
   selectable: false,
   addAttributes() {
-    return { level: { default: 1 }, page: { default: null }, index: { default: 0 } };
+    return { level: { default: 1 }, page: { default: null }, index: { default: 0 }, label: { default: null } };
   },
   parseHTML: () => [],
   renderHTML: ({ HTMLAttributes }) => ["p", mergeAttributes(HTMLAttributes, { class: "toc-entry" }), 0],
@@ -118,6 +134,9 @@ export const TocEntry = Node.create({
     return ({ node }) => {
       const dom = document.createElement("p");
       dom.className = "toc-entry";
+      const label = document.createElement("span");
+      label.className = "toc-label";
+      label.contentEditable = "false";
       const contentDOM = document.createElement("span");
       contentDOM.className = "toc-text";
       const fill = document.createElement("span");
@@ -128,7 +147,7 @@ export const TocEntry = Node.create({
       const num = document.createElement("b");
       num.className = "toc-num";
       fill.append(leader, num);
-      dom.append(contentDOM, fill);
+      dom.append(label, contentDOM, fill);
 
       const show = (n: PMNode) => {
         const level = n.attrs.level as number;
@@ -138,6 +157,9 @@ export const TocEntry = Node.create({
         dom.title = level === 0 ? "" : "Strg+Klick: zur Überschrift";
         const page = n.attrs.page as number | null;
         num.textContent = page === null ? "" : String(page);
+        const text = n.attrs.label as string | null;
+        label.textContent = text ?? "";
+        label.hidden = !text;
         fill.hidden = level === 0;
       };
       show(node);
@@ -167,8 +189,12 @@ export const TocTitle = Node.create({
   renderHTML: ({ HTMLAttributes }) => ["p", mergeAttributes(HTMLAttributes, { class: "toc-title" }), 0],
 });
 
-export const TableOfContents = Node.create({
+export const TableOfContents = Node.create<{ getStyles: () => DocStyles }>({
   name: "tableOfContents",
+  addOptions() {
+    // Woher die Nummern der Überschriften kommen: aus den Formatvorlagen des Dokuments
+    return { getStyles: () => DEFAULT_STYLES };
+  },
   group: "block",
   content: "tocTitle tocEntry+",
   atom: true,
@@ -188,7 +214,7 @@ export const TableOfContents = Node.create({
         () =>
         ({ state, tr, dispatch }) => {
           if (hasToc(state)) return false;
-          const node = buildToc(state.schema, collectHeadings(state.doc), []);
+          const node = buildToc(state.schema, collectHeadings(state.doc, this.options.getStyles()), []);
           const { $from } = state.selection;
           let from = $from.pos;
           let to = $from.pos;
@@ -199,6 +225,12 @@ export const TableOfContents = Node.create({
             to = $from.after(1);
           }
           dispatch?.(tr.replaceWith(from, to, node).scrollIntoView());
+          return true;
+        },
+      refreshTableOfContents:
+        () =>
+        ({ tr, dispatch }) => {
+          dispatch?.(tr.setMeta(REFRESH, true).setMeta("addToHistory", false));
           return true;
         },
       removeTableOfContents:
@@ -213,18 +245,19 @@ export const TableOfContents = Node.create({
   },
 
   addProseMirrorPlugins() {
+    const options = this.options;
     return [
       new Plugin({
         key,
         // Hält die Einträge aktuell, wenn sich Überschriften ändern
         appendTransaction(transactions, _old, state) {
-          if (!transactions.some((t) => t.docChanged) || transactions.every((t) => t.getMeta(key))) return null;
+          if (!transactions.some((t) => t.docChanged || t.getMeta(REFRESH)) || transactions.every((t) => t.getMeta(key))) return null;
           const found = findToc(state.doc);
           if (!found) return null;
-          const headings = collectHeadings(state.doc);
+          const headings = collectHeadings(state.doc, options.getStyles());
           const current = entriesOf(found.node);
           const same = headings.length
-            ? headings.length === current.length && headings.every((h, i) => h.text === current[i].text && h.level === current[i].level)
+            ? headings.length === current.length && headings.every((h, i) => h.text === current[i].text && h.level === current[i].level && h.label === current[i].label)
             : current.length === 1 && current[0].level === 0;
           if (same) return null;
           // Seitenzahlen bleiben, solange es dieselbe Zahl an Einträgen ist; die Umbruchrechnung gleicht sie danach ab
@@ -237,7 +270,7 @@ export const TableOfContents = Node.create({
           handleClick(view, _pos, event) {
             const entry = (event.target as HTMLElement | null)?.closest<HTMLElement>(".toc-entry");
             if (!entry || !(event.ctrlKey || event.metaKey)) return false;
-            const heading = collectHeadings(view.state.doc)[Number(entry.dataset.index)];
+            const heading = collectHeadings(view.state.doc, options.getStyles())[Number(entry.dataset.index)];
             if (!heading) return false;
             view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, heading.pos + 1)).scrollIntoView());
             view.focus();

@@ -98,7 +98,7 @@ describe("Word-Import: Ablauf eines Rundlaufs mit dem Export", () => {
   const styles: DocStyles = {
     ...DEFAULT_STYLES,
     paragraph: { ...DEFAULT_STYLES.paragraph, fontFamily: "Arial", fontSize: 12, indentRight: 284, spaceBefore: 20, spaceAfter: 200, lineSpacing: 360 },
-    h1: { ...DEFAULT_STYLES.h1, fontFamily: "Times New Roman", fontSize: 20, bold: true, color: "C00000", indentLeft: 567, firstLine: -283, spaceBefore: 360, spaceAfter: 80, lineSpacing: 276 },
+    h1: { ...DEFAULT_STYLES.h1, numbering: { format: "upperRoman" as const, text: "Teil %1", start: 2, follow: "space" as const }, fontFamily: "Times New Roman", fontSize: 20, bold: true, color: "C00000", indentLeft: 567, firstLine: -283, spaceBefore: 360, spaceAfter: 80, lineSpacing: 276 },
   };
   const headerFooter: HeaderFooter = {
     header: zones({ left: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Links" }] }] }, right: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Kopf" }] }] } }),
@@ -488,6 +488,28 @@ describe("Word-Import: Dateien, wie Word sie schreibt", () => {
     );
     expect(r.content.content!.map((n) => n.content![0].text)).toEqual(["1 Einleitung", "1.1 Ziele", "1.2 Methoden", "2 Ergebnisse", "2.1 Zahlen"]);
     expect(r.warnings.join("\n")).not.toContain("Nummerierung");
+  });
+
+  it("übernimmt die Nummerierung, die an den Überschrift-Vorlagen hängt, als Nummerierung der Formatvorlagen", async () => {
+    const numbering =
+      `<w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="multilevel"/>` +
+      `<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:pStyle w:val="berschrift1"/><w:lvlText w:val="%1"/><w:pPr><w:ind w:left="432" w:hanging="432"/></w:pPr></w:lvl>` +
+      `<w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="upperRoman"/><w:pStyle w:val="berschrift2"/><w:suff w:val="space"/><w:lvlText w:val="%1.%2"/><w:pPr><w:ind w:left="576" w:hanging="576"/></w:pPr></w:lvl></w:abstractNum>` +
+      `<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>`;
+    const styles = WORD_STYLES.replace('<w:keepNext/><w:spacing w:before="240"', '<w:keepNext/><w:numPr><w:numId w:val="1"/></w:numPr><w:spacing w:before="240"').replace(
+      '<w:pPr><w:spacing w:before="40" w:after="0"/><w:outlineLvl w:val="1"/>',
+      '<w:pPr><w:numPr><w:ilvl w:val="1"/><w:numId w:val="1"/></w:numPr><w:spacing w:before="40" w:after="0"/><w:outlineLvl w:val="1"/>',
+    );
+    const r = await importDocx(await makeDocx({ theme: "Calibri", styles, numbering, body: para("Einleitung", '<w:pStyle w:val="berschrift1"/>') + para("Ziele", '<w:pStyle w:val="berschrift2"/>') }));
+    // Der Editor zählt selbst: die Nummer steht nicht im Text
+    expect(r.content.content!.map((n) => n.content![0].text)).toEqual(["Einleitung", "Ziele"]);
+    expect(r.styles.h1.numbering).toEqual({ format: "decimal", text: "%1", start: 1, follow: "tab" });
+    expect(r.styles.h2.numbering).toEqual({ format: "upperRoman", text: "%1.%2", start: 1, follow: "space" });
+    expect(r.styles.h3.numbering).toBeNull();
+    // Der Einzug der Ebene gilt, wenn die Vorlage keinen eigenen hat
+    expect(r.styles.h1).toMatchObject({ indentLeft: 432, firstLine: -432 });
+    expect(r.warnings.join("\n")).not.toContain("Nummerierung");
+    check(r.content);
   });
 
   it("übernimmt einen Absatz \"Inhaltsverzeichnis\" vor dem Verzeichnis als dessen Titel", async () => {

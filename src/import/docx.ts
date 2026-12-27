@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/react";
 import { DocumentFormatError } from "../document/format";
 import { TOC_EMPTY, TOC_TITLE } from "../editor/extensions/TableOfContents";
 import { clampSize, findFont } from "../editor/fonts";
+import { MAX_NUM_START, MAX_NUM_TEXT, type NumFollow, type NumFormat, type NumberingDef } from "../editor/numbering";
 import { EMPTY_HEADER_FOOTER, ZONES, normalizePart, zones, type HeaderFooter, type PartContent, type Zone } from "../editor/headerFooter";
 import { A4, type PageSetup } from "../editor/page";
 import { DEFAULT_STYLES, type DocStyles, type StyleDef } from "../editor/styles";
@@ -275,7 +276,16 @@ interface NumLevel {
   start: number;
   /** Aufbau der Zahl, z. B. "%1.%2" */
   text: string;
+  /** Was auf die Nummer folgt: tab, space oder nothing */
+  suff: string;
+  /** Absatzwerte der Ebene (Einzug) */
+  para: ParaProps;
+  /** Die mit der Ebene verknüpfte Absatzvorlage */
+  pStyle?: string;
 }
+
+/** Zählarten von Word, die der Editor kennt */
+const NUM_FORMAT_OF: Record<string, NumFormat | undefined> = { decimal: "decimal", lowerLetter: "lowerLetter", upperLetter: "upperLetter", lowerRoman: "lowerRoman", upperRoman: "upperRoman" };
 
 const ROMAN: [number, string][] = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]];
 
@@ -356,6 +366,7 @@ const FLAGS: [string, string][] = [
   ["columnbreak", "Spaltenumbrüche"],
   ["sections", "Mehrere Abschnitte (es gelten die Seitenmaße des letzten)"],
   ["tabs", "Tabulatoren (sie werden zu Leerzeichen)"],
+  ["numbering", "Nummerierung einzelner Überschriften, die von ihrer Formatvorlage abweicht (der Editor nummeriert alle Überschriften einer Vorlage gleich)"],
   ["layout", "Absatzabstände, Einzüge und Zeilenabstände einzelner Absätze, die von ihrer Formatvorlage abweichen (der Editor kennt sie nur in den Formatvorlagen; genaue und Mindest-Zeilenabstände auch dort nicht)"],
   ["heading4", "Überschriften ab Ebene 4 (sie sind jetzt normaler Text)"],
     ["nestedTable", "Verschachtelte Tabellen (ihr Text steht jetzt in der äußeren Zelle)"],
@@ -424,6 +435,9 @@ class Importer {
           fmt: el(l, "w:numFmt")?.attrs["w:val"] ?? "decimal",
           start: Number(el(l, "w:start")?.attrs["w:val"] ?? 1) || 1,
           text: el(l, "w:lvlText")?.attrs["w:val"] ?? "",
+          suff: el(l, "w:suff")?.attrs["w:val"] ?? "tab",
+          para: readPara(el(l, "w:pPr")),
+          pStyle: el(l, "w:pStyle")?.attrs["w:val"],
         });
       }
       this.abstracts.set(a.attrs["w:abstractNumId"] ?? "", levels);
@@ -453,8 +467,46 @@ class Importer {
     for (const level of [1, 2, 3] as const) {
       const id = [...this.styleMap.values()].find((s) => s.type === "paragraph" && (s.id.toLowerCase() === `heading${level}` || s.name.toLowerCase() === `heading ${level}`))?.id;
       if (!id) continue;
-      this.styles[`h${level}`] = this.styleDef(merge(this.docRun, this.chainRun(id)), DEFAULT_STYLES[`h${level}`], merge(this.docPara, this.chainPara(id)));
+      const para = merge(this.docPara, this.chainPara(id));
+      const def = this.styleDef(merge(this.docRun, this.chainRun(id)), DEFAULT_STYLES[`h${level}`], para);
+      const numbering = this.styleNumbering(id, level, para);
+      if (numbering) {
+        def.numbering = numbering.def;
+        // Ohne eigenen Einzug in der Vorlage gilt der der Ebene (so wirkt es in Word)
+        const own = this.chainPara(id);
+        if (own.indentLeft === undefined && own.firstLine === undefined) {
+          def.indentLeft = numbering.para.indentLeft ?? def.indentLeft;
+          def.firstLine = numbering.para.firstLine ?? def.firstLine;
+        }
+        this.numberedHeadings.set(level, numbering.numId);
+      }
+      this.styles[`h${level}`] = def;
     }
+  }
+
+  /** Die Ebenen (1 bis 3), deren Überschrift-Vorlage die Nummerierung trägt, mit der Nummerierung (numId) */
+  private numberedHeadings = new Map<number, string>();
+
+  /**
+   * Die Nummerierung, die an der Vorlage einer Überschrift hängt (Mehrstufige Liste, mit der Überschrift verknüpft). Der
+   * Editor kennt sie, wenn die Vorlage die Ebene `level` der Liste ist und die Zählart bekannt ist; sonst null (dann wird die
+   * Nummer, wie Word sie zählt, als Text vor die Überschrift gesetzt).
+   */
+  private styleNumbering(styleId: string, level: number, para: ParaProps): { def: NumberingDef; para: ParaProps; numId: string } | null {
+    if (!para.numId || para.numId === "0") return null;
+    const num = this.numbering.get(para.numId);
+    const levels = num ? this.abstracts.get(num.abstractId) : undefined;
+    if (!num || !levels) return null;
+    // Die Ebene: ausdrücklich im Stil, sonst die Ebene, die mit dieser Vorlage verknüpft ist
+    const linked = [...levels].find(([, l]) => l.pStyle === styleId)?.[0];
+    const ilvl = para.ilvl ?? linked ?? 0;
+    const lvl = levels.get(ilvl);
+    if (!lvl || ilvl !== level - 1) return null;
+    const format = NUM_FORMAT_OF[lvl.fmt];
+    if (!format || !lvl.text || lvl.text.length > MAX_NUM_TEXT) return null;
+    const follow: NumFollow = lvl.suff === "space" ? "space" : lvl.suff === "nothing" ? "none" : "tab";
+    const start = Math.min(MAX_NUM_START, Math.max(0, num.overrides.get(ilvl) ?? lvl.start));
+    return { def: { format, text: lvl.text, start, follow }, para: lvl.para, numId: para.numId };
   }
 
   /** Die Absatzwerte einer Vorlage; was die Datei nicht nennt, gilt wie in Word als 0 und einfacher Zeilenabstand */
@@ -464,6 +516,7 @@ class Importer {
     const exact = (para.lineRule ?? "auto") !== "auto";
     if (exact) this.flags.add("layout");
     return {
+      numbering: null,
       indentLeft: para.indentLeft ?? 0,
       indentRight: para.indentRight ?? 0,
       firstLine: para.firstLine ?? 0,
@@ -834,8 +887,11 @@ class Importer {
         walk.inline = [];
       },
     };
-    // Nummerierte Überschrift: die Nummer wird Text
-    if (kind === "heading" && para.numId && para.numId !== "0") {
+    // Nummerierte Überschrift: Hängt die Nummerierung an der Vorlage, zählt der Editor sie selbst. Sonst wird die Nummer, wie
+    // Word sie zählt, Text vor der Überschrift.
+    const styleNumId = kind === "heading" ? this.numberedHeadings.get(level!) : undefined;
+    if (styleNumId !== undefined && para.numId !== styleNumId) this.flags.add("numbering");
+    if (kind === "heading" && para.numId && para.numId !== "0" && styleNumId === undefined) {
       const label = this.headingLabel(para.numId, Math.min(para.ilvl ?? 0, 8));
       if (label) {
         this.addText(walk, `${label} `, []);

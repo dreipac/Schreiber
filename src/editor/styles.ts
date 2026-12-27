@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { MAX_NUM_START, MAX_NUM_TEXT, NUM_FOLLOWS, NUM_FORMATS, levelOfStyle, numberingCssVars, type NumberingDef } from "./numbering";
 import { DEFAULT_FONT, DEFAULT_SIZE_PT, MAX_SIZE_PT, MIN_SIZE_PT, clampSize, findFont, fontCss, spaceShrinkEm } from "./fonts";
 
 /**
@@ -39,6 +40,8 @@ export interface StyleDef {
   spaceAfter: number;
   /** Zeilenabstand wie in Word (w:line, Vielfaches von 1/240 der Zeilenhöhe; 240 = einfach, 259 = 1,08) */
   lineSpacing: number;
+  /** Nummerierung (nur Überschrift 1 bis 3, siehe numbering.ts); null: keine */
+  numbering: NumberingDef | null;
 }
 
 export type DocStyles = Record<StyleId, StyleDef>;
@@ -46,7 +49,7 @@ export type DocStyles = Record<StyleId, StyleDef>;
 /** Zeilenabstand 1,08 (Word: "Mehrfach 1,08" = 259/240) */
 export const LINE_108 = 259;
 
-const base = { fontFamily: DEFAULT_FONT, bold: false, italic: false, underline: false, indentLeft: 0, indentRight: 0, firstLine: 0, lineSpacing: LINE_108 };
+const base = { fontFamily: DEFAULT_FONT, bold: false, italic: false, underline: false, indentLeft: 0, indentRight: 0, firstLine: 0, lineSpacing: LINE_108, numbering: null };
 
 /** Die Vorlagen von Word (Office-Design): Normal (8 pt nach dem Absatz) und Überschrift 1 bis 3 (12, 2 und 2 pt davor) */
 export const DEFAULT_STYLES: DocStyles = {
@@ -74,7 +77,11 @@ export const sameStyle = (a: StyleDef, b: StyleDef) =>
   a.firstLine === b.firstLine &&
   a.spaceBefore === b.spaceBefore &&
   a.spaceAfter === b.spaceAfter &&
-  a.lineSpacing === b.lineSpacing;
+  a.lineSpacing === b.lineSpacing &&
+  sameNumbering(a.numbering, b.numbering);
+
+export const sameNumbering = (a: NumberingDef | null, b: NumberingDef | null) =>
+  a === b || (!!a && !!b && a.format === b.format && a.text === b.text && a.start === b.start && a.follow === b.follow);
 
 export const sameStyles = (a: DocStyles, b: DocStyles) => STYLE_IDS.every((id) => sameStyle(a[id], b[id]));
 
@@ -118,7 +125,19 @@ export function checkStyles(raw: unknown): DocStyles {
       if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max) throw bad();
       return Math.round(v);
     };
+    /** Nummerierung: fehlt sie, gibt es keine; sie ist nur für Überschriften erlaubt */
+    const numbering = ((): NumberingDef | null => {
+      const raw = s.numbering;
+      if (raw === undefined || raw === null) return null;
+      if (levelOfStyle(id) === null || typeof raw !== "object" || Array.isArray(raw)) throw bad();
+      const n = raw as Record<string, unknown>;
+      if (!NUM_FORMATS.includes(n.format as never) || !NUM_FOLLOWS.includes(n.follow as never)) throw bad();
+      if (typeof n.text !== "string" || n.text.length > MAX_NUM_TEXT) throw bad();
+      if (typeof n.start !== "number" || !Number.isInteger(n.start) || n.start < 0 || n.start > MAX_NUM_START) throw bad();
+      return { format: n.format as NumberingDef["format"], text: n.text, start: n.start, follow: n.follow as NumberingDef["follow"] };
+    })();
     out[id] = {
+      numbering,
       indentLeft: twips("indentLeft", -MAX_INDENT_TWIPS, MAX_INDENT_TWIPS),
       indentRight: twips("indentRight", -MAX_INDENT_TWIPS, MAX_INDENT_TWIPS),
       firstLine: twips("firstLine", -MAX_INDENT_TWIPS, MAX_INDENT_TWIPS),
@@ -166,5 +185,6 @@ export function styleCssVars(styles: DocStyles): CSSProperties {
     vars[`${k}-after`] = `${s.spaceAfter / 20}pt`;
     vars[`${k}-lm`] = String(s.lineSpacing / 240);
   }
+  Object.assign(vars, numberingCssVars(styles));
   return vars as CSSProperties;
 }

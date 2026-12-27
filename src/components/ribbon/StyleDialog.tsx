@@ -2,6 +2,21 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Bold, Italic, Underline } from "lucide-react";
 import { DOC_FONTS, findFont, fontCss } from "../../editor/fonts";
+import {
+  DEFAULT_NUMBER_HANGING,
+  MAX_NUM_START,
+  MAX_NUM_TEXT,
+  NUM_FOLLOWS,
+  NUM_FOLLOW_LABELS,
+  NUM_FORMATS,
+  NUM_FORMAT_LABELS,
+  defaultNumbering,
+  headingLabels,
+  levelOfStyle,
+  type NumFollow,
+  type NumFormat,
+  type NumberingDef,
+} from "../../editor/numbering";
 import { DEFAULT_STYLES, MAX_INDENT_TWIPS, MAX_SPACE_TWIPS, STYLE_LABELS, sameStyle, type StyleDef, type StyleId } from "../../editor/styles";
 import { Button } from "../ui/Button";
 import { Select } from "../ui/Select";
@@ -18,6 +33,9 @@ const toTwipsCm = (v: number) => Math.round(v * 567);
 const pt = (twips: number) => twips / 20;
 const toTwipsPt = (v: number) => Math.round(v * 20);
 const MAX_CM = cm(MAX_INDENT_TWIPS);
+
+const FORMAT_OPTIONS = NUM_FORMATS.map((f) => ({ value: f, label: NUM_FORMAT_LABELS[f] }));
+const FOLLOW_OPTIONS = NUM_FOLLOWS.map((f) => ({ value: f, label: NUM_FOLLOW_LABELS[f] }));
 
 /** Die Zeilenabstände zum Wählen (Word: Einfach, 1,15, 1,5, Doppelt, Mehrfach); 1,08 ist der Standard von Word */
 const LINE_PRESETS = [
@@ -91,6 +109,26 @@ export function StyleDialog({ id, value, onApply, onCancel }: StyleDialogProps) 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onCancel]);
+
+  const level = levelOfStyle(id);
+  const numbering = draft.numbering;
+  const setNumbering = (patch: Partial<NumberingDef>) => numbering && set({ numbering: { ...numbering, ...patch } });
+  /** Nummer und Text einer Überschrift hängen am Einzug: der Text steht links, die Nummer um die erste Zeile davor (hängend) */
+  const textAt = draft.indentLeft;
+  const numberAt = draft.indentLeft + draft.firstLine;
+  const toggleNumbering = (on: boolean) => {
+    if (!level) return;
+    if (!on) return set({ numbering: null });
+    // Ohne Einzug in der Vorlage bekommt sie den hängenden Einzug, den Word für die Ebene setzt
+    const plain = draft.indentLeft === 0 && draft.firstLine === 0;
+    set({ numbering: defaultNumbering(level), ...(plain ? { indentLeft: DEFAULT_NUMBER_HANGING[level as 1 | 2 | 3], firstLine: -DEFAULT_NUMBER_HANGING[level as 1 | 2 | 3] } : {}) });
+  };
+  /** Wie die Nummer in der Vorschau aussieht: die höheren Ebenen zählen mit 1 */
+  const previewLabel = (() => {
+    if (!level || !numbering) return null;
+    const styles = { ...DEFAULT_STYLES, h1: { ...DEFAULT_STYLES.h1, numbering: defaultNumbering(1) }, h2: { ...DEFAULT_STYLES.h2, numbering: defaultNumbering(2) }, [id]: draft };
+    return headingLabels(Array.from({ length: level }, (_, i) => i + 1), styles)[level - 1];
+  })();
 
   const font = findFont(draft.fontFamily) ?? DOC_FONTS[0];
   const inList = COLORS.some((c) => c.hex === draft.color);
@@ -167,6 +205,33 @@ export function StyleDialog({ id, value, onApply, onCancel }: StyleDialogProps) 
           <Select size="sm" className="sd-line" ariaLabel="Zeilenabstand" value={draft.lineSpacing} options={lineOptions} menuWidth={150} onChange={(v) => set({ lineSpacing: v })} />
         </div>
 
+        {level !== null && (
+          <>
+            <h3 className="sd-section">Nummerierung</h3>
+            <label className="sd-check">
+              <input type="checkbox" checked={numbering !== null} onChange={(e) => toggleNumbering(e.target.checked)} />
+              Überschriften dieser Vorlage automatisch nummerieren
+            </label>
+            {numbering && (
+              <div className="sd-grid">
+                <span className="sd-label">Zahlenart</span>
+                <Select size="sm" className="sd-special" ariaLabel="Zahlenart" value={numbering.format} options={FORMAT_OPTIONS} menuWidth={150} onChange={(v: NumFormat) => setNumbering({ format: v })} />
+                <span className="sd-label">Beginnen bei</span>
+                <UnitBox ariaLabel="Die Nummerierung beginnt bei" unit="" value={numbering.start} min={0} max={MAX_NUM_START} digits={0} onCommit={(v) => setNumbering({ start: v })} />
+                <span className="sd-label">Nummerntext</span>
+                <input className="sd-text" type="text" aria-label="Text der Nummer, %1 bis %3 stehen für die Zähler" maxLength={MAX_NUM_TEXT} value={numbering.text} onChange={(e) => setNumbering({ text: e.target.value })} />
+                <span className="sd-label">Danach</span>
+                <Select size="sm" className="sd-special" ariaLabel="Was auf die Nummer folgt" value={numbering.follow} options={FOLLOW_OPTIONS} menuWidth={150} onChange={(v: NumFollow) => setNumbering({ follow: v })} />
+                <span className="sd-label">Nummer bei</span>
+                <UnitBox ariaLabel="Position der Nummer in cm" unit="cm" value={cm(numberAt)} min={0} max={MAX_CM} onCommit={(v) => set({ firstLine: toTwipsCm(v) - textAt })} />
+                <span className="sd-label">Text bei</span>
+                <UnitBox ariaLabel="Position des Textes in cm" unit="cm" value={cm(textAt)} min={0} max={MAX_CM} onCommit={(v) => set({ indentLeft: toTwipsCm(v), firstLine: numberAt - toTwipsCm(v) })} />
+              </div>
+            )}
+            {numbering && <p className="sd-hint">Im Text der Nummer stehen %1, %2 und %3 für die Zähler der Überschriften 1 bis 3, zum Beispiel „%1.%2“.</p>}
+          </>
+        )}
+
         <div className="sd-paper" aria-label="Vorschau">
           {/* Wie in Word: der vorige und der folgende Absatz grau, dazwischen ein Absatz in dieser Vorlage (Maße in Punkt) */}
           <p className="sd-ghost">Vorheriger Absatz Vorheriger Absatz Vorheriger Absatz Vorheriger Absatz Vorheriger Absatz</p>
@@ -187,6 +252,12 @@ export function StyleDialog({ id, value, onApply, onCancel }: StyleDialogProps) 
               lineHeight: font.lineFactor * (draft.lineSpacing / 240),
             }}
           >
+            {previewLabel !== null && (
+              <span className="sd-num" style={{ display: "inline-block", textIndent: 0, whiteSpace: "pre", minWidth: numbering?.follow === "tab" ? `${draft.firstLine < 0 ? -draft.firstLine / 20 : 36}pt` : undefined }}>
+                {previewLabel}
+                {numbering?.follow === "space" ? " " : ""}
+              </span>
+            )}
             {STYLE_LABELS[id]}: AaBbCc Beispieltext 123. Dieser Text zeigt, wie Einzug, Abstand und Zeilenabstand in dieser Formatvorlage wirken, auch über mehrere Zeilen.
           </p>
           <p className="sd-ghost">Folgender Absatz Folgender Absatz Folgender Absatz Folgender Absatz Folgender Absatz</p>

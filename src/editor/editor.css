@@ -328,6 +328,53 @@
   font-weight: 700;
 }
 
+/* ---------- Nummerierung der Überschriften ----------
+ * Drei CSS-Zähler (hn1 bis hn3, siehe numbering.ts): Eine nummerierte Überschrift zählt ihren Zähler hoch und setzt die der
+ * tieferen Ebenen zurück (mit counter-set; counter-reset würde bei Geschwistern einen neuen Zähler anlegen und nicht zurücksetzen). Die Nummer steht als ::before-Marke vor dem Text, so breit wie der hängende Einzug, sodass der Text
+ * an der Textposition beginnt (Tabulator); ein Leerzeichen oder nichts dahinter geben die Variablen --st-hN-numw und
+ * -numtext. Die Variablen kommen aus den Formatvorlagen (styleCssVars). */
+.doc {
+  counter-reset: var(--hn-init, hn1 0 hn2 0 hn3 0);
+}
+
+.doc h1 {
+  counter-increment: hn1 var(--st-h1-numinc, 0);
+  counter-set: var(--st-h1-numreset, none);
+}
+
+.doc h2 {
+  counter-increment: hn2 var(--st-h2-numinc, 0);
+  counter-set: var(--st-h2-numreset, none);
+}
+
+.doc h3 {
+  counter-increment: hn3 var(--st-h3-numinc, 0);
+}
+
+.doc h1::before,
+.doc h2::before,
+.doc h3::before {
+  display: inline-block;
+  text-indent: 0;
+  white-space: pre;
+  user-select: none;
+}
+
+.doc h1::before {
+  content: var(--st-h1-numtext, none);
+  min-width: var(--st-h1-numw, 0pt);
+}
+
+.doc h2::before {
+  content: var(--st-h2-numtext, none);
+  min-width: var(--st-h2-numw, 0pt);
+}
+
+.doc h3::before {
+  content: var(--st-h3-numtext, none);
+  min-width: var(--st-h3-numw, 0pt);
+}
+
 /* ---------- Listen ----------
  * Wie in Word: Der Text beginnt bei 1,27 cm je Ebene, die Aufzählungszeichen stehen 0,63 cm davor. Zwischen
  * Listenabsätzen ist kein Abstand ("Abstand zwischen Absätzen gleicher Art nicht hinzufügen"); danach gilt der
@@ -779,4 +826,10 @@
   outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
   outline-offset: 2px;
   border-radius: 2px;
+}
+
+/* Nummer einer Überschrift im Inhaltsverzeichnis */
+.toc-label {
+  flex: none;
+  margin-right: 0.6em;
 }

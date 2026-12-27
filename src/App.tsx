@@ -47,7 +47,9 @@ export default function App() {
 
   // Fehler beim Einfügen (z. B. ein Bild, das sich nicht lesen lässt) zeigt dieselbe Meldung wie die Dateibefehle
   const reportError = useRef<(message: string) => void>(() => undefined);
-  const editor = useDocumentEditor({ setup: layoutSetup, onPages: setPages, onError: (message) => reportError.current(message) });
+  const stylesRef = useRef(styles);
+  stylesRef.current = styles;
+  const editor = useDocumentEditor({ setup: layoutSetup, onPages: setPages, onError: (message) => reportError.current(message), getStyles: () => stylesRef.current });
   const doc = useDocumentFile({ editor, setup, setSetup, headerFooter, setHeaderFooter, styles, setStyles });
   reportError.current = (message) => void doc.fail("Bild einfügen", message);
 
@@ -59,6 +61,11 @@ export default function App() {
     },
     [editor],
   );
+
+  // Nummern der Überschriften im Inhaltsverzeichnis folgen den Formatvorlagen (auch beim Öffnen eines Dokuments)
+  useEffect(() => {
+    editor?.commands.refreshTableOfContents();
+  }, [editor, styles]);
 
   const exitEdit = useCallback(() => {
     setHfEdit(null);

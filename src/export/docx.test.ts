@@ -338,6 +338,34 @@ describe("Word-Export", () => {
       expect(h1).toMatch(/<w:spacing [^>]*w:line="360"/);
     });
 
+    it("schreibt die Nummerierung der Überschriften als Mehrstufige Liste, die mit den Vorlagen verknüpft ist", async () => {
+      const zip = await JSZip.loadAsync(
+        await buildDocx(doc(p("x")), DEFAULT_PAGE_SETUP, {
+          styles: {
+            ...DEFAULT_STYLES,
+            h1: { ...DEFAULT_STYLES.h1, numbering: { format: "decimal", text: "%1", start: 1, follow: "tab" }, indentLeft: 432, firstLine: -432 },
+            h2: { ...DEFAULT_STYLES.h2, numbering: { format: "upperRoman", text: "%1.%2", start: 1, follow: "space" }, indentLeft: 576, firstLine: -576 },
+          },
+        }),
+      );
+      const numbering = (await zip.file("word/numbering.xml")?.async("string")) ?? "";
+      const styles = (await zip.file("word/styles.xml")?.async("string")) ?? "";
+      expect(numbering).toMatch(/<w:lvl w:ilvl="0"[^>]*>[\s\S]*?<w:numFmt w:val="decimal"\/><w:pStyle w:val="Heading1"\/><w:suff w:val="tab"\/><w:lvlText w:val="%1"\/>/);
+      expect(numbering).toMatch(/<w:lvl w:ilvl="1"[^>]*>[\s\S]*?<w:numFmt w:val="upperRoman"\/><w:pStyle w:val="Heading2"\/><w:suff w:val="space"\/><w:lvlText w:val="%1.%2"\/>/);
+      expect(numbering).toContain('<w:ind w:left="432" w:right="0" w:hanging="432"/>');
+      const h1 = style(styles, "Heading1");
+      expect(h1).toMatch(/<w:numPr><w:ilvl w:val="0"\/><w:numId w:val="\d+"\/><\/w:numPr>/);
+      expect(style(styles, "Heading2")).toMatch(/<w:ilvl w:val="1"\/>/);
+      // Überschrift 3 ist nicht nummeriert, der Titel des Verzeichnisses auch nicht
+      expect(style(styles, "Heading3")).not.toContain("<w:numPr>");
+      expect(style(styles, "TOCHeading")).toMatch(/<w:numId w:val="0"\/>/);
+    });
+
+    it("schreibt ohne Nummerierung keine Liste für die Überschriften", async () => {
+      const zip = await JSZip.loadAsync(await buildDocx(doc(p("x")), DEFAULT_PAGE_SETUP, { styles: DEFAULT_STYLES }));
+      expect((await zip.file("word/numbering.xml")?.async("string")) ?? "").not.toContain("Heading1");
+    });
+
     it("schreibt die geänderte Standardvorlage als Dokumentvorgabe", async () => {
       const r = await withStyles({ ...DEFAULT_STYLES, paragraph: { ...DEFAULT_STYLES.paragraph, fontFamily: "Times New Roman", fontSize: 12, color: "333333" } });
       expect(r.styles).toMatch(/<w:docDefaults>[\s\S]*w:ascii="Times New Roman"[\s\S]*<w:color w:val="333333"\/>[\s\S]*<w:sz w:val="24"\/>/);

@@ -12,6 +12,7 @@ import { PageCount, PageNumber } from "./extensions/PageFields";
 import { DocTable, DocTableCell, DocTableRow } from "./extensions/Tables";
 import { TableOfContents, TocEntry, TocTitle } from "./extensions/TableOfContents";
 import { pageGeometry, twipsToPx, type PageSetup } from "./page";
+import { DEFAULT_STYLES, type DocStyles } from "./styles";
 import "./fonts.css";
 import "./editor.css";
 
@@ -21,6 +22,8 @@ interface Options {
   onPages: (pages: number) => void;
   /** Meldet einen Fehler beim Einfügen (z. B. ein Bild, das nicht gelesen werden kann) */
   onError?: (message: string) => void;
+  /** Die Formatvorlagen des Dokuments (für die Nummern der Überschriften im Inhaltsverzeichnis) */
+  getStyles?: () => DocStyles;
 }
 
 /**
@@ -29,7 +32,7 @@ interface Options {
  * Alles andere aus StarterKit ist abgeschaltet; es gibt es in Word-Dateien nur mit eigener Entsprechung und kommt
  * erst, wenn der Export es kann.
  */
-export function useDocumentEditor({ setup, onPages, onError }: Options): Editor | null {
+export function useDocumentEditor({ setup, onPages, onError, getStyles }: Options): Editor | null {
   // Die Erweiterungen werden einmal gebaut; sie lesen aktuelle Werte über diese Referenzen
   const setupRef = useRef(setup);
   setupRef.current = setup;
@@ -38,6 +41,8 @@ export function useDocumentEditor({ setup, onPages, onError }: Options): Editor 
 
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
+  const getStylesRef = useRef(getStyles);
+  getStylesRef.current = getStyles;
 
   const editor = useEditor({
     extensions: [
@@ -52,7 +57,7 @@ export function useDocumentEditor({ setup, onPages, onError }: Options): Editor 
         // Word hängt am Ende keinen leeren Absatz an; nur hinter einer Tabelle verlangt es einen
         trailingNode: { notAfter: ["paragraph", "heading", "bulletList", "orderedList", "image"] },
       }),
-      TableOfContents,
+      TableOfContents.configure({ getStyles: () => getStylesRef.current?.() ?? DEFAULT_STYLES }),
       TocTitle,
       TocEntry,
       DocTable,

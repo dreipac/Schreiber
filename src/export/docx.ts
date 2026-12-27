@@ -462,7 +462,8 @@ function tocBlocks(ctx: Ctx, node: JSONContent): Block[] {
         new d.TableOfContents("Inhaltsverzeichnis", {
           ...options,
           cachedEntries: entries.map((e, i) => ({
-            title: clean(textOf(e)),
+            // Nummer und Text, wie Word sie im Verzeichnis zeigt; Word baut das Verzeichnis bei "Aktualisieren" selbst neu
+            title: clean(`${typeof e.attrs?.label === "string" && e.attrs.label ? `${e.attrs.label} ` : ""}${textOf(e)}`),
             level: Math.min(3, Number(e.attrs?.level) || 1),
             page: typeof e.attrs?.page === "number" ? e.attrs.page : undefined,
             href: tocBookmark(Number.isInteger(e.attrs?.index) ? (e.attrs?.index as number) : i),
@@ -551,12 +552,37 @@ export async function buildDocx(content: JSONContent, page: PageSetup, options: 
     spacing: { before: st.spaceBefore, after: st.spaceAfter, line: st.lineSpacing, lineRule: d.LineRuleType.AUTO },
     indent: { left: st.indentLeft, right: st.indentRight, ...(st.firstLine < 0 ? { hanging: -st.firstLine } : { firstLine: st.firstLine }) },
   });
+  // Nummerierung der Überschriften: eine Mehrstufige Liste, deren Ebenen mit den Vorlagen Überschrift 1 bis 3 verknüpft sind
+  const HEADING_LIST = "schreiber-headings";
+  const FORMATS = { decimal: d.LevelFormat.DECIMAL, lowerLetter: d.LevelFormat.LOWER_LETTER, upperLetter: d.LevelFormat.UPPER_LETTER, lowerRoman: d.LevelFormat.LOWER_ROMAN, upperRoman: d.LevelFormat.UPPER_ROMAN } as const;
+  const SUFFIXES = { tab: d.LevelSuffix.TAB, space: d.LevelSuffix.SPACE, none: d.LevelSuffix.NOTHING } as const;
+  const anyNumbered = ([1, 2, 3] as const).some((l) => styles[`h${l}`].numbering);
+  if (anyNumbered) {
+    ctx.numbering.push({
+      reference: HEADING_LIST,
+      levels: ([1, 2, 3] as const).map((l) => {
+        const st = styles[`h${l}`];
+        const nb = st.numbering;
+        return {
+          level: l - 1,
+          format: FORMATS[nb?.format ?? "decimal"],
+          text: nb?.text ?? `%${l}`,
+          start: nb?.start ?? 1,
+          suffix: SUFFIXES[nb?.follow ?? "tab"],
+          alignment: d.AlignmentType.LEFT,
+          // Einzug der Ebene wie der der Vorlage; die Vorlage gilt in Word vor der Ebene, beide sind gleich
+          style: { paragraph: { indent: paraOf(st).indent }, ...(nb ? { style: `Heading${l}` } : {}) },
+        };
+      }),
+    });
+  }
   const heading = (level: HeadingLevel) => ({
     run: runOf(styles[`h${level}`], true),
     paragraph: {
       keepNext: true,
       keepLines: true,
       ...paraOf(styles[`h${level}`]),
+      ...(styles[`h${level}`].numbering ? { numbering: { reference: HEADING_LIST, level: level - 1 } } : {}),
       outlineLevel: level - 1,
     },
   });
@@ -601,7 +627,8 @@ export async function buildDocx(content: JSONContent, page: PageSetup, options: 
           quickFormat: false,
           paragraph: { spacing: { before: 0, after: 100 }, indent: { left: normal.indentLeft + 220 * (level - 1) } },
         })),
-        { id: "TOCHeading", name: "TOC Heading", basedOn: "Heading1", next: "Normal", quickFormat: true, paragraph: { outlineLevel: 9 } },
+        // Der Titel des Verzeichnisses ist keine nummerierte Überschrift, auch wenn Überschrift 1 nummeriert
+        { id: "TOCHeading", name: "TOC Heading", basedOn: "Heading1", next: "Normal", quickFormat: true, paragraph: { outlineLevel: 9, ...(anyNumbered ? { numbering: false as const } : {}) } },
       ],
     },
     numbering: { config: ctx.numbering },
