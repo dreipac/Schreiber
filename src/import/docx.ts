@@ -1,0 +1,1091 @@
+import type { JSONContent } from "@tiptap/react";
+import { DocumentFormatError } from "../document/format";
+import { TOC_EMPTY, TOC_TITLE } from "../editor/extensions/TableOfContents";
+import { clampSize, findFont } from "../editor/fonts";
+import { EMPTY_HEADER_FOOTER, hasContent, type HeaderFooter } from "../editor/headerFooter";
+import { A4, type PageSetup } from "../editor/page";
+import { DEFAULT_STYLES, type DocStyles, type StyleDef } from "../editor/styles";
+import { el, els, findDesc, isEl, parseXml, textOf, type XmlChild, type XmlElement } from "./xml";
+
+/**
+ * Import einer Word-Datei (.docx) in das Dokument des Editors (TipTap-JSON). Das Gegenstück zu src/export/docx.ts.
+ *
+ * Der Editor kennt nur, was dieses Programm braucht: Absätze und Überschriften 1 bis 3, fett, kursiv, unterstrichen,
+ * Schriftart und -größe, Ausrichtung, Listen, Tabellen, Bilder, Kopf- und Fußzeile, Inhaltsverzeichnis. Alles, was Word
+ * darüber hinaus kann (Farben, Fußnoten, Formen, ...), wird nicht übernommen, und `warnings` sagt dem Anwender, was fehlt.
+ *
+ * Wie sieht ein Text in Word aus? Die Schrift eines Laufs ergibt sich aus Standardwerten des Dokuments, der Formatvorlage
+ * des Absatzes, der Zeichenvorlage und der Formatierung am Lauf selbst. Der Editor legt die Formatvorlagen darunter
+ * (`styles`: Standard und Überschrift 1 bis 3, aus den Vorlagen der Datei gelesen) und speichert am Text nur den
+ * Unterschied dazu. So sieht der Text im Editor aus wie in Word und lässt sich genauso wieder nach Word exportieren.
+ */
+
+export interface ImportedDocument {
+  content: JSONContent;
+  page: PageSetup;
+  headerFooter: HeaderFooter;
+  styles: DocStyles;
+  /** Was aus der Datei nicht übernommen werden konnte, für den Anwender formuliert */
+  warnings: string[];
+}
+
+type Mode = "body" | "cell" | "part";
+
+/** Eine Auszeichnung am Text (fett, kursiv, ...) */
+interface Mark {
+  type: string;
+  attrs?: Record<string, unknown>;
+}
+
+// --- Eigenschaften ------------------------------------------------------------------------------
+
+interface RunProps {
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  font?: string;
+  /** Punkt */
+  size?: number;
+  /** Hex ohne #, null: automatisch */
+  color?: string | null;
+  hidden?: boolean;
+  strike?: boolean;
+  highlight?: boolean;
+  script?: boolean;
+  caps?: boolean;
+}
+
+interface ParaProps {
+  align?: "left" | "center" | "right" | "justify";
+  numId?: string;
+  ilvl?: number;
+  /** Gliederungsebene ab 0 */
+  outline?: number;
+  /** Abstand nach dem Absatz in Twips und Zeilenabstand (240 = einfach) */
+  after?: number;
+  line?: number;
+  lineRule?: string;
+}
+
+interface StyleInfo {
+  id: string;
+  type: string;
+  name: string;
+  basedOn?: string;
+  isDefault: boolean;
+  run: RunProps;
+  para: ParaProps;
+}
+
+/** Nur die gesetzten Werte von `over` überschreiben `base` */
+function merge<T extends object>(base: T, over: T): T {
+  const out = { ...base };
+  for (const [k, v] of Object.entries(over)) if (v !== undefined) (out as Record<string, unknown>)[k] = v;
+  return out;
+}
+
+/** `<w:b/>` heißt an, `w:val` 0, false oder off heißt aus */
+const onOff = (e: XmlElement) => !["0", "false", "off"].includes(e.attrs["w:val"] ?? "");
+
+interface Theme {
+  minor?: string;
+  major?: string;
+}
+
+function themeFont(ref: string | undefined, theme: Theme): string | undefined {
+  if (!ref) return undefined;
+  return ref.startsWith("minor") ? theme.minor : ref.startsWith("major") ? theme.major : undefined;
+}
+
+function readRun(rPr: XmlElement | undefined, theme: Theme): RunProps {
+  const p: RunProps = {};
+  for (const c of els(rPr)) {
+    const val = c.attrs["w:val"];
+    switch (c.name) {
+      case "w:b":
+        p.bold = onOff(c);
+        break;
+      case "w:i":
+        p.italic = onOff(c);
+        break;
+      case "w:u":
+        p.underline = val !== "none";
+        break;
+      case "w:rFonts": {
+        const font = themeFont(c.attrs["w:asciiTheme"] ?? c.attrs["w:hAnsiTheme"], theme) ?? c.attrs["w:ascii"] ?? c.attrs["w:hAnsi"];
+        if (font) p.font = font;
+        break;
+      }
+      case "w:sz": {
+        const size = Number(val) / 2;
+        if (Number.isFinite(size) && size > 0) p.size = size;
+        break;
+      }
+      case "w:color":
+        if (val === "auto") p.color = null;
+        else if (val && /^[0-9a-f]{6}$/i.test(val)) p.color = val.toUpperCase() === "000000" ? null : val.toUpperCase();
+        break;
+      case "w:vanish":
+        p.hidden = onOff(c);
+        break;
+      case "w:strike":
+      case "w:dstrike":
+        p.strike = onOff(c);
+        break;
+      case "w:highlight":
+        p.highlight = val !== "none";
+        break;
+      case "w:vertAlign":
+        p.script = val !== "baseline";
+        break;
+      case "w:caps":
+      case "w:smallCaps":
+        p.caps = onOff(c);
+        break;
+    }
+  }
+  return p;
+}
+
+function readPara(pPr: XmlElement | undefined): ParaProps {
+  const p: ParaProps = {};
+  if (!pPr) return p;
+  const jc = el(pPr, "w:jc")?.attrs["w:val"];
+  if (jc) p.align = jc === "center" ? "center" : jc === "right" || jc === "end" ? "right" : jc === "both" || jc === "distribute" || jc === "justify" ? "justify" : "left";
+  const numPr = el(pPr, "w:numPr");
+  if (numPr) {
+    const id = el(numPr, "w:numId")?.attrs["w:val"];
+    if (id !== undefined) p.numId = id;
+    const lvl = el(numPr, "w:ilvl")?.attrs["w:val"];
+    if (lvl !== undefined) p.ilvl = Math.max(0, Number(lvl) || 0);
+  }
+  const outline = el(pPr, "w:outlineLvl")?.attrs["w:val"];
+  if (outline !== undefined && Number.isFinite(Number(outline))) p.outline = Number(outline);
+  const spacing = el(pPr, "w:spacing");
+  if (spacing) {
+    if (spacing.attrs["w:after"] !== undefined) p.after = Number(spacing.attrs["w:after"]) || 0;
+    if (spacing.attrs["w:line"] !== undefined) p.line = Number(spacing.attrs["w:line"]) || undefined;
+    if (spacing.attrs["w:lineRule"] !== undefined) p.lineRule = spacing.attrs["w:lineRule"];
+  }
+  return p;
+}
+
+// --- Schriften -----------------------------------------------------------------------------------
+
+/** Heller Schnitt der Standardschrift; wird still als Calibri gezeichnet (so schreibt Word die Überschriften) */
+const SILENT = new Set(["calibri light", "liberation sans", "liberation serif", "liberation mono"]);
+const SANS = ["verdana", "tahoma", "segoe ui", "trebuchet ms", "century gothic", "helvetica", "liberation sans", "open sans", "roboto", "dejavu sans", "noto sans", "lucida sans", "franklin gothic", "gill sans", "arial narrow", "arial black", "microsoft sans serif", "arimo"];
+const SERIF = ["times", "liberation serif", "garamond", "bookman old style", "baskerville", "dejavu serif", "noto serif", "tinos", "century schoolbook"];
+const CAMBRIA_LIKE = ["georgia", "constantia", "palatino linotype", "palatino", "book antiqua"];
+const MONO = ["consolas", "lucida console", "courier", "liberation mono", "cascadia code", "cascadia mono", "dejavu sans mono", "monaco", "menlo", "source code pro", "cousine"];
+
+// --- Bilder --------------------------------------------------------------------------------------
+
+const IMAGE_MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", bmp: "image/bmp" };
+
+function toBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+/** Größe des Bildes in Pixeln aus den Kopfdaten; null, wenn sie sich nicht lesen lässt */
+function imageSize(b: Uint8Array, mime: string): { width: number; height: number } | null {
+  const u16be = (o: number) => (b[o] << 8) | b[o + 1];
+  const u32be = (o: number) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
+  const u16le = (o: number) => b[o] | (b[o + 1] << 8);
+  const i32le = (o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) | 0;
+  if (mime === "image/png" && b.length >= 24) return { width: u32be(16), height: u32be(20) };
+  if (mime === "image/gif" && b.length >= 10) return { width: u16le(6), height: u16le(8) };
+  if (mime === "image/bmp" && b.length >= 26) return { width: Math.abs(i32le(18)), height: Math.abs(i32le(22)) };
+  if (mime === "image/jpeg") {
+    let o = 2;
+    while (o + 9 < b.length) {
+      if (b[o] !== 0xff) return null;
+      const marker = b[o + 1];
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return { width: u16be(o + 7), height: u16be(o + 5) };
+      o += 2 + u16be(o + 2);
+    }
+  }
+  return null;
+}
+
+/** Pfad innerhalb der .docx, ausgehend vom Ordner `base` ("word/") */
+function resolvePath(base: string, target: string): string {
+  const parts = (target.startsWith("/") ? target.slice(1) : base + target).split("/");
+  const out: string[] = [];
+  for (const p of parts) {
+    if (p === "..") out.pop();
+    else if (p !== "." && p !== "") out.push(p);
+  }
+  return out.join("/");
+}
+
+// --- Der Import ----------------------------------------------------------------------------------
+
+interface ListItem {
+  ilvl: number;
+  ordered: boolean;
+  start: number;
+  numId: string;
+  paragraph: JSONContent;
+}
+
+interface ParagraphResult {
+  blocks: JSONContent[];
+  list?: { numId: string; ilvl: number; ordered: boolean; start: number };
+  /** Der Absatz gehört zum Inhaltsverzeichnis (steht schon darin oder fängt es an) und entfällt */
+  dropped: boolean;
+  tocStarted: boolean;
+  /** Absatz mit der Vorlage "Inhaltsverzeichnisüberschrift" */
+  tocHeading: boolean;
+}
+
+interface FieldState {
+  instr: string;
+  phase: "instr" | "result";
+  kind: "page" | "pages" | "toc" | "other";
+}
+
+interface Media {
+  bytes: Uint8Array;
+  mime: string;
+}
+
+interface Walk {
+  base: StyleDef;
+  paraRun: RunProps;
+  mode: Mode;
+  inLink: boolean;
+  blocks: JSONContent[];
+  inline: JSONContent[];
+  /** Schließt den Absatz davor ab (ein Bild beendet ihn) */
+  flush: () => void;
+}
+
+const FLAGS: [string, string][] = [
+  ["color", "Textfarben"],
+  ["highlight", "Texthervorhebungen"],
+  ["strike", "Durchgestrichener Text"],
+  ["script", "Hoch- und tiefgestellter Text"],
+  ["caps", "Großbuchstaben und Kapitälchen"],
+  ["hidden", "Ausgeblendeter Text"],
+  ["links", "Hyperlinks (der Text bleibt erhalten)"],
+  ["tracked", "Änderungsverfolgung (Löschungen sind entfernt, Einfügungen übernommen)"],
+  ["footnotes", "Fußnoten und Endnoten"],
+  ["comments", "Kommentare"],
+  ["shapes", "Formen, Diagramme, Textfelder und Gleichungen"],
+  ["imageFormat", "Bilder in Formaten außer PNG, JPEG, GIF und BMP"],
+  ["imageInCell", "Bilder in Tabellen sowie in Kopf- und Fußzeile"],
+  ["floating", "Frei positionierte Bilder (sie stehen jetzt im Text)"],
+  ["pagebreak", "Seiten- und Abschnittsumbrüche"],
+  ["sections", "Mehrere Abschnitte (es gelten die Seitenmaße des letzten)"],
+  ["tabs", "Tabulatoren (sie werden zu Leerzeichen)"],
+  ["layout", "Absatzabstände, Einzüge und Zeilenabstände (der Editor rechnet mit denen von Word: 8 pt nach dem Absatz, Zeilenabstand 1,08)"],
+  ["heading4", "Überschriften ab Ebene 4 (sie sind jetzt normaler Text)"],
+  ["headingNumbers", "Nummerierung von Überschriften"],
+  ["nestedTable", "Verschachtelte Tabellen (ihr Text steht jetzt in der äußeren Zelle)"],
+  ["headerFirst", "Andere Kopf- und Fußzeilen für die erste Seite oder gerade Seiten"],
+];
+
+class Importer {
+  readonly flags = new Set<string>();
+  private readonly replaced = new Map<string, string>();
+  private styleMap = new Map<string, StyleInfo>();
+  private docRun: RunProps = {};
+  private docPara: ParaProps = {};
+  private defaultParaStyle = "Normal";
+  private theme: Theme = {};
+  private numbering = new Map<string, { abstractId: string; overrides: Map<number, number> }>();
+  private abstracts = new Map<string, Map<number, { fmt: string; start: number }>>();
+  private media = new Map<string, Media>();
+  readonly styles: DocStyles = { paragraph: { ...DEFAULT_STYLES.paragraph }, h1: { ...DEFAULT_STYLES.h1 }, h2: { ...DEFAULT_STYLES.h2 }, h3: { ...DEFAULT_STYLES.h3 } };
+  private contentWidthPx = 624;
+  private counters = new Map<string, number>();
+  private fields: FieldState[] = [];
+  private tocStarted = false;
+  private tocTitle: string | null = null;
+  private tocEmitted = false;
+
+  // ---- Vorbereitung
+
+  setTheme(xml: XmlElement | undefined) {
+    const scheme = findDesc(xml, "a:fontScheme");
+    this.theme = {
+      minor: findDesc(el(scheme, "a:minorFont"), "a:latin")?.attrs.typeface,
+      major: findDesc(el(scheme, "a:majorFont"), "a:latin")?.attrs.typeface,
+    };
+  }
+
+  setStyles(xml: XmlElement | undefined) {
+    if (!xml) return;
+    const defaults = el(xml, "w:docDefaults");
+    this.docRun = readRun(el(el(defaults, "w:rPrDefault"), "w:rPr"), this.theme);
+    this.docPara = readPara(el(el(defaults, "w:pPrDefault"), "w:pPr"));
+    for (const s of els(xml, "w:style")) {
+      const id = s.attrs["w:styleId"];
+      if (!id) continue;
+      const info: StyleInfo = {
+        id,
+        type: s.attrs["w:type"] ?? "paragraph",
+        name: el(s, "w:name")?.attrs["w:val"] ?? id,
+        basedOn: el(s, "w:basedOn")?.attrs["w:val"],
+        isDefault: s.attrs["w:default"] === "1" || s.attrs["w:default"] === "true",
+        run: readRun(el(s, "w:rPr"), this.theme),
+        para: readPara(el(s, "w:pPr")),
+      };
+      this.styleMap.set(id, info);
+      if (info.type === "paragraph" && info.isDefault) this.defaultParaStyle = id;
+    }
+  }
+
+  setNumbering(xml: XmlElement | undefined) {
+    for (const a of els(xml, "w:abstractNum")) {
+      const levels = new Map<number, { fmt: string; start: number }>();
+      for (const l of els(a, "w:lvl")) {
+        levels.set(Number(l.attrs["w:ilvl"]) || 0, { fmt: el(l, "w:numFmt")?.attrs["w:val"] ?? "decimal", start: Number(el(l, "w:start")?.attrs["w:val"] ?? 1) || 1 });
+      }
+      this.abstracts.set(a.attrs["w:abstractNumId"] ?? "", levels);
+    }
+    for (const n of els(xml, "w:num")) {
+      const overrides = new Map<number, number>();
+      for (const o of els(n, "w:lvlOverride")) {
+        const start = el(o, "w:startOverride")?.attrs["w:val"];
+        if (start !== undefined) overrides.set(Number(o.attrs["w:ilvl"]) || 0, Number(start) || 1);
+      }
+      this.numbering.set(n.attrs["w:numId"] ?? "", { abstractId: el(n, "w:abstractNumId")?.attrs["w:val"] ?? "", overrides });
+    }
+  }
+
+  setMedia(media: Map<string, Media>) {
+    this.media = media;
+  }
+
+  setContentWidth(twips: number) {
+    this.contentWidthPx = twips / 15;
+  }
+
+  /** Leitet die Formatvorlagen des Editors aus den Vorlagen der Datei ab (Standard und Überschrift 1 bis 3) */
+  deriveStyles() {
+    const normal = merge(this.docRun, this.chainRun(this.defaultParaStyle));
+    this.styles.paragraph = this.styleDef(normal, DEFAULT_STYLES.paragraph);
+    for (const level of [1, 2, 3] as const) {
+      const id = [...this.styleMap.values()].find((s) => s.type === "paragraph" && (s.id.toLowerCase() === `heading${level}` || s.name.toLowerCase() === `heading ${level}`))?.id;
+      if (!id) continue;
+      this.styles[`h${level}`] = this.styleDef(merge(this.docRun, this.chainRun(id)), DEFAULT_STYLES[`h${level}`]);
+    }
+    const pn = merge(this.docPara, this.chainPara(this.defaultParaStyle));
+    if ((pn.after ?? 0) !== 160 || (pn.line ?? 240) !== 259 || (pn.lineRule ?? "auto") !== "auto") this.flags.add("layout");
+  }
+
+  private styleDef(run: RunProps, fallback: StyleDef): StyleDef {
+    const font = run.font ? this.mapFont(run.font) : fallback.fontFamily;
+    return {
+      fontFamily: font,
+      fontSize: run.size ? clampSize(run.size) : fallback.fontSize,
+      bold: run.bold ?? false,
+      italic: run.italic ?? false,
+      underline: run.underline ?? false,
+      color: run.color ?? null,
+    };
+  }
+
+  private mapFont(name: string): string {
+    const known = findFont(name);
+    if (known) return known.name;
+    const low = name.toLowerCase();
+    let to = "Calibri";
+    if (SERIF.some((f) => low.includes(f))) to = "Times New Roman";
+    else if (CAMBRIA_LIKE.some((f) => low.includes(f))) to = "Cambria";
+    else if (MONO.some((f) => low.includes(f))) to = "Courier New";
+    else if (low.startsWith("arial") || SANS.some((f) => low.includes(f))) to = "Arial";
+    if (!SILENT.has(low)) this.replaced.set(name, to);
+    return to;
+  }
+
+  // ---- Vorlagen auflösen
+
+  private chain(id: string | undefined, type: string): StyleInfo[] {
+    const out: StyleInfo[] = [];
+    const seen = new Set<string>();
+    let cur = id ? this.styleMap.get(id) : undefined;
+    while (cur && !seen.has(cur.id) && out.length < 30) {
+      seen.add(cur.id);
+      if (cur.type === type) out.unshift(cur);
+      cur = cur.basedOn ? this.styleMap.get(cur.basedOn) : undefined;
+    }
+    return out;
+  }
+
+  private chainRun(id: string | undefined, type = "paragraph"): RunProps {
+    return this.chain(id, type).reduce<RunProps>((acc, s) => merge(acc, s.run), {});
+  }
+
+  private chainPara(id: string | undefined): ParaProps {
+    return this.chain(id, "paragraph").reduce<ParaProps>((acc, s) => merge(acc, s.para), {});
+  }
+
+  // ---- Kopf- und Fußzeile, Seite
+
+  headerFooterPart(root: XmlElement | undefined): JSONContent | null {
+    if (!root) return null;
+    const content = this.blocks(root.children, "part").filter((b) => b.type === "paragraph");
+    const doc: JSONContent = { type: "doc", content: content.length ? content : [{ type: "paragraph" }] };
+    return hasContent(doc) ? doc : null;
+  }
+
+  // ---- Blöcke
+
+  /** Wandelt Absätze, Listen und Tabellen um */
+  blocks(children: XmlChild[], mode: Mode): JSONContent[] {
+    const out: JSONContent[] = [];
+    let list: ListItem[] = [];
+    let held: { node: JSONContent; text: string; flags: Set<string> } | null = null;
+
+    const flushList = () => {
+      if (list.length) out.push(...this.buildLists(list));
+      list = [];
+    };
+    const flushHeld = () => {
+      if (held) out.push(held.node);
+      held = null;
+    };
+
+    const visit = (nodes: XmlChild[]) => {
+      for (const c of nodes) {
+        if (!isEl(c)) continue;
+        switch (c.name) {
+          case "w:p": {
+            const before = new Set(this.flags);
+            const res = this.paragraph(c, mode);
+            if (res.dropped) {
+              // Was im Verzeichnis steht (Links, Tabulatoren, Farben), wird neu aufgebaut und geht nicht verloren
+              this.flags.clear();
+              before.forEach((f) => this.flags.add(f));
+              if (res.tocStarted && !this.tocEmitted && mode === "body") {
+                flushList();
+                this.tocEmitted = true;
+                const title = held as { text: string; flags: Set<string> } | null;
+                this.tocTitle = title?.text.trim() || TOC_TITLE;
+                if (title) {
+                  // Der Titel wird zum Text des Verzeichnisses: seine Farbe und Abstände gehen nicht verloren
+                  this.flags.clear();
+                  title.flags.forEach((f) => this.flags.add(f));
+                }
+                held = null;
+                out.push({ type: "tableOfContents", attrs: undefined, content: [] });
+              }
+              break;
+            }
+            if (res.tocHeading && mode === "body" && !this.tocEmitted && res.blocks.length === 1) {
+              flushList();
+              flushHeld();
+              held = { node: res.blocks[0], text: res.blocks[0].content?.map((t) => t.text ?? "").join("") ?? "", flags: before };
+              break;
+            }
+            flushHeld();
+            if (res.list && res.blocks.length === 1 && res.blocks[0].type === "paragraph" && mode !== "part") {
+              list.push({ ...res.list, paragraph: res.blocks[0] });
+            } else {
+              flushList();
+              out.push(...res.blocks);
+            }
+            break;
+          }
+          case "w:tbl":
+            flushList();
+            flushHeld();
+            if (mode === "body") {
+              const table = this.table(c);
+              if (table) out.push(table);
+            } else {
+              // Der Editor hat Tabellen nur im Text, nicht in Zellen oder Kopfzeilen: der Text bleibt
+              this.flags.add("nestedTable");
+              for (const row of els(c, "w:tr")) for (const tc of els(row, "w:tc")) out.push(...this.blocks(tc.children, mode));
+            }
+            break;
+          case "w:sdt":
+            visit(el(c, "w:sdtContent")?.children ?? []);
+            break;
+          case "w:customXml":
+          case "w:ins":
+          case "w:moveTo":
+            visit(c.children);
+            break;
+          case "mc:AlternateContent":
+            this.flags.add("shapes");
+            break;
+        }
+      }
+    };
+    visit(children);
+    flushList();
+    flushHeld();
+    return out;
+  }
+
+  /** Ein Inhaltsverzeichnis aus den Überschriften des Textes */
+  fillToc(content: JSONContent[]): void {
+    const headings: { level: number; text: string }[] = [];
+    for (const b of content) {
+      if (b.type !== "heading") continue;
+      const text = (b.content ?? []).map((t) => t.text ?? "").join("").trim();
+      if (text) headings.push({ level: Math.min(3, Math.max(1, Number(b.attrs?.level) || 1)), text });
+    }
+    for (const b of content) {
+      if (b.type !== "tableOfContents") continue;
+      b.content = [
+        { type: "tocTitle", content: [{ type: "text", text: this.tocTitle ?? TOC_TITLE }] },
+        ...(headings.length
+          ? headings.map((h, i) => ({ type: "tocEntry", attrs: { level: h.level, page: null, index: i }, content: [{ type: "text", text: h.text }] }))
+          : [{ type: "tocEntry", attrs: { level: 0, page: null, index: 0 }, content: [{ type: "text", text: TOC_EMPTY }] }]),
+      ];
+    }
+  }
+
+  // ---- Listen
+
+  private levelInfo(numId: string, ilvl: number): { ordered: boolean; start: number } | null {
+    const num = this.numbering.get(numId);
+    if (!num) return null;
+    const lvl = this.abstracts.get(num.abstractId)?.get(ilvl);
+    if (!lvl) return null;
+    return { ordered: lvl.fmt !== "bullet" && lvl.fmt !== "none", start: num.overrides.get(ilvl) ?? lvl.start };
+  }
+
+  /** Eine Folge von Listenabsätzen als verschachtelte Listen */
+  private buildLists(items: ListItem[]): JSONContent[] {
+    const out: JSONContent[] = [];
+    interface Open {
+      node: JSONContent;
+      ordered: boolean;
+    }
+    const stack: Open[] = [];
+    const makeList = (item: ListItem): Open => {
+      const key = `${item.numId}:${item.ilvl}`;
+      // Word zählt Nummern über unterbrochene Listen hinweg weiter; tiefere Ebenen fangen wieder an
+      const start = item.start + (this.counters.get(key) ?? 0);
+      const node: JSONContent = item.ordered ? { type: "orderedList", attrs: start !== 1 ? { start } : undefined, content: [] } : { type: "bulletList", content: [] };
+      return { node, ordered: item.ordered };
+    };
+
+    for (const item of items) {
+      const target = Math.min(item.ilvl, stack.length);
+      while (stack.length > target + 1) stack.pop();
+      if (stack.length === target + 1 && stack[target].ordered !== item.ordered) {
+        stack.pop();
+      }
+      if (stack.length === target) {
+        const open = makeList(item);
+        if (target === 0) out.push(open.node);
+        else {
+          const parentItems = stack[target - 1].node.content!;
+          parentItems[parentItems.length - 1].content!.push(open.node);
+        }
+        stack.push(open);
+      }
+      stack[target].node.content!.push({ type: "listItem", content: [item.paragraph] });
+      const key = `${item.numId}:${item.ilvl}`;
+      this.counters.set(key, (this.counters.get(key) ?? 0) + 1);
+      for (let l = item.ilvl + 1; l <= 8; l++) this.counters.delete(`${item.numId}:${l}`);
+    }
+    return out;
+  }
+
+  // ---- Absätze
+
+  private paragraph(p: XmlElement, mode: Mode): ParagraphResult {
+    const pPr = el(p, "w:pPr");
+    const direct = readPara(pPr);
+    const styleId = el(pPr, "w:pStyle")?.attrs["w:val"] ?? this.defaultParaStyle;
+    const style = this.styleMap.get(styleId);
+    const para = merge(merge(this.docPara, this.chainPara(styleId)), direct);
+    const tocHeading = styleId === "TOCHeading" || style?.name.toLowerCase() === "toc heading";
+
+    if (el(pPr, "w:sectPr") || el(pPr, "w:pageBreakBefore")) this.flags.add("pagebreak");
+
+    // Überschrift: aus dem Namen der Vorlage oder der Gliederungsebene
+    let level: number | undefined;
+    const nameMatch = /^heading (\d)$/.exec(style?.name.toLowerCase() ?? "");
+    if (nameMatch) level = Number(nameMatch[1]);
+    else if (para.outline !== undefined && para.outline <= 8) level = para.outline + 1;
+    if (tocHeading) level = undefined;
+    let kind: "paragraph" | "heading" = "paragraph";
+    if (level && level <= 3 && mode === "body") kind = "heading";
+    else if (level && level > 3 && mode === "body") this.flags.add("heading4");
+
+    const base = kind === "heading" ? this.styles[`h${level}` as "h1"] : this.styles.paragraph;
+    // Bilder stehen in Word in Absätzen mit einfachem Zeilenabstand (der Export schreibt sie so); das ist keine Abweichung
+    if (!(para.numId && para.numId !== "0") && !findDesc(p, "w:drawing")) {
+      // Der Editor setzt Abstände fest: Absatz 8 pt nach, Überschrift 0 pt nach, in Tabellen und Kopfzeilen 0 pt; Zeilenabstand 1,08 bzw. einfach
+      const tight = mode !== "body";
+      const afterWant = kind === "heading" || tight ? 0 : 160;
+      const lineWant = tight ? 240 : 259;
+      const ind = el(pPr, "w:ind");
+      const indented = ind && ["w:left", "w:right", "w:start", "w:end", "w:firstLine", "w:hanging"].some((k) => ind.attrs[k] !== undefined && Number(ind.attrs[k]) !== 0);
+      if ((para.after ?? 0) !== afterWant || (para.line ?? 240) !== lineWant || (para.lineRule ?? "auto") !== "auto" || indented) this.flags.add("layout");
+    }
+    const paraRun = merge(this.docRun, this.chainRun(styleId));
+    const insideToc = this.fields.some((f) => f.kind === "toc");
+    this.tocStarted = false;
+
+    const attrs = (extra?: Record<string, unknown>) => {
+      const a: Record<string, unknown> = { ...extra };
+      if (para.align && para.align !== "left") a.textAlign = para.align;
+      return Object.keys(a).length ? a : undefined;
+    };
+    const walk: Walk = {
+      base,
+      paraRun,
+      mode,
+      inLink: false,
+      blocks: [],
+      inline: [],
+      flush: () => {
+        if (!walk.inline.length) return;
+        walk.blocks.push(kind === "heading" ? { type: "heading", attrs: attrs({ level }), content: walk.inline } : { type: "paragraph", attrs: attrs(), content: walk.inline });
+        walk.inline = [];
+      },
+    };
+    this.inlineChildren(p.children, walk, attrs);
+    walk.flush();
+    if (walk.blocks.length === 0) walk.blocks.push(kind === "heading" ? { type: "heading", attrs: attrs({ level }) } : { type: "paragraph", attrs: attrs() });
+
+    // Liste?
+    let list: ParagraphResult["list"];
+    if (para.numId && para.numId !== "0") {
+      if (kind === "heading") this.flags.add("headingNumbers");
+      else {
+        const info = this.levelInfo(para.numId, para.ilvl ?? 0);
+        if (info) list = { numId: para.numId, ilvl: Math.min(para.ilvl ?? 0, 8), ordered: info.ordered, start: info.start };
+      }
+    }
+
+    return { blocks: walk.blocks, list, dropped: insideToc || this.tocStarted, tocStarted: this.tocStarted, tocHeading };
+  }
+
+  /** Die Auszeichnungen eines Laufs: nur, was von der Vorlage des Absatzes abweicht */
+  private marks(eff: RunProps, w: Walk): Mark[] {
+    const base = w.base;
+    const marks: Mark[] = [];
+    if ((eff.bold ?? false) && !base.bold) marks.push({ type: "bold" });
+    if ((eff.italic ?? false) && !base.italic) marks.push({ type: "italic" });
+    if ((eff.underline ?? false) && !base.underline) marks.push({ type: "underline" });
+    const style: Record<string, unknown> = {};
+    if (eff.font) {
+      const font = this.mapFont(eff.font);
+      if (font !== base.fontFamily) style.fontFamily = font;
+    }
+    if (eff.size) {
+      const size = clampSize(eff.size);
+      if (size !== base.fontSize) style.fontSize = size;
+    }
+    if (eff.bold === false && base.bold) style.boldOff = true;
+    if (eff.italic === false && base.italic) style.italicOff = true;
+    if (Object.keys(style).length) marks.push({ type: "textStyle", attrs: style });
+
+    if (eff.color !== undefined && (eff.color ?? null) !== base.color && !w.inLink) this.flags.add("color");
+    if (eff.highlight) this.flags.add("highlight");
+    if (eff.strike) this.flags.add("strike");
+    if (eff.script) this.flags.add("script");
+    if (eff.caps) this.flags.add("caps");
+    return marks;
+  }
+
+  private addText(w: Walk, text: string, marks: Mark[]) {
+    if (!text) return;
+    const last = w.inline[w.inline.length - 1];
+    if (last?.type === "text" && JSON.stringify(last.marks ?? []) === JSON.stringify(marks)) last.text += text;
+    else w.inline.push(marks.length ? { type: "text", text, marks } : { type: "text", text });
+  }
+
+  /** Ob gerade Text ausgegeben werden darf (nicht in der Anweisung eines Feldes, nicht im Ergebnis von Seitenzahl oder Verzeichnis) */
+  private get visible(): boolean {
+    return !this.fields.some((f) => f.phase === "instr" || f.kind !== "other");
+  }
+
+  private inlineChildren(children: XmlChild[], w: Walk, attrs: (extra?: Record<string, unknown>) => Record<string, unknown> | undefined) {
+    for (const c of children) {
+      if (!isEl(c)) continue;
+      switch (c.name) {
+        case "w:r":
+          this.run(c, w, attrs);
+          break;
+        case "w:hyperlink": {
+          this.flags.add("links");
+          const before = w.inLink;
+          w.inLink = true;
+          this.inlineChildren(c.children, w, attrs);
+          w.inLink = before;
+          break;
+        }
+        case "w:ins":
+        case "w:moveTo":
+          this.flags.add("tracked");
+          this.inlineChildren(c.children, w, attrs);
+          break;
+        case "w:del":
+        case "w:moveFrom":
+          this.flags.add("tracked");
+          break;
+        case "w:smartTag":
+        case "w:customXml":
+        case "w:sdt":
+        case "w:sdtContent":
+        case "w:bdo":
+        case "w:dir":
+          this.inlineChildren(c.name === "w:sdt" ? (el(c, "w:sdtContent")?.children ?? []) : c.children, w, attrs);
+          break;
+        case "w:fldSimple": {
+          const kind = this.classify(c.attrs["w:instr"] ?? "");
+          if (kind === "toc") this.tocStarted = true;
+          if (kind === "page" || kind === "pages") {
+            if (this.visible) this.fieldNode(kind, c, w);
+          } else if (kind === "other") this.inlineChildren(c.children, w, attrs);
+          break;
+        }
+        case "w:commentRangeStart":
+          this.flags.add("comments");
+          break;
+        case "mc:AlternateContent":
+          this.flags.add("shapes");
+          break;
+      }
+    }
+  }
+
+  private classify(instr: string): FieldState["kind"] {
+    const word = instr.trim().split(/\s+/)[0]?.toUpperCase();
+    if (word === "PAGE") return "page";
+    if (word === "NUMPAGES") return "pages";
+    // Abbildungsverzeichnisse (\c) und Ähnliches haben dieselbe Feldart; nur das Inhaltsverzeichnis wird neu aufgebaut
+    if (word === "TOC" && !/\\[ctab]\b/.test(instr)) return "toc";
+    return "other";
+  }
+
+  private fieldNode(kind: "page" | "pages", run: XmlElement, w: Walk) {
+    const eff = merge(w.paraRun, readRun(el(run, "w:rPr"), this.theme));
+    const marks = this.marks(eff, w);
+    w.inline.push({ type: kind === "page" ? "pageNumber" : "pageCount", ...(marks.length ? { marks } : {}) });
+  }
+
+  private run(r: XmlElement, w: Walk, attrs: (extra?: Record<string, unknown>) => Record<string, unknown> | undefined) {
+    const direct = readRun(el(r, "w:rPr"), this.theme);
+    const charStyle = el(el(r, "w:rPr"), "w:rStyle")?.attrs["w:val"];
+    const eff = merge(merge(w.paraRun, this.chainRun(charStyle, "character")), direct);
+    if (eff.hidden) {
+      if (textOf(r).trim()) this.flags.add("hidden");
+      return;
+    }
+    let marks: Mark[] | null = null;
+    const markList = () => (marks ??= this.marks(eff, w));
+
+    for (const c of r.children) {
+      if (!isEl(c)) continue;
+      switch (c.name) {
+        case "w:t":
+          if (this.visible) this.addText(w, textOf(c), markList());
+          break;
+        case "w:tab":
+          if (this.visible) {
+            this.flags.add("tabs");
+            this.addText(w, "    ", markList());
+          }
+          break;
+        case "w:noBreakHyphen":
+          if (this.visible) this.addText(w, "-", markList());
+          break;
+        case "w:br":
+        case "w:cr":
+          if (c.attrs["w:type"] === "page" || c.attrs["w:type"] === "column") this.flags.add("pagebreak");
+          else if (this.visible) w.inline.push({ type: "hardBreak" });
+          break;
+        case "w:instrText": {
+          const top = this.fields[this.fields.length - 1];
+          if (top && top.phase === "instr") {
+            top.instr += textOf(c);
+            top.kind = this.classify(top.instr);
+            if (top.kind === "toc") this.tocStarted = true;
+            if (/^\s*HYPERLINK/i.test(top.instr)) this.flags.add("links");
+          }
+          break;
+        }
+        case "w:fldChar": {
+          const type = c.attrs["w:fldCharType"];
+          if (type === "begin") this.fields.push({ instr: "", phase: "instr", kind: "other" });
+          else if (type === "separate") {
+            const top = this.fields[this.fields.length - 1];
+            if (top) {
+              top.phase = "result";
+              // Seitenzahl und Seitenanzahl: das Feld selbst, nicht sein zwischengespeichertes Ergebnis
+              if ((top.kind === "page" || top.kind === "pages") && this.fields.slice(0, -1).every((f) => f.phase === "result" && f.kind === "other")) this.fieldNode(top.kind, r, w);
+            }
+          } else if (type === "end") this.fields.pop();
+          break;
+        }
+        case "w:drawing":
+        case "w:pict":
+          if (this.visible) {
+            const image = this.image(c, w);
+            if (image) {
+              w.flush();
+              w.blocks.push({ ...image, attrs: { ...image.attrs, ...attrs() } });
+            }
+          }
+          break;
+        case "w:footnoteReference":
+        case "w:endnoteReference":
+          this.flags.add("footnotes");
+          break;
+        case "w:commentReference":
+          this.flags.add("comments");
+          break;
+        case "w:object":
+        case "mc:AlternateContent":
+          this.flags.add("shapes");
+          break;
+      }
+    }
+  }
+
+  // ---- Bilder
+
+  private image(node: XmlElement, w: Walk): JSONContent | null {
+    let rid: string | undefined;
+    let widthPx = 0;
+    let heightPx = 0;
+    let alt = "";
+    if (node.name === "w:drawing") {
+      const holder = el(node, "wp:inline") ?? el(node, "wp:anchor");
+      const blip = findDesc(holder, "a:blip");
+      rid = blip?.attrs["r:embed"];
+      if (!holder || !rid) {
+        this.flags.add("shapes");
+        return null;
+      }
+      if (holder.name === "wp:anchor") this.flags.add("floating");
+      const extent = el(holder, "wp:extent");
+      widthPx = (Number(extent?.attrs.cx) || 0) / 9525;
+      heightPx = (Number(extent?.attrs.cy) || 0) / 9525;
+      alt = el(holder, "wp:docPr")?.attrs.descr ?? "";
+    } else {
+      // Älteres VML-Bild
+      const data = findDesc(node, "v:imagedata");
+      rid = data?.attrs["r:id"];
+      if (!rid) {
+        this.flags.add("shapes");
+        return null;
+      }
+      const style = findDesc(node, "v:shape")?.attrs.style ?? "";
+      const unit = (name: string) => {
+        const m = new RegExp(`${name}:\\s*([\\d.]+)(pt|px|in|cm|mm)?`).exec(style);
+        if (!m) return 0;
+        const v = Number(m[1]);
+        return m[2] === "px" ? v : m[2] === "in" ? v * 96 : m[2] === "cm" ? (v * 96) / 2.54 : m[2] === "mm" ? (v * 96) / 25.4 : (v * 96) / 72;
+      };
+      widthPx = unit("width");
+      heightPx = unit("height");
+      alt = data?.attrs["o:title"] ?? "";
+    }
+    if (w.mode !== "body") {
+      this.flags.add("imageInCell");
+      return null;
+    }
+    const media = this.media.get(rid);
+    if (!media) {
+      this.flags.add("imageFormat");
+      return null;
+    }
+    const natural = imageSize(media.bytes, media.mime);
+    if (!(widthPx > 0 && heightPx > 0)) {
+      if (!natural) return null;
+      widthPx = natural.width;
+      heightPx = natural.height;
+    }
+    // Nicht breiter als der Text, wie im Editor
+    if (widthPx > this.contentWidthPx) {
+      heightPx = (heightPx * this.contentWidthPx) / widthPx;
+      widthPx = this.contentWidthPx;
+    }
+    const round = (n: number) => Math.round(n * 100) / 100;
+    return {
+      type: "image",
+      attrs: {
+        src: `data:${media.mime};base64,${toBase64(media.bytes)}`,
+        alt,
+        width: round(widthPx),
+        height: round(heightPx),
+        naturalWidth: natural?.width ?? round(widthPx),
+        naturalHeight: natural?.height ?? round(heightPx),
+      },
+    };
+  }
+
+  // ---- Tabellen
+
+  private table(tbl: XmlElement): JSONContent | null {
+    interface Cell {
+      col: number;
+      span: number;
+      merge: "restart" | "continue" | null;
+      tc: XmlElement;
+    }
+    const grid = els(el(tbl, "w:tblGrid"), "w:gridCol").map((c) => Number(c.attrs["w:w"]) || 0);
+    const rows: Cell[][] = [];
+    for (const tr of els(tbl, "w:tr")) {
+      let col = Number(el(el(tr, "w:trPr"), "w:gridBefore")?.attrs["w:val"]) || 0;
+      const cells: Cell[] = [];
+      for (const tc of els(tr, "w:tc")) {
+        const tcPr = el(tc, "w:tcPr");
+        const span = Math.max(1, Number(el(tcPr, "w:gridSpan")?.attrs["w:val"]) || 1);
+        const vm = el(tcPr, "w:vMerge");
+        cells.push({ col, span, merge: vm ? (vm.attrs["w:val"] === "restart" ? "restart" : "continue") : null, tc });
+        col += span;
+      }
+      rows.push(cells);
+    }
+    const columns = Math.max(0, ...rows.map((cells) => cells.reduce((m, c) => Math.max(m, c.col + c.span), 0)));
+    if (columns === 0) return null;
+
+    // Spaltenbreiten: das Raster der Tabelle, sonst die Breiten der Zellen der ersten Zeile, sonst gleich breit
+    const widths = Array.from({ length: columns }, (_, i) => grid[i] ?? 0);
+    if (widths.some((x) => !x)) {
+      const first = rows[0] ?? [];
+      for (const c of first) {
+        const w = Number(el(el(c.tc, "w:tcPr"), "w:tcW")?.attrs["w:w"]) || 0;
+        for (let i = 0; i < c.span; i++) if (!widths[c.col + i]) widths[c.col + i] = Math.round(w / c.span);
+      }
+    }
+    const fallback = Math.floor((this.contentWidthPx * 15) / columns);
+    const px = widths.map((x) => Math.round(((x || fallback) / 15) * 100) / 100);
+
+    const outRows: JSONContent[] = [];
+    rows.forEach((cells, r) => {
+      const out: JSONContent[] = [];
+      for (const cell of cells) {
+        if (cell.merge === "continue") continue;
+        let rowspan = 1;
+        if (cell.merge === "restart") {
+          for (let k = r + 1; k < rows.length; k++) {
+            const below = rows[k].find((c) => c.col === cell.col);
+            if (below?.merge === "continue") rowspan++;
+            else break;
+          }
+        }
+        const fill = el(el(cell.tc, "w:tcPr"), "w:shd")?.attrs["w:fill"];
+        const background = fill && /^[0-9a-f]{6}$/i.test(fill) ? fill.toUpperCase() : null;
+        const content = this.blocks(cell.tc.children, "cell");
+        out.push({
+          type: "tableCell",
+          attrs: { colspan: cell.span, rowspan, colwidth: px.slice(cell.col, cell.col + cell.span), background },
+          content: content.length ? content : [{ type: "paragraph" }],
+        });
+      }
+      if (out.length) outRows.push({ type: "tableRow", content: out });
+    });
+    return outRows.length ? { type: "table", content: outRows } : null;
+  }
+
+  // ---- Meldungen
+
+  warnings(): string[] {
+    const out = FLAGS.filter(([key]) => this.flags.has(key)).map(([, text]) => text);
+    if (this.replaced.size) {
+      const list = [...this.replaced].slice(0, 4).map(([from, to]) => `${from} → ${to}`);
+      out.push(`Schriften, die Schreiber nicht kennt, sind ersetzt (${list.join(", ")}${this.replaced.size > 4 ? ", …" : ""})`);
+    }
+    return out;
+  }
+}
+
+/** Liest eine .docx-Datei. Wirft `DocumentFormatError` mit einer Meldung für den Anwender, wenn sie sich nicht öffnen lässt. */
+export async function importDocx(input: Uint8Array): Promise<ImportedDocument> {
+  // Magic: .docx ist ein ZIP ("PK"); das alte .doc und kennwortgeschützte Dateien sind ein OLE-Container (D0 CF 11 E0)
+  if (input.length >= 4 && input[0] === 0xd0 && input[1] === 0xcf && input[2] === 0x11 && input[3] === 0xe0) {
+    throw new DocumentFormatError("Das ist eine ältere Word-Datei (.doc) oder eine mit Kennwort geschützte. Speichere sie in Word als .docx (ohne Kennwort), dann lässt sie sich öffnen.");
+  }
+  const { default: JSZip } = await import("jszip");
+  let zip;
+  try {
+    zip = await JSZip.loadAsync(input);
+  } catch {
+    throw new DocumentFormatError("Das ist keine Word-Datei (.docx).");
+  }
+  const read = async (path: string) => zip.file(path)?.async("string");
+  const parse = async (path: string): Promise<XmlElement | undefined> => {
+    const text = await read(path);
+    if (text === undefined) return undefined;
+    try {
+      return parseXml(text);
+    } catch {
+      throw new DocumentFormatError(`Die Datei ist beschädigt (${path} lässt sich nicht lesen).`);
+    }
+  };
+
+  const document = await parse("word/document.xml");
+  const body = el(document, "w:body");
+  if (!document || !body) throw new DocumentFormatError("Das ist keine Word-Datei (.docx): der Text des Dokuments fehlt.");
+
+  const imp = new Importer();
+  imp.setTheme(await parse("word/theme/theme1.xml"));
+  imp.setStyles(await parse("word/styles.xml"));
+  imp.setNumbering(await parse("word/numbering.xml"));
+  imp.deriveStyles();
+
+  // Beziehungen: Bilder, Kopf- und Fußzeilen
+  const rels = new Map<string, { type: string; target: string }>();
+  for (const r of els(await parse("word/_rels/document.xml.rels"), "Relationship")) {
+    if (r.attrs.TargetMode === "External") continue;
+    rels.set(r.attrs.Id ?? "", { type: r.attrs.Type ?? "", target: resolvePath("word/", r.attrs.Target ?? "") });
+  }
+  const media = new Map<string, Media>();
+  for (const [id, rel] of rels) {
+    if (!rel.type.endsWith("/image")) continue;
+    const mime = IMAGE_MIME[rel.target.split(".").pop()?.toLowerCase() ?? ""];
+    const bytes = mime ? await zip.file(rel.target)?.async("uint8array") : undefined;
+    if (mime && bytes) media.set(id, { bytes, mime });
+  }
+  imp.setMedia(media);
+
+  // Seite: der Abschnitt am Ende des Textes
+  let page: PageSetup = { ...A4, marginTop: 1440, marginRight: 1440, marginBottom: 1440, marginLeft: 1440 };
+  const sectPr = el(body, "w:sectPr");
+  const size = el(sectPr, "w:pgSz");
+  const margin = el(sectPr, "w:pgMar");
+  if (size && margin) {
+    const n = (v: string | undefined, fallback: number) => {
+      const x = Math.abs(Number(v));
+      return Number.isFinite(x) && v !== undefined ? x : fallback;
+    };
+    const candidate: PageSetup = {
+      width: n(size.attrs["w:w"], A4.width),
+      height: n(size.attrs["w:h"], A4.height),
+      marginTop: n(margin.attrs["w:top"], 1440),
+      marginRight: n(margin.attrs["w:right"], 1440),
+      marginBottom: n(margin.attrs["w:bottom"], 1440),
+      marginLeft: n(margin.attrs["w:left"], 1440),
+    };
+    // Dieselbe Bedingung wie beim Lesen einer .schreiber-Datei: mindestens ein Zeichen Platz
+    if (candidate.width - candidate.marginLeft - candidate.marginRight >= 720 && candidate.height - candidate.marginTop - candidate.marginBottom >= 720) page = candidate;
+  }
+  imp.setContentWidth(page.width - page.marginLeft - page.marginRight);
+  const sections = els(body, "w:p").filter((p) => el(el(p, "w:pPr"), "w:sectPr")).length;
+  if (sections > 0) imp.flags.add("sections");
+
+  const content = imp.blocks(body.children, "body");
+  imp.fillToc(content);
+  if (content.length === 0) content.push({ type: "paragraph" });
+
+  // Kopf- und Fußzeile (die für alle Seiten)
+  let headerFooter = EMPTY_HEADER_FOOTER;
+  const partOf = async (tag: "w:headerReference" | "w:footerReference") => {
+    const refs = els(sectPr, tag);
+    if (refs.some((r) => r.attrs["w:type"] === "first" || r.attrs["w:type"] === "even")) imp.flags.add("headerFirst");
+    const ref = refs.find((r) => (r.attrs["w:type"] ?? "default") === "default");
+    const rel = ref ? rels.get(ref.attrs["r:id"] ?? "") : undefined;
+    return rel ? imp.headerFooterPart(await parse(rel.target)) : null;
+  };
+  headerFooter = { header: await partOf("w:headerReference"), footer: await partOf("w:footerReference") };
+
+  return { content: { type: "doc", content }, page, headerFooter, styles: imp.styles, warnings: imp.warnings() };
+}

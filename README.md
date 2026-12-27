@@ -16,7 +16,9 @@ Phase 3: Tabellen (Reiter „Einfügen“ mit Größenraster, Reiter „Tabelle�
 
 Danach: Rechtsklick auf eine Formatvorlage ändert Schrift, Größe, Auszeichnung und Farbe (gilt im Editor und im Word-Export), und der Reiter „Referenzen“ erzeugt ein Inhaltsverzeichnis aus den Überschriften mit Seitenzahlen (in Word ein echtes `TOC`-Feld).
 
-Noch nicht dabei: Import von `.docx` (Phase 4), Zoom, Textfarbe, Links, „Erste Seite anders“.
+Phase 4: Strg+O öffnet auch Word-Dateien (`.docx`) und liest Text, Überschriften, Listen, Tabellen, Bilder, Seite, Kopf- und Fußzeile und Formatvorlagen ein; was der Editor nicht kennt (z. B. Textfarben, Fußnoten), meldet er nach dem Öffnen.
+
+Noch nicht dabei: Zoom, Textfarbe, Links, „Erste Seite anders“.
 
 ## Voraussetzungen (Arch Linux)
 
@@ -55,6 +57,7 @@ Im Entwicklungsmodus gibt es in der Browser-Konsole Prüfhelfer: `__fill(24)` un
 | `src/components/backstage/` | Datei-Ansicht mit Seitenleiste; noch nicht programmierte Funktionen als Platzhalter („Bald“) |
 | `src/document/` | Dateiformat `.schreiber`, Öffnen und Speichern, Zustand des geöffneten Dokuments |
 | `src/export/` | Export nach `.docx` |
+| `src/import/` | Import von `.docx` (XML-Leser und Umwandlung in das Dokument des Editors) |
 | `tests/compare/` | Vergleichstest Editor gegen LibreOffice |
 | `src/editor/` | Editor (TipTap), Seitenmodell, Schriften, Umbruch-Rechnung |
 | `src/assets/fonts/` | Mitgelieferte Schriften (Carlito, Arimo, Tinos, Cousine, Caladea, OFL) |

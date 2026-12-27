@@ -19,28 +19,33 @@ const FILTERS: Record<FileKind, { name: string; extensions: string[] }> = {
 export interface OpenedFile {
   /** Voller Pfad; im Browser nur der Dateiname */
   path: string;
-  text: string;
+  bytes: Uint8Array;
 }
 
-/** Fragt nach einer Datei und liest sie als Text. `null`, wenn der Dialog abgebrochen wurde. */
-export async function openTextFile(): Promise<OpenedFile | null> {
+/** Fragt nach einer Datei und liest sie. `kinds` sagt, welche Arten der Dialog anbietet. `null`, wenn er abgebrochen wurde. */
+export async function openFile(kinds: FileKind[] = ["document", "word"]): Promise<OpenedFile | null> {
+  const extensions = kinds.flatMap((k) => FILTERS[k].extensions);
   if (inTauri) {
-    const path = await open({ multiple: false, directory: false, filters: [FILTERS.document] });
+    const filters = kinds.length > 1 ? [{ name: "Alle Dokumente", extensions }, ...kinds.map((k) => FILTERS[k])] : kinds.map((k) => FILTERS[k]);
+    const path = await open({ multiple: false, directory: false, filters });
     if (!path) return null;
-    return { path, text: await invoke<string>("read_text_file", { path }) };
+    return { path, bytes: new Uint8Array(await invoke<ArrayBuffer>("read_file", { path })) };
   }
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = `.${FILE_EXTENSION}`;
+    input.accept = extensions.map((e) => `.${e}`).join(",");
     input.onchange = async () => {
       const file = input.files?.[0];
-      resolve(file ? { path: file.name, text: await file.text() } : null);
+      resolve(file ? { path: file.name, bytes: new Uint8Array(await file.arrayBuffer()) } : null);
     };
     input.oncancel = () => resolve(null);
     input.click();
   });
 }
+
+/** Der Text einer UTF-8-Datei; wirft einen Fehler, wenn sie kein gültiger Text ist */
+export const decodeText = (bytes: Uint8Array) => new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 
 /** Fragt, wohin gespeichert werden soll. `null`, wenn abgebrochen. Im Browser gilt der Vorschlag. */
 export async function askSavePath(suggestedName: string, kind: FileKind): Promise<string | null> {

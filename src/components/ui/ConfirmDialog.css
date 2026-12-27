@@ -29,6 +29,7 @@
 
 .confirm-message {
   margin: 0 0 1.1rem;
+  white-space: pre-line;
   font-size: 0.88rem;
   line-height: 1.5;
   color: var(--text-muted);

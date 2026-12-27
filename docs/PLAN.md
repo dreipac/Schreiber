@@ -26,7 +26,7 @@ Eine eigenständige Textverarbeitung für Linux im Design des Wissenszentrums. S
 | **1 Schreiben** (gebaut, siehe unten) | Seiten-Ansicht mit echten Umbrüchen, Absatzformate, fett, kursiv, unterstrichen, Schrift und Größe, Listen, Ausrichtung, Rückgängig | Ein Brief lässt sich komplett schreiben |
 | **2 Speichern und Export** (gebaut, mit LibreOffice verglichen) | Eigenes Format, Öffnen und Speichern, Export als `.docx`, Vergleichstest mit LibreOffice | Die Datei sieht in Word und LibreOffice wie im Editor aus |
 | **3 Tabellen und Bilder** (gebaut, siehe unten) | Tabellen, Bilder, Kopf- und Fußzeile, Seitenzahlen | Ein Angebot oder Bericht funktioniert |
-| **4 Import** | `.docx` öffnen und weiterbearbeiten | Eine Word-Datei lässt sich öffnen und wieder exportieren |
+| **4 Import** (gebaut) | `.docx` öffnen und weiterbearbeiten | Eine Word-Datei lässt sich öffnen und wieder exportieren |
 | **Später** | PDF-Export, Vorlagen, Inhaltsverzeichnis, Kommentare, Änderungen nachverfolgen | nur bei Bedarf |
 
 ## Phase 1: wie die Seiten funktionieren
@@ -90,6 +90,16 @@ Was dafür im Editor nötig war (alles in `editor.css`, `ParagraphMark.ts`, `Pag
 - **Tabellen:** Einfügen über Raster (Reiter Einfügen), Reiter „Tabelle“ mit Zeilen/Spalten, Verbinden/Teilen, Zellfarbe. Zellen enthalten Absätze und Listen (keine Überschriften, Bilder, verschachtelten Tabellen). Umbruch zwischen Zeilen (Abstandszeile im Editor), Export mit festem Layout, Spaltenbreiten in Twips, Zeilen `cantSplit`.
 - **Bilder:** eigener Block, Größe per Ziehpunkt oder Breite in cm, Ausrichtung, Alternativtext, Einfügen per Dialog, Einfügen und Ziehen von Bilddateien. Export als `ImageRun`.
 - **Kopf- und Fußzeile:** gleich auf allen Seiten, 1,27 cm vom Papierrand. Doppelklick in den oberen oder unteren Seitenrand (oder Einfügen → Kopfzeile/Fußzeile) bearbeitet sie an Ort und Stelle; Felder „Seitenzahl“ und „Seitenanzahl“ (Word: `PAGE`, `NUMPAGES`). Eine hohe Kopfzeile schiebt den Text nach innen wie in Word (Rand = max(Einstellung, 1,27 cm + Höhe)). Voreinstellungen für Seitenzahlen unter Einfügen → Seitenzahl.
+
+## Word-Dateien öffnen (Import)
+
+Datei → Öffnen (Strg+O) nimmt `.schreiber` und `.docx`; „Word-Dokument öffnen“ zeigt nur Word-Dateien. Gelesen wird `src/import/docx.ts` (ZIP mit jszip, eigener kleiner XML-Leser in `src/import/xml.ts`), direkt in das Dokument des Editors, nicht über HTML.
+
+- **Übernommen:** Absätze und Überschriften 1 bis 3 (über Name der Vorlage oder Gliederungsebene), fett, kursiv, unterstrichen, Schriftart und -größe, Ausrichtung, Zeilenumbrüche, Aufzählungen und Nummerierungen (verschachtelt, Nummern zählen über Unterbrechungen weiter), Tabellen (verbundene Zellen, Füllfarbe, Spaltenbreiten), Bilder (PNG, JPEG, GIF, BMP), Seitengröße und Ränder (letzter Abschnitt), Kopf- und Fußzeile mit Seitenzahl und Seitenanzahl, die Formatvorlagen Standard und Überschrift 1 bis 3 (samt Schrift aus dem Design der Datei), Inhaltsverzeichnis (wird durch das des Editors ersetzt, das sich selbst aktuell hält).
+- **Wie der Text aussieht:** Aus Standardwerten, Absatzvorlage, Zeichenvorlage und direkter Formatierung wird die Schrift jedes Laufs berechnet; am Text bleibt nur der Unterschied zur Vorlage des Editors, damit Vorlagenänderungen weiter wirken.
+- **Nicht übernommen, mit Meldung nach dem Öffnen:** Textfarben, Hervorhebung, durchgestrichen, hoch/tief, Kapitälchen, ausgeblendeter Text, Hyperlinks (Text bleibt), Fußnoten, Kommentare, Formen/Textfelder/Diagramme, andere Bildformate, schwebende Bilder (stehen im Text), Bilder in Tabellen und Kopfzeilen, Seiten- und Abschnittsumbrüche, Tabulatoren (werden zu Leerzeichen), von Word abweichende Absatz- und Zeilenabstände sowie Einzüge, Überschriften ab Ebene 4, nummerierte Überschriften, verschachtelte Tabellen, erste/gerade Seiten mit eigener Kopfzeile, nicht vorhandene Schriften (werden durch Calibri, Arial, Times New Roman, Cambria oder Courier New ersetzt). Änderungsverfolgung: Einfügungen werden übernommen, Löschungen entfallen.
+- Das Dokument gilt als neu und ungespeichert: Strg+S fragt nach einem Namen für ein `.schreiber`-Dokument, die Word-Datei wird nie überschrieben. Das alte `.doc` und kennwortgeschützte Dateien lehnt der Import mit einem Hinweis ab.
+- Getestet mit dem eigenen Export (Rundlauf), von Hand gebauten Dateien im Aufbau von Word und einer von LibreOffice geschriebenen Datei; mit Dateien aus Word selbst noch nicht.
 
 ## Formatvorlagen und Inhaltsverzeichnis
 

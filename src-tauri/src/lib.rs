@@ -3,10 +3,13 @@ use std::path::{Path, PathBuf};
 
 use tauri::ipc::{InvokeBody, Request};
 
-/// Liest eine Textdatei (UTF-8). Fehler kommen als lesbarer deutscher Text zurück.
+/// Liest eine Datei als rohe Bytes (kein JSON, auch große Dateien sind schnell). Fehler kommen als lesbarer deutscher
+/// Text zurück. Schreiber-Dokumente (UTF-8-Text) und Word-Dateien (ZIP) werden beide so gelesen.
 #[tauri::command]
-fn read_text_file(path: String) -> Result<String, String> {
-    fs::read_to_string(&path).map_err(|e| format!("Die Datei konnte nicht gelesen werden: {e}"))
+fn read_file(path: String) -> Result<tauri::ipc::Response, String> {
+    fs::read(&path)
+        .map(tauri::ipc::Response::new)
+        .map_err(|e| format!("Die Datei konnte nicht gelesen werden: {e}"))
 }
 
 /// Schreibt Bytes in eine Datei. Die Bytes kommen als roher Anfragekörper (kein JSON, auch große Dateien sind schnell),
@@ -65,7 +68,7 @@ fn decode_path(encoded: &str) -> String {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![read_text_file, write_file])
+        .invoke_handler(tauri::generate_handler![read_file, write_file])
         .run(tauri::generate_context!())
         .expect("Schreiber konnte nicht gestartet werden");
 }

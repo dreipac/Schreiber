@@ -24,7 +24,7 @@ export interface BackstageDocument {
   path: string | null;
   dirty: boolean;
   newDocument: () => void;
-  openDocument: () => void;
+  openDocument: (only?: "document" | "word") => void;
   save: () => void;
   saveAs: () => void;
   exportWord: () => void;
@@ -126,8 +126,8 @@ export function Backstage({ doc, setup, pages, onClose }: BackstageProps) {
 
           {page === "open" && (
             <Section title="Öffnen">
-              <Option icon={FolderOpen} title="Dokument öffnen" text="Wählt eine Schreiber-Datei (.schreiber) aus." shortcut="Strg+O" onClick={run(doc.openDocument)} />
-              <Option icon={FileType} title="Word-Dokument importieren" text="Öffnet eine .docx-Datei zum Weiterschreiben." soon />
+              <Option icon={FolderOpen} title="Dokument öffnen" text="Öffnet eine Schreiber-Datei (.schreiber) oder ein Word-Dokument (.docx)." shortcut="Strg+O" onClick={run(() => doc.openDocument())} />
+              <Option icon={FileType} title="Word-Dokument öffnen" text="Liest eine .docx-Datei ein, um darin weiterzuschreiben." onClick={run(() => doc.openDocument("word"))} />
               <Heading>Zuletzt verwendet</Heading>
               <Empty>Hier erscheinen die zuletzt geöffneten Dokumente, sobald die Liste programmiert ist.</Empty>
             </Section>

@@ -5,7 +5,7 @@ import { EMPTY_DOCUMENT, loadDocument } from "../editor/loadDocument";
 import { EMPTY_HEADER_FOOTER, type HeaderFooter } from "../editor/headerFooter";
 import { DEFAULT_PAGE_SETUP, type PageSetup } from "../editor/page";
 import { DEFAULT_STYLES, sameStyles, type DocStyles } from "../editor/styles";
-import { askSavePath, encodeText, inTauri, openTextFile, writeFileBytes } from "./files";
+import { askSavePath, decodeText, encodeText, inTauri, openFile, writeFileBytes, type FileKind } from "./files";
 import { DocumentFormatError, FILE_EXTENSION, documentNameOf, parseDocument, serializeDocument } from "./format";
 
 export const UNTITLED = "Unbenanntes Dokument";
@@ -41,6 +41,8 @@ function withExtension(path: string, ext: string): string {
 export function useDocumentFile({ editor, setup, setSetup, headerFooter, setHeaderFooter, styles, setStyles }: Options) {
   const [path, setPath] = useState<string | null>(null);
   const [name, setName] = useState(UNTITLED);
+  /** Pfad der Word-Datei, aus der das Dokument stammt; nur als Vorschlag für Speichern unter (gespeichert wird nie in sie) */
+  const [source, setSource] = useState<string | null>(null);
   const [docDirty, setDocDirty] = useState(false);
   const [savedSetup, setSavedSetup] = useState<PageSetup>(DEFAULT_PAGE_SETUP);
   const [savedStyles, setSavedStyles] = useState<DocStyles>(DEFAULT_STYLES);
@@ -107,6 +109,7 @@ export function useDocumentFile({ editor, setup, setSetup, headerFooter, setHead
         return false;
       }
       setPath(target);
+      setSource(null);
       setName(documentNameOf(target));
       setDocDirty(false);
       setSavedSetup(setupRef.current);
@@ -119,10 +122,10 @@ export function useDocumentFile({ editor, setup, setSetup, headerFooter, setHead
   );
 
   const saveAs = useCallback(async (): Promise<boolean> => {
-    const suggestion = withExtension(path ?? name, FILE_EXTENSION);
+    const suggestion = withExtension(path ?? source ?? name, FILE_EXTENSION);
     const target = await askSavePath(suggestion, "document");
     return target ? writeDocument(target) : false;
-  }, [path, name, writeDocument]);
+  }, [path, source, name, writeDocument]);
 
   const save = useCallback(async (): Promise<boolean> => (path && inTauri ? writeDocument(path) : saveAs()), [path, saveAs, writeDocument]);
 
@@ -143,8 +146,9 @@ export function useDocumentFile({ editor, setup, setSetup, headerFooter, setHead
   }, [ask, name, save]);
 
   const reset = useCallback(
-    (nextPath: string | null, nextName: string, nextSetup: PageSetup, nextHf: HeaderFooter, nextStyles: DocStyles) => {
+    (nextPath: string | null, nextName: string, nextSetup: PageSetup, nextHf: HeaderFooter, nextStyles: DocStyles, nextSource: string | null = null) => {
       setPath(nextPath);
+      setSource(nextSource);
       setName(nextName);
       setSetup(nextSetup);
       setSavedSetup(nextSetup);
@@ -170,37 +174,70 @@ export function useDocumentFile({ editor, setup, setSetup, headerFooter, setHead
     }
   }, [editor, confirmLeave, reset]);
 
-  const openDocument = useCallback(async () => {
-    if (!editor || busy.current) return;
-    busy.current = true;
-    try {
-      if (!(await confirmLeave())) return;
-      let opened;
+  const openDocument = useCallback(
+    async (only?: FileKind) => {
+      if (!editor || busy.current) return;
+      busy.current = true;
       try {
-        opened = await openTextFile();
-      } catch (e) {
-        await fail("Öffnen nicht möglich", e);
-        return;
+        if (!(await confirmLeave())) return;
+        let opened;
+        try {
+          opened = await openFile(only ? [only] : ["document", "word"]);
+        } catch (e) {
+          await fail("Öffnen nicht möglich", e);
+          return;
+        }
+        if (!opened) return;
+
+        // Word-Datei: Endung .docx, oder ein ZIP ("PK") ohne bekannte Endung
+        const isWord = /\.docx$/i.test(opened.path) || (!/\.schreiber$/i.test(opened.path) && opened.bytes[0] === 0x50 && opened.bytes[1] === 0x4b);
+        if (isWord) {
+          notify("Word-Datei wird gelesen …");
+          let imported;
+          try {
+            const { importDocx } = await import("../import/docx");
+            imported = await importDocx(opened.bytes);
+            loadDocument(editor, imported.content);
+          } catch (e) {
+            setStatus(null);
+            await fail("Die Word-Datei lässt sich nicht öffnen", e instanceof DocumentFormatError ? e : new Error(`Der Inhalt passt nicht zum Aufbau von Schreiber-Dokumenten (${(e as Error).message}).`));
+            return;
+          }
+          // Das Dokument ist neu und noch nicht als Schreiber-Datei gespeichert: die Word-Datei bleibt unangetastet
+          reset(null, documentNameOf(opened.path), imported.page, imported.headerFooter, imported.styles, opened.path);
+          setDocDirty(true);
+          editor.commands.focus("start");
+          notify(`Word-Dokument geöffnet: ${documentNameOf(opened.path)}`);
+          if (imported.warnings.length) {
+            await ask({
+              title: "Nicht alles wurde übernommen",
+              message: `Das Word-Dokument enthält Dinge, die Schreiber noch nicht kennt:\n\n${imported.warnings.map((w) => `• ${w}`).join("\n")}\n\nDie Word-Datei selbst bleibt unverändert. Gespeichert wird als neues Schreiber-Dokument.`,
+              choices: [{ id: "ok", label: "OK", primary: true }],
+            });
+          }
+          return;
+        }
+
+        try {
+          const data = parseDocument(decodeText(opened.bytes));
+          loadDocument(editor, data.content);
+          reset(opened.path, documentNameOf(opened.path), data.page, data.headerFooter, data.styles);
+          editor.commands.focus("start");
+        } catch (e) {
+          await fail("Die Datei lässt sich nicht öffnen", e instanceof DocumentFormatError ? e : new Error("Der Inhalt der Datei passt nicht zum Aufbau von Schreiber-Dokumenten."));
+        }
+      } finally {
+        busy.current = false;
       }
-      if (!opened) return;
-      try {
-        const data = parseDocument(opened.text);
-        loadDocument(editor, data.content);
-        reset(opened.path, documentNameOf(opened.path), data.page, data.headerFooter, data.styles);
-        editor.commands.focus("start");
-      } catch (e) {
-        await fail("Die Datei lässt sich nicht öffnen", e instanceof DocumentFormatError ? e : new Error("Der Inhalt der Datei passt nicht zum Aufbau von Schreiber-Dokumenten."));
-      }
-    } finally {
-      busy.current = false;
-    }
-  }, [editor, confirmLeave, fail, reset]);
+    },
+    [editor, confirmLeave, fail, reset, ask, notify],
+  );
 
   const exportWord = useCallback(async () => {
     if (!editor || busy.current) return;
     busy.current = true;
     try {
-      const target = await askSavePath(withExtension(path ?? name, "docx"), "word");
+      const target = await askSavePath(withExtension(path ?? source ?? name, "docx"), "word");
       if (!target) return;
       notify("Word-Datei wird erstellt …");
       try {
@@ -216,7 +253,7 @@ export function useDocumentFile({ editor, setup, setSetup, headerFooter, setHead
     } finally {
       busy.current = false;
     }
-  }, [editor, path, name, notify, fail]);
+  }, [editor, path, source, name, notify, fail]);
 
   // Tastenkürzel wie in Word
   useEffect(() => {
