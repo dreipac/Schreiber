@@ -6,7 +6,7 @@ import { paginate, type PageBreak, type PageGeometry } from "../pagination/layou
 import { measureBlocks } from "../pagination/measure";
 import { syncTocPages } from "./TableOfContents";
 import { REVEAL_PAGE } from "./PageBreak";
-import { revealPage } from "../revealPage";
+import { followCaret, holdHeight, revealPage } from "../scroll";
 
 /**
  * Seiten mit echten Umbrüchen im Editor.
@@ -183,6 +183,10 @@ export const Pagination = Extension.create<PaginationOptions>({
 
     /** Ein Seitenumbruch wurde eingefügt: nach dem Umbrechen zur neuen Seite rollen */
     let reveal = false;
+    /** Die letzte Änderung hat Text entfernt und will die Schreibmarke zeigen */
+    let shrunk = false;
+    /** Nach dem Umbrechen der Schreibmarke weich nachrollen */
+    let follow = false;
 
     return [
       new Plugin<PaginationState>({
@@ -190,8 +194,9 @@ export const Pagination = Extension.create<PaginationOptions>({
 
         state: {
           init: () => ({ deco: DecorationSet.empty, tick: 0 }),
-          apply(tr, value) {
+          apply(tr, value, oldState) {
             if (tr.getMeta(REVEAL_PAGE)) reveal = true;
+            if (tr.scrolledIntoView) shrunk = tr.docChanged && tr.doc.content.size < oldState.doc.content.size;
             const meta = tr.getMeta(paginationKey) as { breaks?: PageBreak[]; refresh?: boolean } | undefined;
             if (meta?.breaks) return { ...value, deco: toDecorations(tr.doc, meta.breaks) };
             if (meta?.refresh) return { ...value, tick: value.tick + 1 };
@@ -203,8 +208,16 @@ export const Pagination = Extension.create<PaginationOptions>({
 
         props: {
           decorations: (state) => paginationKey.getState(state)?.deco,
-          // Beim Seitenumbruch rollt nicht der Editor sprunghaft mit, sondern revealPage, sobald die Seite steht
-          handleScrollToSelection: () => reveal,
+          // Beim Seitenumbruch und beim Löschen rollt der Editor nicht sprunghaft mit, sondern weich, sobald die Seiten
+          // stehen (siehe scroll.ts)
+          handleScrollToSelection: (view) => {
+            if (reveal) return true;
+            if (!shrunk) return false;
+            shrunk = false;
+            follow = true;
+            holdHeight(view);
+            return true;
+          },
         },
 
         view(view) {
@@ -218,10 +231,11 @@ export const Pagination = Extension.create<PaginationOptions>({
               // Neue Platzhalter können die Zeilenaufteilung leicht ändern (ein Platzhalter mitten in einem Wort bietet
               // dort eine Umbruchstelle an). Deshalb wird so lange neu gerechnet, bis sich nichts mehr ändert.
               if (layout(view) && reruns++ < MAX_RERUNS) return schedule();
-              if (reveal) {
-                reveal = false;
+              if (reveal || follow) {
+                const scroll = reveal ? revealPage : followCaret;
+                reveal = follow = false;
                 // Ein Frame später stehen auch die neuen Seiten (React zeichnet sie nach dem Umbruch)
-                requestAnimationFrame(() => requestAnimationFrame(() => !view.isDestroyed && revealPage(view)));
+                requestAnimationFrame(() => requestAnimationFrame(() => !view.isDestroyed && scroll(view)));
               }
             });
           };

@@ -93,6 +93,22 @@ function findToc(doc: PMNode): { node: PMNode; pos: number } | null {
 
 export const hasToc = (state: EditorState) => findToc(state.doc) !== null;
 
+/** Ob das Verzeichnis als Ganzes markiert ist (angeklickt) */
+export const isTocSelected = (state: EditorState) => state.selection instanceof NodeSelection && state.selection.node.type.name === "tableOfContents";
+
+/** Steht die Auswahl ganz im Verzeichnis, wird daraus die Markierung des ganzen Blocks */
+function selectWholeToc(state: EditorState) {
+  const { selection } = state;
+  if (!(selection instanceof TextSelection)) return null;
+  const { $from, $to } = selection;
+  for (let depth = $from.depth; depth > 0; depth--) {
+    if ($from.node(depth).type.name !== "tableOfContents") continue;
+    const pos = $from.before(depth);
+    return $to.pos < $from.after(depth) ? state.tr.setSelection(NodeSelection.create(state.doc, pos)) : null;
+  }
+  return null;
+}
+
 /** Baut den Block für diese Überschriften; `pages` sind die Seitenzahlen in derselben Reihenfolge (soweit bekannt) */
 function buildToc(schema: Schema, headings: TocHeading[], pages: (number | null | undefined)[], attrs: Record<string, unknown> | null = null): PMNode {
   const { tableOfContents, tocTitle, tocEntry } = schema.nodes;
@@ -313,6 +329,12 @@ export const TableOfContents = Node.create<{ getStyles: () => DocStyles }>({
         key,
         // Hält die Einträge aktuell, wenn sich Überschriften ändern
         appendTransaction(transactions, _old, state) {
+          // Ein Klick oder die Pfeiltasten setzen keine Schreibmarke hinein, sondern markieren das Verzeichnis. Nur auf eine
+          // Auswahl hin, nicht beim Öffnen eines Dokuments, das mit dem Verzeichnis beginnt.
+          if (transactions.some((t) => t.selectionSet) && !transactions.some((t) => t.docChanged)) {
+            const whole = selectWholeToc(state);
+            if (whole) return whole;
+          }
           if (!transactions.some((t) => t.docChanged || t.getMeta(REFRESH)) || transactions.every((t) => t.getMeta(key))) return null;
           const found = findToc(state.doc);
           if (!found) return null;
@@ -332,6 +354,8 @@ export const TableOfContents = Node.create<{ getStyles: () => DocStyles }>({
           return rebuilt.setMeta("addToHistory", false).setMeta(key, true);
         },
         props: {
+          // Tippen bei markiertem Verzeichnis würde es durch den einen Buchstaben ersetzen: es bleibt stehen (Entf löscht es)
+          handleTextInput: (view) => isTocSelected(view.state),
           // Strg+Klick (in Word ebenso) springt zur Überschrift
           handleClick(view, _pos, event) {
             const entry = (event.target as HTMLElement | null)?.closest<HTMLElement>(".toc-entry");

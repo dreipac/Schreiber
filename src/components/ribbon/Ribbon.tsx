@@ -10,6 +10,7 @@ import { ReferencesTab } from "./ReferencesTab";
 import { StartTab } from "./StartTab";
 import { TableTab } from "./TableTab";
 import { TocTab } from "./TocTab";
+import { isTocSelected } from "../../editor/extensions/TableOfContents";
 import "./Ribbon.css";
 
 type TabId = "start" | "insert" | "layout" | "references" | "table" | "image" | "toc" | "headerfooter";
@@ -49,7 +50,7 @@ export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFoot
   // Der Reiter "Tabelle" gehört zur Tabelle und ist nur da, solange die Schreibmarke in einer steht
   const inTable = useEditorState({ editor, selector: ({ editor }) => editor?.isActive("table") ?? false }) ?? false;
   const imageSelected = useEditorState({ editor, selector: ({ editor }) => editor?.isActive("image") ?? false }) ?? false;
-  const inToc = useEditorState({ editor, selector: ({ editor }) => editor?.isActive("tableOfContents") ?? false }) ?? false;
+  const inToc = useEditorState({ editor, selector: ({ editor }) => (editor ? isTocSelected(editor.state) : false) }) ?? false;
   // Die Reiter "Tabelle", "Bild", "Inhaltsverzeichnis" und "Kopf- und Fußzeile" gehören zu ihrer Sache und kommen nur dazu, solange sie gebraucht
   // werden. Beim Bearbeiten von Kopf- oder Fußzeile ist der Text gesperrt: Tabelle und Bild gibt es dann nicht.
   const editingHf = headerFooter.editing !== null;
@@ -66,6 +67,24 @@ export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFoot
   useEffect(() => {
     if (gone) setTab("start");
   }, [gone]);
+  // Ein Klick ins Inhaltsverzeichnis öffnet gleich seinen Reiter, auch wenn man ihn vorher verlassen hat
+  useEffect(() => {
+    if (inToc) setTab("toc");
+  }, [inToc]);
+  useEffect(() => {
+    if (!editor) return;
+    let frame = 0;
+    const onClick = (e: MouseEvent) => {
+      if (!(e.target as HTMLElement).closest?.(".doc .toc")) return;
+      // Erst nach dem Klick steht die Auswahl (Strg+Klick springt zur Überschrift und lässt den Reiter, wie er ist)
+      frame = requestAnimationFrame(() => isTocSelected(editor.state) && editor.isEditable && setTab("toc"));
+    };
+    document.addEventListener("click", onClick);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("click", onClick);
+    };
+  }, [editor]);
 
   // Der Balken unter dem aktiven Reiter: Lage und Breite des Reiter-Textes, mit Übergang beim Wechsel
   const tabsRef = useRef<HTMLDivElement>(null);
