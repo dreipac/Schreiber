@@ -1,48 +1,129 @@
-/* Das Fenster hat einen festen Kopf, einen Teil mit Bildlauf und einen festen Fuß: Vorschau und Knöpfe bleiben immer sichtbar */
+/*
+ * Dialog "Formatvorlage ändern": Kopf, drei Spalten (Bereiche, Einstellungen, Vorschau) und Fuß.
+ * Die Höhe ist fest, damit das Fenster beim Wechsel der Bereiche nicht springt; nur die Einstellungen scrollen, falls nötig.
+ */
 .confirm-card.sd-card {
-  display: flex;
-  flex-direction: column;
-  width: min(580px, 100%);
-  max-height: calc(100vh - 2rem);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(860px, 100%);
+  height: min(560px, calc(100vh - 2rem));
   padding: 0;
   overflow: hidden;
 }
 
 .sd-head {
-  margin: 0;
-  padding: 1.05rem 1.4rem 0.9rem;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.95rem 1.1rem 0.85rem 1.35rem;
   border-bottom: 1px solid var(--border);
 }
 
-.sd-body {
-  flex: 1;
-  min-height: 0;
-  padding: 1.1rem 1.4rem 0.3rem;
-  overflow-y: auto;
+.sd-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text);
 }
 
-.sd-foot {
-  padding: 0.85rem 1.4rem 1rem;
-  border-top: 1px solid var(--border);
-  background-color: color-mix(in srgb, var(--bg-sidebar) 45%, transparent);
-}
-
-.sd-row {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  margin: 0 0 0.75rem;
-}
-
-.sd-label {
-  width: 6.2rem;
-  flex-shrink: 0;
-  font-size: 0.82rem;
+.sd-sub {
+  margin: 0.15rem 0 0;
+  font-size: 0.8rem;
   color: var(--text-muted);
 }
 
-.sd-font {
-  width: 190px;
+.sd-main {
+  display: grid;
+  grid-template-columns: 164px minmax(0, 1fr) 224px;
+  min-height: 0;
+}
+
+/* ---------- Bereiche ---------- */
+.sd-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0.8rem 0.6rem;
+  border-right: 1px solid var(--border);
+  background-color: color-mix(in srgb, var(--bg-sidebar) 45%, transparent);
+}
+
+.sd-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.7rem;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.88rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.sd-nav-item:hover {
+  background-color: var(--bg-hover);
+  color: var(--text);
+}
+
+.sd-nav-item.active {
+  background-color: var(--bg-selected);
+  color: var(--text);
+}
+
+.sd-nav-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* ---------- Einstellungen: Beschriftung links, Felder rechts, feine Linie dazwischen ---------- */
+.sd-panel {
+  min-width: 0;
+  padding: 0.25rem 1.3rem 0.6rem;
+  overflow-y: auto;
+}
+
+.sd-f {
+  display: grid;
+  grid-template-columns: 7.6rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.3rem 0.8rem;
+  min-height: 3rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.sd-f:last-child {
+  border-bottom: none;
+}
+
+.sd-label {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.sd-c {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.sd-c .sel {
+  width: 170px;
+}
+
+.sd-c .sel.sd-narrow {
+  width: 124px;
+}
+
+.sd-c .unit-box {
+  width: 118px;
 }
 
 .sd-toggles {
@@ -54,6 +135,57 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.sd-hint {
+  grid-column: 2;
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--text-faint);
+}
+
+.sd-empty {
+  margin: 1rem 0 0;
+  max-width: 34ch;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.sd-check {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.88rem;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.sd-check input {
+  accent-color: var(--accent);
+  margin: 0;
+}
+
+.sd-text {
+  width: 100%;
+  max-width: 260px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 0.5rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-sidebar);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.sd-text:hover,
+.sd-text:focus {
+  border-color: var(--border-strong-hover);
 }
 
 /* "Automatisch": halb schwarz, halb weiß, wie das Papier */
@@ -72,58 +204,6 @@
   height: 0;
   opacity: 0;
   pointer-events: none;
-}
-
-/* Die Vorschau liegt auf Papier, nicht auf der Fläche der App (Dokumentfarben ändern sich nicht mit dem Farbschema) */
-.sd-paper {
-  display: flex;
-  align-items: center;
-  min-height: 74px;
-  margin: 0.2rem 0 1.1rem;
-  padding: 0.6rem 0.9rem;
-  overflow: hidden;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  background-color: #ffffff;
-  white-space: nowrap;
-}
-
-.sd-actions {
-  flex-wrap: nowrap;
-  align-items: center;
-}
-
-.sd-spacer {
-  flex: 1;
-}
-
-/* Der Bereich "Absatz": Beschriftung und Feld je Zelle, zwei Paare pro Zeile */
-.sd-section {
-  margin: 0.5rem 0 0.8rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--border-soft);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-faint);
-}
-
-.sd-grid {
-  display: grid;
-  grid-template-columns: 6.2rem minmax(0, 1fr) 6.2rem minmax(0, 1fr);
-  align-items: center;
-  gap: 0.55rem 0.6rem;
-  margin-bottom: 0.75rem;
-}
-
-.sd-grid .sd-label {
-  width: auto;
-}
-
-.sd-special,
-.sd-line {
-  width: 100%;
 }
 
 .unit-box {
@@ -166,67 +246,84 @@
   user-select: none;
 }
 
-/* Die Vorschau: mehrere Zeilen, deshalb Umbruch erlaubt */
-.sd-paper {
-  display: block;
-  white-space: normal;
+/* ---------- Vorschau: immer sichtbar, auf Papier (Dokumentfarben ändern sich nicht mit dem Farbschema) ---------- */
+.sd-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
   min-height: 0;
-  max-height: 124px;
-  margin: 0 0 0.85rem;
-  padding: 0.5rem 0.9rem;
+  padding: 0.85rem 1.1rem 1rem 1rem;
+  border-left: 1px solid var(--border);
+  background-color: color-mix(in srgb, var(--bg-sidebar) 45%, transparent);
 }
 
-.sd-paper p {
-  margin: 0;
+.sd-side-title {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.sd-paper {
+  flex: 1;
+  min-height: 0;
+  padding: 0.9rem 1rem;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background-color: #ffffff;
 }
 
 .sd-ghost {
-  font-family: var(--st-p-family, "Calibri", sans-serif);
-  font-size: 7pt;
-  line-height: 1.3;
-  color: #a3a3a3;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sd-check {
   display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0 0 0.6rem;
-  font-size: 0.85rem;
-  color: var(--text);
-  cursor: pointer;
+  flex-direction: column;
+  gap: 4px;
 }
 
-.sd-check input {
-  accent-color: var(--accent);
+.sd-ghost span {
+  height: 4px;
+  border-radius: 2px;
+  background-color: #dedede;
+}
+
+.sd-sample {
   margin: 0;
 }
 
-.sd-text {
-  grid-column: 2 / 5;
-  min-width: 0;
-  height: 28px;
-  padding: 0 0.5rem;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-md);
-  background-color: var(--bg-sidebar);
-  color: var(--text);
-  font: inherit;
-  font-size: 0.85rem;
-  outline: none;
-  transition: border-color 0.15s;
+/* ---------- Fuß ---------- */
+.sd-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1.1rem;
+  border-top: 1px solid var(--border);
 }
 
-.sd-text:hover,
-.sd-text:focus {
-  border-color: var(--border-strong-hover);
+.sd-spacer {
+  flex: 1;
 }
 
-.sd-hint {
-  margin: -0.35rem 0 0.75rem;
-  font-size: 0.75rem;
-  color: var(--text-muted);
+/* ---------- Schmale Fenster: Bereiche als Zeile oben, Vorschau als Streifen unten ---------- */
+@media (max-width: 780px) {
+  .sd-main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) 118px;
+  }
+
+  .sd-nav {
+    flex-direction: row;
+    padding: 0.5rem 0.7rem;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sd-side {
+    border-left: none;
+    border-top: 1px solid var(--border);
+    padding: 0.6rem 1rem 0.8rem;
+  }
+
+  .sd-f {
+    grid-template-columns: 6.4rem minmax(0, 1fr);
+    min-height: 2.6rem;
+    padding: 0.35rem 0;
+  }
 }
