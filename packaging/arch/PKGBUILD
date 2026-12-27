@@ -36,7 +36,9 @@ _src() {
 build() {
   cd "$(_src)"
   export RUSTUP_TOOLCHAIN=stable
-  export CARGO_TARGET_DIR=src-tauri/target
+  # Das Ziel von Cargo bleibt src-tauri/target (Tauri ruft cargo in src-tauri auf; ein relatives CARGO_TARGET_DIR würde dort noch
+  # einmal darunter landen)
+  unset CARGO_TARGET_DIR
   npm ci
   # Ohne Paketformate: nur das Programm; die Dateien dazu legt package() an
   npm run tauri build -- --no-bundle
