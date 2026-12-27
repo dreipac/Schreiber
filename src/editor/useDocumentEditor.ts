@@ -4,6 +4,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { TextStyle } from "@tiptap/extension-text-style";
 import TextAlign from "@tiptap/extension-text-align";
 import { TextFormat } from "./extensions/TextFormat";
+import { Search } from "./extensions/Search";
 import { Pagination } from "./extensions/Pagination";
 import { PageBreak } from "./extensions/PageBreak";
 import { ParagraphMark } from "./extensions/ParagraphMark";
@@ -83,6 +84,7 @@ export function useDocumentEditor({ setup, onPages, onError, getStyles }: Option
       ParagraphFormat,
       Shapes,
       PageBreak,
+      Search,
       TextAlign.configure({ types: ["paragraph", "heading", "image"], alignments: ["left", "center", "right", "justify"] }),
       Pagination.configure({
         getGeometry: () => pageGeometry(setupRef.current),

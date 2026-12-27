@@ -589,6 +589,15 @@
   right: var(--st-h3-numeright, auto);
 }
 
+/* ---------- Fundstellen (Suchen und Ersetzen) ---------- */
+.doc .search-hit {
+  background-color: #ffe58a;
+}
+
+.doc .search-current {
+  background-color: #ffb347;
+}
+
 /* ---------- Platzhalter für Seitenumbrüche (siehe Pagination.ts) ---------- */
 .pgbrk {
   display: inline;

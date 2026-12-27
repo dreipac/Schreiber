@@ -17,6 +17,8 @@
 
 /* Gliederung links und die Fläche mit den Seiten nebeneinander */
 .main {
+  /* Bezug für die Suche, die über den Seiten schwebt */
+  position: relative;
   display: flex;
   flex: 1;
   min-height: 0;

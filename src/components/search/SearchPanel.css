@@ -1,0 +1,80 @@
+/* Suchen und Ersetzen: schwebt oben rechts über den Seiten, unter dem Lineal */
+.search-panel {
+  position: absolute;
+  top: 46px;
+  right: 18px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  width: 344px;
+  padding: 0.6rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-card);
+  box-shadow: var(--shadow-pop);
+  font-size: 0.85rem;
+}
+
+.search-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* bündig mit dem Suchfeld: Breite des Pfeils davor */
+.search-panel .indented {
+  padding-left: 30px;
+}
+
+.search-row.actions {
+  gap: 0.5rem;
+}
+
+.search-row.options {
+  flex-wrap: wrap;
+  column-gap: 2px;
+}
+
+/* die Kästchen rücken um ihren eigenen Innenabstand nach links, sodass sie mit den Feldern fluchten */
+.search-panel .search-row.options {
+  padding-left: 23px;
+}
+
+.search-row.options .check {
+  height: 28px;
+  font-size: 0.82rem;
+}
+
+.search-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 0.6rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+
+.search-row:not(.indented) .search-input {
+  margin: 0 2px;
+}
+
+.search-input:focus {
+  outline: 2px solid var(--ink);
+  outline-offset: -1px;
+}
+
+.search-panel .icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+  background: transparent;
+}
+
+.search-count {
+  min-height: 1.1em;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}

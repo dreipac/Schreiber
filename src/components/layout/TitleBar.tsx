@@ -9,13 +9,15 @@ interface TitleBarProps {
   title?: string;
   /** Stand des Dokuments neben dem Namen, z. B. "Gespeichert" */
   state?: string;
+  /** Öffnet Suchen und Ersetzen */
+  onSearch: () => void;
 }
 
 // Im Browser (npm run dev) gibt es kein Tauri-Fenster; die Knöpfe tun dort nichts
 const inTauri = "__TAURI_INTERNALS__" in window;
 const win = () => (inTauri ? getCurrentWindow() : null);
 
-export function TitleBar({ title, state }: TitleBarProps) {
+export function TitleBar({ title, state, onSearch }: TitleBarProps) {
   const { theme, setTheme } = useAppTheme();
   const dark = theme === "dark";
   return (
@@ -32,11 +34,11 @@ export function TitleBar({ title, state }: TitleBarProps) {
         )}
       </div>
 
-      {/* Wie im Wissenszentrum: Suche und Befehle in der Mitte. Noch ohne Funktion. */}
-      <button type="button" className="titlebar-search" aria-label="Suchen oder Befehl eingeben" title="Folgt in einer späteren Phase">
+      {/* Wie im Wissenszentrum: die Suche in der Mitte */}
+      <button type="button" className="titlebar-search" title="Suchen (Strg+F), Ersetzen (Strg+H)" onClick={onSearch}>
         <Search size={15} />
-        <span>Suchen oder Befehl eingeben …</span>
-        <span className="kbd">Strg K</span>
+        <span>Im Dokument suchen …</span>
+        <span className="kbd">Strg F</span>
       </button>
 
       <div className="titlebar-end">

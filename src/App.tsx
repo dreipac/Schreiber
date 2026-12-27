@@ -5,6 +5,7 @@ import { Backstage } from "./components/backstage/Backstage";
 import { Ribbon } from "./components/ribbon/Ribbon";
 import { Outline } from "./components/outline/Outline";
 import { StatusBar } from "./components/statusbar/StatusBar";
+import { SearchPanel, type SearchRequest } from "./components/search/SearchPanel";
 import { ConfirmDialog } from "./components/ui/ConfirmDialog";
 import { useDocumentFile } from "./document/useDocumentFile";
 import { EditorSurface } from "./editor/EditorSurface";
@@ -176,9 +177,34 @@ export default function App() {
     return () => rest.forEach((el) => el.removeAttribute("inert"));
   }, [fileOpen]);
 
+  // Suchen und Ersetzen
+  const [search, setSearch] = useState<SearchRequest | null>(null);
+  const openSearch = useCallback(
+    (replace: boolean) => {
+      // Gesucht wird im Text; eine offene Kopf- oder Fußzeile wird dafür geschlossen
+      printState.current.exit();
+      setFileOpen(false);
+      setSearch((old) => ({ replace, serial: (old?.serial ?? 0) + 1 }));
+    },
+    [],
+  );
+  const closeSearch = useCallback(() => setSearch(null), []);
+  const asking = doc.question !== null;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      const key = e.key.toLowerCase();
+      if (key !== "f" && key !== "h") return;
+      e.preventDefault();
+      if (!asking) openSearch(key === "h");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [openSearch, asking]);
+
   return (
     <div ref={appRef} className={`app${maximized ? " maximized" : ""}`}>
-      <TitleBar title={doc.name} state={doc.dirty ? "Nicht gespeichert" : doc.path ? "Gespeichert" : undefined} />
+      <TitleBar title={doc.name} state={doc.dirty ? "Nicht gespeichert" : doc.path ? "Gespeichert" : undefined} onSearch={() => openSearch(false)} />
       <Ribbon
         editor={editor}
         setup={setup}
@@ -207,6 +233,7 @@ export default function App() {
         onError={(message) => reportError.current(message)}
         zoom={zoom}
       />
+      {search && editor && <SearchPanel editor={editor} request={search} onClose={closeSearch} />}
       </div>
       <StatusBar editor={editor} setup={setup} pages={pages} message={doc.status} outlineOpen={outlineOpen} onToggleOutline={toggleOutline} zoom={zoom} onZoom={setZoom} />
       {fileOpen && <Backstage doc={doc} setup={setup} pages={pages} onClose={closeFile} />}
