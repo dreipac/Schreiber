@@ -306,7 +306,7 @@ describe("Word-Export", () => {
     const style = (xml: string, id: string) => new RegExp(`<w:style [^>]*w:styleId="${id}"[\\s\\S]*?</w:style>`).exec(xml)?.[0] ?? "";
 
     it("schreibt Schrift, Größe, Auszeichnung und Farbe einer geänderten Überschrift", async () => {
-      const r = await withStyles({ ...DEFAULT_STYLES, h1: { fontFamily: "Arial", fontSize: 22, bold: true, italic: true, underline: true, color: "C00000" } });
+      const r = await withStyles({ ...DEFAULT_STYLES, h1: { ...DEFAULT_STYLES.h1, fontFamily: "Arial", fontSize: 22, bold: true, italic: true, underline: true, color: "C00000" } });
       const h1 = style(r.styles, "Heading1");
       expect(h1).toContain('w:ascii="Arial"');
       expect(h1).toContain('<w:sz w:val="44"/>');
@@ -314,6 +314,28 @@ describe("Word-Export", () => {
       expect(h1).toMatch(/<w:b\/>/);
       expect(h1).toMatch(/<w:i\/>/);
       expect(h1).toContain("<w:u ");
+    });
+
+    it("schreibt Einzüge, Abstände und Zeilenabstand der Vorlagen", async () => {
+      const r = await withStyles({
+        ...DEFAULT_STYLES,
+        paragraph: { ...DEFAULT_STYLES.paragraph, indentLeft: 284, firstLine: 567, spaceBefore: 40, spaceAfter: 120, lineSpacing: 276 },
+        h1: { ...DEFAULT_STYLES.h1, indentLeft: 567, indentRight: 284, firstLine: -283, spaceBefore: 120, spaceAfter: 60, lineSpacing: 360 },
+      });
+      const defaults = /<w:docDefaults>[\s\S]*?<\/w:docDefaults>/.exec(r.styles)?.[0] ?? "";
+      expect(defaults).toMatch(/<w:spacing [^>]*w:before="40"/);
+      expect(defaults).toMatch(/<w:spacing [^>]*w:after="120"/);
+      expect(defaults).toMatch(/<w:spacing [^>]*w:line="276"/);
+      expect(defaults).toMatch(/<w:ind [^>]*w:left="284"/);
+      expect(defaults).toMatch(/<w:ind [^>]*w:firstLine="567"/);
+      const h1 = style(r.styles, "Heading1");
+      expect(h1).toMatch(/<w:ind [^>]*w:left="567"/);
+      expect(h1).toMatch(/<w:ind [^>]*w:right="284"/);
+      expect(h1).toMatch(/<w:ind [^>]*w:hanging="283"/);
+      expect(h1).not.toContain("w:firstLine");
+      expect(h1).toMatch(/<w:spacing [^>]*w:before="120"/);
+      expect(h1).toMatch(/<w:spacing [^>]*w:after="60"/);
+      expect(h1).toMatch(/<w:spacing [^>]*w:line="360"/);
     });
 
     it("schreibt die geänderte Standardvorlage als Dokumentvorgabe", async () => {

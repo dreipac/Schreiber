@@ -97,8 +97,8 @@ describe("Word-Import: Ablauf eines Rundlaufs mit dem Export", () => {
   const page: PageSetup = { width: 16838, height: 11906, marginTop: 1080, marginRight: 1440, marginBottom: 1080, marginLeft: 1440 };
   const styles: DocStyles = {
     ...DEFAULT_STYLES,
-    paragraph: { ...DEFAULT_STYLES.paragraph, fontFamily: "Arial", fontSize: 12 },
-    h1: { ...DEFAULT_STYLES.h1, fontFamily: "Times New Roman", fontSize: 20, bold: true, color: "C00000" },
+    paragraph: { ...DEFAULT_STYLES.paragraph, fontFamily: "Arial", fontSize: 12, indentRight: 284, spaceBefore: 20, spaceAfter: 200, lineSpacing: 360 },
+    h1: { ...DEFAULT_STYLES.h1, fontFamily: "Times New Roman", fontSize: 20, bold: true, color: "C00000", indentLeft: 567, firstLine: -283, spaceBefore: 360, spaceAfter: 80, lineSpacing: 276 },
   };
   const headerFooter: HeaderFooter = {
     header: zones({ left: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Links" }] }] }, right: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Kopf" }] }] } }),
@@ -209,8 +209,8 @@ describe("Word-Import: Dateien, wie Word sie schreibt", () => {
       ["paragraph", undefined],
     ]);
     // Die Vorlagen des Dokuments sind die des Editors geworden
-    expect(r.styles.paragraph).toEqual({ fontFamily: "Calibri", fontSize: 11, bold: false, italic: false, underline: false, color: null });
-    expect(r.styles.h1).toMatchObject({ fontFamily: "Calibri", fontSize: 16, bold: false, color: "2F5496" });
+    expect(r.styles.paragraph).toEqual(DEFAULT_STYLES.paragraph);
+    expect(r.styles.h1).toMatchObject({ fontFamily: "Calibri", fontSize: 16, bold: false, color: "2F5496", spaceBefore: 240, spaceAfter: 0, lineSpacing: 259 });
     expect(r.styles.h2).toMatchObject({ fontSize: 13, bold: true });
     // Die Vorlage gibt es schon, also braucht der Text keine eigenen Auszeichnungen
     expect(r.content.content![1].content).toEqual([{ type: "text", text: "Abschnitt" }]);
@@ -509,8 +509,19 @@ describe("Word-Import: Dateien, wie Word sie schreibt", () => {
     check(r.content);
   });
 
-  it("meldet abweichende Absatzabstände der Standardvorlage", async () => {
-    const r = await importDocx(await makeDocx({ styles: WORD_STYLES.replace('w:after="160" w:line="259"', 'w:after="0" w:line="240"'), body: para("x") }));
+  it("übernimmt Abstände, Einzüge und Zeilenabstand der Standardvorlage in die Formatvorlage", async () => {
+    const styles = WORD_STYLES.replace('w:after="160" w:line="259"', 'w:after="0" w:line="240"').replace(
+      /(<w:style w:type="paragraph" w:default="1"[^>]*>[\s\S]*?<w:name w:val="[^"]*"\/>)/,
+      '$1<w:pPr><w:spacing w:before="120" w:after="60" w:line="276" w:lineRule="auto"/><w:ind w:left="567" w:right="284" w:hanging="283"/></w:pPr>',
+    );
+    const r = await importDocx(await makeDocx({ styles, body: para("x") }));
+    expect(r.styles.paragraph).toMatchObject({ spaceBefore: 120, spaceAfter: 60, lineSpacing: 276, indentLeft: 567, indentRight: 284, firstLine: -283 });
+    // Der Absatz folgt seiner Vorlage: keine Meldung
+    expect(r.warnings).toEqual([]);
+  });
+
+  it("meldet Absätze, deren Abstand oder Einzug von der Formatvorlage abweicht", async () => {
+    const r = await importDocx(await makeDocx({ styles: WORD_STYLES, body: para("x", '<w:spacing w:before="240" w:after="0"/><w:ind w:left="720"/>') }));
     expect(r.warnings.join("\n")).toContain("Absatzabstände");
   });
 });

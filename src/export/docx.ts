@@ -30,17 +30,10 @@ export interface ExportOptions {
 /** Halbe Punkte: Word speichert Schriftgrößen so */
 const half = (pt: number) => Math.round(pt * 2);
 
-/** Abstand nach einem Absatz der Vorlage Standard: 8 pt */
-const NORMAL_AFTER_TWIPS = 160;
-/** 1,08-facher Zeilenabstand in 240stel Zeilen */
-const LINE_SPACING = 259;
 const LIST_INDENT = 720;
 const LIST_HANGING = 360;
 
-/** Abstand vor den Überschriften in Twips (Schrift, Größe und Farbe kommen aus den Formatvorlagen) */
-const HEADING_BEFORE_TWIPS = { 1: 240, 2: 40, 3: 40 } as const;
-
-type HeadingLevel = keyof typeof HEADING_BEFORE_TWIPS;
+type HeadingLevel = 1 | 2 | 3;
 
 // --- Aufzählungen --------------------------------------------------------------------------------
 
@@ -198,7 +191,7 @@ function paragraphOptions(ctx: Ctx, node: JSONContent): Docx.IParagraphOptions {
     alignment: alignmentOf(ctx, node),
     pageBreakBefore: !ctx.inCell && node.attrs?.pageBreakBefore === true ? true : undefined,
     // In Tabellenzellen wie im Editor: einfacher Zeilenabstand, kein Abstand nach dem Absatz
-    spacing: ctx.inCell ? { after: 0, line: 240, lineRule: ctx.d.LineRuleType.AUTO } : undefined,
+    spacing: ctx.inCell ? { before: 0, after: 0, line: 240, lineRule: ctx.d.LineRuleType.AUTO } : undefined,
     run: mark.font || mark.sizePt ? { font: mark.font ? fontOptions(mark.font) : undefined, size: mark.sizePt ? half(mark.sizePt) : undefined } : undefined,
   };
 }
@@ -295,7 +288,7 @@ function imageParagraph(ctx: Ctx, node: JSONContent): Docx.Paragraph {
   const { type, data } = decodeDataUrl(src);
   return new ctx.d.Paragraph({
     alignment: alignmentOf(ctx, node),
-    spacing: { line: 240, lineRule: ctx.d.LineRuleType.AUTO },
+    spacing: { before: 0, line: 240, lineRule: ctx.d.LineRuleType.AUTO },
     children: [
       new ctx.d.ImageRun({
         type,
@@ -410,7 +403,7 @@ function blocks(ctx: Ctx, doc: JSONContent): Block[] {
       out.push(new ctx.d.Paragraph({ ...paragraphOptions(ctx, node) }));
     } else if (node.type === "heading") {
       const level = Number(node.attrs?.level) as HeadingLevel;
-      if (!(level in HEADING_BEFORE_TWIPS)) throw new Error(`Überschriften der Ebene ${node.attrs?.level} gibt es nicht.`);
+      if (!(level === 1 || level === 2 || level === 3)) throw new Error(`Überschriften der Ebene ${node.attrs?.level} gibt es nicht.`);
       const H = ctx.d.HeadingLevel;
       const options = paragraphOptions(ctx, node);
       // Mit Inhaltsverzeichnis ist jede Überschrift ein Lesezeichen, auf das der Eintrag verweist (wie die _Toc-Marken von Word)
@@ -522,7 +515,7 @@ function headerFooterParagraphs(ctx: Ctx, part: PartContent, style: "Header" | "
             { type: d.TabStopType.CENTER, position: Math.round(width / 2) },
             { type: d.TabStopType.RIGHT, position: width },
           ],
-          spacing: { after: 0, line: 240, lineRule: d.LineRuleType.AUTO },
+          spacing: { before: 0, after: 0, line: 240, lineRule: d.LineRuleType.AUTO },
           run: mark.font || mark.sizePt ? { font: mark.font ? fontOptions(mark.font) : undefined, size: mark.sizePt ? half(mark.sizePt) : undefined } : undefined,
         }),
       );
@@ -553,15 +546,22 @@ export async function buildDocx(content: JSONContent, page: PageSetup, options: 
     underline: st.underline ? { type: d.UnderlineType.SINGLE } : explicit && normal.underline ? { type: d.UnderlineType.NONE } : undefined,
     color: st.color ?? (explicit ? "auto" : undefined),
   });
+  /** Abstände und Einzüge einer Vorlage; ein negativer Einzug der ersten Zeile ist ein hängender */
+  const paraOf = (st: StyleDef) => ({
+    spacing: { before: st.spaceBefore, after: st.spaceAfter, line: st.lineSpacing, lineRule: d.LineRuleType.AUTO },
+    indent: { left: st.indentLeft, right: st.indentRight, ...(st.firstLine < 0 ? { hanging: -st.firstLine } : { firstLine: st.firstLine }) },
+  });
   const heading = (level: HeadingLevel) => ({
     run: runOf(styles[`h${level}`], true),
     paragraph: {
       keepNext: true,
       keepLines: true,
-      spacing: { before: HEADING_BEFORE_TWIPS[level], after: 0, line: LINE_SPACING, lineRule: d.LineRuleType.AUTO },
+      ...paraOf(styles[`h${level}`]),
       outlineLevel: level - 1,
     },
   });
+  /** Ohne Einzug (Kopf- und Fußzeile erben ihn sonst von Standard) */
+  const noIndent = { left: 0, right: 0, firstLine: 0 };
 
   const doc = new d.Document({
     creator: "Schreiber",
@@ -573,7 +573,8 @@ export async function buildDocx(content: JSONContent, page: PageSetup, options: 
       default: {
         document: {
           run: { ...runOf(normal, false), language: { value: "de-DE", eastAsia: "en-US", bidirectional: "ar-SA" } },
-          paragraph: { spacing: { after: NORMAL_AFTER_TWIPS, line: LINE_SPACING, lineRule: d.LineRuleType.AUTO } },
+          // Die Absatzwerte der Vorlage Standard stehen in den Dokumentvorgaben; alle Vorlagen erben sie von dort
+          paragraph: paraOf(normal),
         },
         heading1: heading(1),
         heading2: heading(2),
@@ -589,7 +590,7 @@ export async function buildDocx(content: JSONContent, page: PageSetup, options: 
           basedOn: "Normal",
           next: "Normal",
           quickFormat: false,
-          paragraph: { spacing: { after: 0, line: 240, lineRule: d.LineRuleType.AUTO } },
+          paragraph: { spacing: { before: 0, after: 0, line: 240, lineRule: d.LineRuleType.AUTO }, indent: noIndent },
         })),
         // Inhaltsverzeichnis: wie Word (5 pt nach dem Eintrag, Ebene 2 und 3 um 11 pt und 22 pt eingerückt) und der Titel wie Überschrift 1
         ...([1, 2, 3] as const).map((level) => ({
@@ -598,7 +599,7 @@ export async function buildDocx(content: JSONContent, page: PageSetup, options: 
           basedOn: "Normal",
           next: "Normal",
           quickFormat: false,
-          paragraph: { spacing: { after: 100 }, indent: level > 1 ? { left: 220 * (level - 1) } : undefined },
+          paragraph: { spacing: { before: 0, after: 100 }, indent: { left: normal.indentLeft + 220 * (level - 1) } },
         })),
         { id: "TOCHeading", name: "TOC Heading", basedOn: "Heading1", next: "Normal", quickFormat: true, paragraph: { outlineLevel: 9 } },
       ],

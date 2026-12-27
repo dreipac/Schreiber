@@ -2,14 +2,40 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Bold, Italic, Underline } from "lucide-react";
 import { DOC_FONTS, findFont, fontCss } from "../../editor/fonts";
-import { DEFAULT_STYLES, STYLE_LABELS, sameStyle, type StyleDef, type StyleId } from "../../editor/styles";
+import { DEFAULT_STYLES, MAX_INDENT_TWIPS, MAX_SPACE_TWIPS, STYLE_LABELS, sameStyle, type StyleDef, type StyleId } from "../../editor/styles";
 import { Button } from "../ui/Button";
 import { Select } from "../ui/Select";
 import { SecondaryButton } from "../ui/SecondaryButton";
 import { SizeBox } from "./SizeBox";
+import { UnitBox } from "./UnitBox";
 import "./StyleDialog.css";
 
 const FONT_OPTIONS = DOC_FONTS.map((f) => ({ value: f.name, label: f.name }));
+
+/** Twips ↔ cm und pt: 567 Twips sind 1 cm, 20 Twips 1 pt */
+const cm = (twips: number) => twips / 567;
+const toTwipsCm = (v: number) => Math.round(v * 567);
+const pt = (twips: number) => twips / 20;
+const toTwipsPt = (v: number) => Math.round(v * 20);
+const MAX_CM = cm(MAX_INDENT_TWIPS);
+
+/** Die Zeilenabstände zum Wählen (Word: Einfach, 1,15, 1,5, Doppelt, Mehrfach); 1,08 ist der Standard von Word */
+const LINE_PRESETS = [
+  { value: 240, label: "Einfach" },
+  { value: 259, label: "1,08" },
+  { value: 276, label: "1,15" },
+  { value: 360, label: "1,5" },
+  { value: 480, label: "Doppelt" },
+];
+
+/** Wie die erste Zeile steht: Word kennt "(ohne)", "Erste Zeile" und "Hängend" */
+type Special = "none" | "first" | "hanging";
+const SPECIAL_OPTIONS: { value: Special; label: string }[] = [
+  { value: "none", label: "(ohne)" },
+  { value: "first", label: "Erste Zeile" },
+  { value: "hanging", label: "Hängend" },
+];
+const specialOf = (firstLine: number): Special => (firstLine > 0 ? "first" : firstLine < 0 ? "hanging" : "none");
 
 /** Die Textfarben: Automatisch (Schwarz auf Weiß) und die Standardfarben von Word */
 const COLORS: { hex: string | null; label: string }[] = [
@@ -43,6 +69,17 @@ export function StyleDialog({ id, value, onApply, onCancel }: StyleDialogProps) 
   const card = useRef<HTMLDivElement>(null);
   const custom = useRef<HTMLInputElement>(null);
   const set = (patch: Partial<StyleDef>) => setDraft((d) => ({ ...d, ...patch }));
+  /** Maß für "Erste Zeile" und "Hängend": bleibt beim Wechsel der Art erhalten, wie in Word (Standard 1,25 cm) */
+  const [firstSize, setFirstSize] = useState(Math.abs(value.firstLine) || 709);
+  const special = specialOf(draft.firstLine);
+  const setSpecial = (kind: Special) => set({ firstLine: kind === "none" ? 0 : kind === "first" ? firstSize : -firstSize });
+  const setFirstSizeTo = (twips: number) => {
+    setFirstSize(twips);
+    set({ firstLine: special === "hanging" ? -twips : twips });
+  };
+  const lineOptions = LINE_PRESETS.some((l) => l.value === draft.lineSpacing)
+    ? LINE_PRESETS
+    : [...LINE_PRESETS, { value: draft.lineSpacing, label: `Mehrfach ${(draft.lineSpacing / 240).toFixed(2).replace(".", ",")}` }].sort((a, b) => a.value - b.value);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -112,19 +149,47 @@ export function StyleDialog({ id, value, onApply, onCancel }: StyleDialogProps) 
           </div>
         </div>
 
+        <h3 className="sd-section">Absatz</h3>
+        <div className="sd-grid">
+          <span className="sd-label">Einzug links</span>
+          <UnitBox ariaLabel="Einzug links in cm" unit="cm" value={cm(draft.indentLeft)} min={-MAX_CM} max={MAX_CM} onCommit={(v) => set({ indentLeft: toTwipsCm(v) })} />
+          <span className="sd-label">Einzug rechts</span>
+          <UnitBox ariaLabel="Einzug rechts in cm" unit="cm" value={cm(draft.indentRight)} min={-MAX_CM} max={MAX_CM} onCommit={(v) => set({ indentRight: toTwipsCm(v) })} />
+          <span className="sd-label">Erste Zeile</span>
+          <Select size="sm" className="sd-special" ariaLabel="Einzug der ersten Zeile" value={special} options={SPECIAL_OPTIONS} menuWidth={140} onChange={setSpecial} />
+          <span className="sd-label">Um</span>
+          <UnitBox ariaLabel="Maß des Einzugs der ersten Zeile in cm" unit="cm" value={cm(firstSize)} min={0} max={MAX_CM} disabled={special === "none"} onCommit={(v) => setFirstSizeTo(toTwipsCm(v))} />
+          <span className="sd-label">Abstand vor</span>
+          <UnitBox ariaLabel="Abstand vor dem Absatz in pt" unit="pt" value={pt(draft.spaceBefore)} min={0} max={pt(MAX_SPACE_TWIPS)} digits={1} onCommit={(v) => set({ spaceBefore: toTwipsPt(v) })} />
+          <span className="sd-label">Abstand nach</span>
+          <UnitBox ariaLabel="Abstand nach dem Absatz in pt" unit="pt" value={pt(draft.spaceAfter)} min={0} max={pt(MAX_SPACE_TWIPS)} digits={1} onCommit={(v) => set({ spaceAfter: toTwipsPt(v) })} />
+          <span className="sd-label">Zeilenabstand</span>
+          <Select size="sm" className="sd-line" ariaLabel="Zeilenabstand" value={draft.lineSpacing} options={lineOptions} menuWidth={150} onChange={(v) => set({ lineSpacing: v })} />
+        </div>
+
         <div className="sd-paper" aria-label="Vorschau">
-          <span
+          {/* Wie in Word: der vorige und der folgende Absatz grau, dazwischen ein Absatz in dieser Vorlage (Maße in Punkt) */}
+          <p className="sd-ghost">Vorheriger Absatz Vorheriger Absatz Vorheriger Absatz Vorheriger Absatz Vorheriger Absatz</p>
+          <p
+            className="sd-sample"
             style={{
               fontFamily: fontCss(font),
-              fontSize: `${Math.min(draft.fontSize, 28)}pt`,
+              fontSize: `${Math.min(draft.fontSize, 22)}pt`,
               fontWeight: draft.bold ? 700 : 400,
               fontStyle: draft.italic ? "italic" : "normal",
               textDecoration: draft.underline ? "underline" : "none",
               color: draft.color ? `#${draft.color}` : "#000000",
+              marginLeft: `${Math.max(0, draft.indentLeft) / 20}pt`,
+              marginRight: `${Math.max(0, draft.indentRight) / 20}pt`,
+              textIndent: `${draft.firstLine / 20}pt`,
+              marginTop: `${draft.spaceBefore / 20}pt`,
+              marginBottom: `${draft.spaceAfter / 20}pt`,
+              lineHeight: font.lineFactor * (draft.lineSpacing / 240),
             }}
           >
-            {STYLE_LABELS[id]}: AaBbCc Beispieltext 123
-          </span>
+            {STYLE_LABELS[id]}: AaBbCc Beispieltext 123. Dieser Text zeigt, wie Einzug, Abstand und Zeilenabstand in dieser Formatvorlage wirken, auch über mehrere Zeilen.
+          </p>
+          <p className="sd-ghost">Folgender Absatz Folgender Absatz Folgender Absatz Folgender Absatz Folgender Absatz</p>
         </div>
 
         <div className="confirm-actions sd-actions">

@@ -61,9 +61,14 @@ interface ParaProps {
   ilvl?: number;
   /** Gliederungsebene ab 0 */
   outline?: number;
-  /** Abstand nach dem Absatz in Twips und Zeilenabstand (240 = einfach) */
+  /** Abstand vor und nach dem Absatz in Twips und Zeilenabstand (240 = einfach) */
+  before?: number;
   after?: number;
   line?: number;
+  /** Einzüge in Twips; `firstLine` ist negativ bei einem hängenden Einzug */
+  indentLeft?: number;
+  indentRight?: number;
+  firstLine?: number;
   lineRule?: string;
   /** "Seitenumbruch davor" */
   pageBreakBefore?: boolean;
@@ -169,8 +174,23 @@ function readPara(pPr: XmlElement | undefined): ParaProps {
   if (pageBreak) p.pageBreakBefore = onOff(pageBreak);
   const outline = el(pPr, "w:outlineLvl")?.attrs["w:val"];
   if (outline !== undefined && Number.isFinite(Number(outline))) p.outline = Number(outline);
+  const ind = el(pPr, "w:ind");
+  if (ind) {
+    const num = (...keys: string[]) => {
+      for (const k of keys) if (ind.attrs[k] !== undefined && Number.isFinite(Number(ind.attrs[k]))) return Number(ind.attrs[k]);
+      return undefined;
+    };
+    const left = num("w:left", "w:start");
+    const right = num("w:right", "w:end");
+    const hanging = num("w:hanging");
+    const first = hanging !== undefined ? -hanging : num("w:firstLine");
+    if (left !== undefined) p.indentLeft = left;
+    if (right !== undefined) p.indentRight = right;
+    if (first !== undefined) p.firstLine = first;
+  }
   const spacing = el(pPr, "w:spacing");
   if (spacing) {
+    if (spacing.attrs["w:before"] !== undefined) p.before = Number(spacing.attrs["w:before"]) || 0;
     if (spacing.attrs["w:after"] !== undefined) p.after = Number(spacing.attrs["w:after"]) || 0;
     if (spacing.attrs["w:line"] !== undefined) p.line = Number(spacing.attrs["w:line"]) || undefined;
     if (spacing.attrs["w:lineRule"] !== undefined) p.lineRule = spacing.attrs["w:lineRule"];
@@ -336,7 +356,7 @@ const FLAGS: [string, string][] = [
   ["columnbreak", "Spaltenumbrüche"],
   ["sections", "Mehrere Abschnitte (es gelten die Seitenmaße des letzten)"],
   ["tabs", "Tabulatoren (sie werden zu Leerzeichen)"],
-  ["layout", "Absatzabstände, Einzüge und Zeilenabstände (der Editor rechnet mit denen von Word: 8 pt nach dem Absatz, Zeilenabstand 1,08)"],
+  ["layout", "Absatzabstände, Einzüge und Zeilenabstände einzelner Absätze, die von ihrer Formatvorlage abweichen (der Editor kennt sie nur in den Formatvorlagen; genaue und Mindest-Zeilenabstände auch dort nicht)"],
   ["heading4", "Überschriften ab Ebene 4 (sie sind jetzt normaler Text)"],
     ["nestedTable", "Verschachtelte Tabellen (ihr Text steht jetzt in der äußeren Zelle)"],
   ["headerFirst", "Andere Kopf- und Fußzeilen für die erste Seite oder gerade Seiten"],
@@ -429,19 +449,27 @@ class Importer {
   /** Leitet die Formatvorlagen des Editors aus den Vorlagen der Datei ab (Standard und Überschrift 1 bis 3) */
   deriveStyles() {
     const normal = merge(this.docRun, this.chainRun(this.defaultParaStyle));
-    this.styles.paragraph = this.styleDef(normal, DEFAULT_STYLES.paragraph);
+    this.styles.paragraph = this.styleDef(normal, DEFAULT_STYLES.paragraph, merge(this.docPara, this.chainPara(this.defaultParaStyle)));
     for (const level of [1, 2, 3] as const) {
       const id = [...this.styleMap.values()].find((s) => s.type === "paragraph" && (s.id.toLowerCase() === `heading${level}` || s.name.toLowerCase() === `heading ${level}`))?.id;
       if (!id) continue;
-      this.styles[`h${level}`] = this.styleDef(merge(this.docRun, this.chainRun(id)), DEFAULT_STYLES[`h${level}`]);
+      this.styles[`h${level}`] = this.styleDef(merge(this.docRun, this.chainRun(id)), DEFAULT_STYLES[`h${level}`], merge(this.docPara, this.chainPara(id)));
     }
-    const pn = merge(this.docPara, this.chainPara(this.defaultParaStyle));
-    if ((pn.after ?? 0) !== 160 || (pn.line ?? 240) !== 259 || (pn.lineRule ?? "auto") !== "auto") this.flags.add("layout");
   }
 
-  private styleDef(run: RunProps, fallback: StyleDef): StyleDef {
+  /** Die Absatzwerte einer Vorlage; was die Datei nicht nennt, gilt wie in Word als 0 und einfacher Zeilenabstand */
+  private styleDef(run: RunProps, fallback: StyleDef, para: ParaProps): StyleDef {
     const font = run.font ? this.mapFont(run.font) : fallback.fontFamily;
+    // Genaue und Mindest-Zeilenabstände kennt der Editor nicht: es bleibt der Wert von Word, mit Hinweis
+    const exact = (para.lineRule ?? "auto") !== "auto";
+    if (exact) this.flags.add("layout");
     return {
+      indentLeft: para.indentLeft ?? 0,
+      indentRight: para.indentRight ?? 0,
+      firstLine: para.firstLine ?? 0,
+      spaceBefore: para.before ?? 0,
+      spaceAfter: para.after ?? 0,
+      lineSpacing: exact ? fallback.lineSpacing : para.line ?? 240,
       fontFamily: font,
       fontSize: run.size ? clampSize(run.size) : fallback.fontSize,
       bold: run.bold ?? false,
@@ -762,13 +790,20 @@ class Importer {
     const base = kind === "heading" ? this.styles[`h${level}` as "h1"] : this.styles.paragraph;
     // Bilder stehen in Word in Absätzen mit einfachem Zeilenabstand (der Export schreibt sie so); das ist keine Abweichung
     if (!(para.numId && para.numId !== "0") && !findDesc(p, "w:drawing")) {
-      // Der Editor setzt Abstände fest: Absatz 8 pt nach, Überschrift 0 pt nach, in Tabellen und Kopfzeilen 0 pt; Zeilenabstand 1,08 bzw. einfach
+      // Der Editor kennt Abstände, Einzüge und Zeilenabstand nur in den Formatvorlagen; in Tabellen und Kopfzeilen gilt kein
+      // Abstand und einfacher Zeilenabstand. Weicht der Absatz davon ab, gibt es einen Hinweis.
       const tight = mode !== "body";
-      const afterWant = kind === "heading" || tight ? 0 : 160;
-      const lineWant = tight ? 240 : 259;
-      const ind = el(pPr, "w:ind");
-      const indented = ind && ["w:left", "w:right", "w:start", "w:end", "w:firstLine", "w:hanging"].some((k) => ind.attrs[k] !== undefined && Number(ind.attrs[k]) !== 0);
-      if ((para.after ?? 0) !== afterWant || (para.line ?? 240) !== lineWant || (para.lineRule ?? "auto") !== "auto" || indented) this.flags.add("layout");
+      const want = { before: tight ? 0 : base.spaceBefore, after: tight ? 0 : base.spaceAfter, line: tight ? 240 : base.lineSpacing };
+      if (
+        (para.before ?? 0) !== want.before ||
+        (para.after ?? 0) !== want.after ||
+        (para.line ?? 240) !== want.line ||
+        (para.lineRule ?? "auto") !== "auto" ||
+        (para.indentLeft ?? 0) !== (mode === "part" ? 0 : base.indentLeft) ||
+        (para.indentRight ?? 0) !== (mode === "part" ? 0 : base.indentRight) ||
+        (para.firstLine ?? 0) !== (mode === "part" ? 0 : base.firstLine)
+      )
+        this.flags.add("layout");
     }
     const paraRun = merge(this.docRun, this.chainRun(styleId));
     const insideToc = this.fields.some((f) => f.kind === "toc");

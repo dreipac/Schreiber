@@ -3,7 +3,7 @@ import { DEFAULT_FONT, DEFAULT_SIZE_PT, MAX_SIZE_PT, MIN_SIZE_PT, clampSize, fin
 
 /**
  * Die Formatvorlagen des Dokuments: Standard ("Normal") und Überschrift 1 bis 3. Jede legt Schrift, Größe, Auszeichnung
- * und Farbe fest. Die Werte sind zunächst die von Word; man kann sie ändern (Rechtsklick auf die Vorlage), und sie gelten
+ * und Farbe fest, dazu den Absatz: Einzüge, Abstand vor und nach und Zeilenabstand. Die Werte sind zunächst die von Word; man kann sie ändern (Rechtsklick auf die Vorlage), und sie gelten
  * dann für alle Absätze dieser Art, die nicht selbst anders formatiert sind (wie in Word).
  *
  * Im Editor wirken sie über CSS-Variablen an der Fläche (`styleCssVars`, editor.css), im Export als Vorlagen der .docx.
@@ -29,22 +29,52 @@ export interface StyleDef {
   underline: boolean;
   /** Sechs Hex-Ziffern ohne #; null: automatisch (Textfarbe des Papiers, in Word "Automatisch") */
   color: string | null;
+  /** Einzug links und rechts in Twips (1/20 pt; 567 = 1 cm) */
+  indentLeft: number;
+  indentRight: number;
+  /** Einzug der ersten Zeile in Twips: größer als 0 rückt sie ein, kleiner als 0 steht sie links vom Rest ("hängend") */
+  firstLine: number;
+  /** Abstand vor und nach dem Absatz in Twips */
+  spaceBefore: number;
+  spaceAfter: number;
+  /** Zeilenabstand wie in Word (w:line, Vielfaches von 1/240 der Zeilenhöhe; 240 = einfach, 259 = 1,08) */
+  lineSpacing: number;
 }
 
 export type DocStyles = Record<StyleId, StyleDef>;
 
-const base = { fontFamily: DEFAULT_FONT, bold: false, italic: false, underline: false };
+/** Zeilenabstand 1,08 (Word: "Mehrfach 1,08" = 259/240) */
+export const LINE_108 = 259;
 
-/** Die Vorlagen von Word (Office-Design): Normal und Überschrift 1 bis 3 */
+const base = { fontFamily: DEFAULT_FONT, bold: false, italic: false, underline: false, indentLeft: 0, indentRight: 0, firstLine: 0, lineSpacing: LINE_108 };
+
+/** Die Vorlagen von Word (Office-Design): Normal (8 pt nach dem Absatz) und Überschrift 1 bis 3 (12, 2 und 2 pt davor) */
 export const DEFAULT_STYLES: DocStyles = {
-  paragraph: { ...base, fontSize: DEFAULT_SIZE_PT, color: null },
-  h1: { ...base, fontSize: 16, color: "2F5496" },
-  h2: { ...base, fontSize: 13, color: "2F5496" },
-  h3: { ...base, fontSize: 12, color: "1F3763" },
+  paragraph: { ...base, fontSize: DEFAULT_SIZE_PT, color: null, spaceBefore: 0, spaceAfter: 160 },
+  h1: { ...base, fontSize: 16, color: "2F5496", spaceBefore: 240, spaceAfter: 0 },
+  h2: { ...base, fontSize: 13, color: "2F5496", spaceBefore: 40, spaceAfter: 0 },
+  h3: { ...base, fontSize: 12, color: "1F3763", spaceBefore: 40, spaceAfter: 0 },
 };
 
+/** Grenzen der Absatzwerte (Twips); Word erlaubt Einzüge bis 22 Zoll und Abstände bis 1584 pt */
+export const MAX_INDENT_TWIPS = 31680;
+export const MAX_SPACE_TWIPS = 31680;
+export const MIN_LINE_SPACING = 12;
+export const MAX_LINE_SPACING = 1584;
+
 export const sameStyle = (a: StyleDef, b: StyleDef) =>
-  a.fontFamily === b.fontFamily && a.fontSize === b.fontSize && a.bold === b.bold && a.italic === b.italic && a.underline === b.underline && a.color === b.color;
+  a.fontFamily === b.fontFamily &&
+  a.fontSize === b.fontSize &&
+  a.bold === b.bold &&
+  a.italic === b.italic &&
+  a.underline === b.underline &&
+  a.color === b.color &&
+  a.indentLeft === b.indentLeft &&
+  a.indentRight === b.indentRight &&
+  a.firstLine === b.firstLine &&
+  a.spaceBefore === b.spaceBefore &&
+  a.spaceAfter === b.spaceAfter &&
+  a.lineSpacing === b.lineSpacing;
 
 export const sameStyles = (a: DocStyles, b: DocStyles) => STYLE_IDS.every((id) => sameStyle(a[id], b[id]));
 
@@ -82,7 +112,19 @@ export function checkStyles(raw: unknown): DocStyles {
     };
     const color = s.color === undefined ? def.color : s.color;
     if (color !== null && !(typeof color === "string" && /^[0-9A-Fa-f]{6}$/.test(color))) throw bad();
+    /** Eine ganze Zahl in Twips in den Grenzen; fehlt sie, gilt der Wert von Word */
+    const twips = (key: keyof StyleDef, min: number, max: number): number => {
+      const v = s[key] ?? def[key];
+      if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max) throw bad();
+      return Math.round(v);
+    };
     out[id] = {
+      indentLeft: twips("indentLeft", -MAX_INDENT_TWIPS, MAX_INDENT_TWIPS),
+      indentRight: twips("indentRight", -MAX_INDENT_TWIPS, MAX_INDENT_TWIPS),
+      firstLine: twips("firstLine", -MAX_INDENT_TWIPS, MAX_INDENT_TWIPS),
+      spaceBefore: twips("spaceBefore", 0, MAX_SPACE_TWIPS),
+      spaceAfter: twips("spaceAfter", 0, MAX_SPACE_TWIPS),
+      lineSpacing: twips("lineSpacing", MIN_LINE_SPACING, MAX_LINE_SPACING),
       fontFamily: findFont(family)!.name,
       fontSize: clampSize(size),
       bold: flag("bold"),
@@ -98,7 +140,8 @@ export function checkStyles(raw: unknown): DocStyles {
 const SHORT: Record<StyleId, string> = { paragraph: "p", h1: "h1", h2: "h2", h3: "h3" };
 
 /**
- * CSS-Variablen für die Fläche: Schrift, Größe, Zeilenhöhe (`lhf`, siehe fonts.ts), Auszeichnung und Farbe jeder Vorlage.
+ * CSS-Variablen für die Fläche: Schrift, Größe, Zeilenhöhe (`lhf`, siehe fonts.ts), Auszeichnung und Farbe jeder Vorlage
+ * sowie Einzüge, Abstände und Zeilenabstand (`lm`).
  * editor.css liest sie bei den Absätzen und Überschriften.
  */
 export function styleCssVars(styles: DocStyles): CSSProperties {
@@ -115,6 +158,13 @@ export function styleCssVars(styles: DocStyles): CSSProperties {
     vars[`${k}-italic`] = s.italic ? "italic" : "normal";
     vars[`${k}-deco`] = s.underline ? "underline" : "none";
     vars[`${k}-color`] = s.color ? `#${s.color}` : "var(--paper-text)";
+    // Absatz: Twips sind 1/20 pt
+    vars[`${k}-ind-left`] = `${s.indentLeft / 20}pt`;
+    vars[`${k}-ind-right`] = `${s.indentRight / 20}pt`;
+    vars[`${k}-first`] = `${s.firstLine / 20}pt`;
+    vars[`${k}-before`] = `${s.spaceBefore / 20}pt`;
+    vars[`${k}-after`] = `${s.spaceAfter / 20}pt`;
+    vars[`${k}-lm`] = String(s.lineSpacing / 240);
   }
   return vars as CSSProperties;
 }

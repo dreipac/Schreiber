@@ -1,5 +1,7 @@
-.sd-card {
-  width: min(520px, 100%);
+.confirm-card.sd-card {
+  width: min(560px, 100%);
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
 }
 
 .sd-row {
@@ -70,4 +72,90 @@
 
 .sd-spacer {
   flex: 1;
+}
+
+/* Der Bereich "Absatz": Beschriftung und Feld je Zelle, zwei Paare pro Zeile */
+.sd-section {
+  margin: 0.4rem 0 0.55rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.sd-grid {
+  display: grid;
+  grid-template-columns: 6.2rem minmax(0, 1fr) 6.2rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.55rem 0.6rem;
+  margin-bottom: 0.75rem;
+}
+
+.sd-grid .sd-label {
+  width: auto;
+}
+
+.sd-special,
+.sd-line {
+  width: 100%;
+}
+
+.unit-box {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  height: 28px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-sidebar);
+  transition: border-color 0.15s;
+}
+
+.unit-box:hover,
+.unit-box:focus-within {
+  border-color: var(--border-strong-hover);
+}
+
+.unit-box.disabled {
+  opacity: 0.5;
+}
+
+.unit-input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  padding: 0.3rem 0 0.3rem 0.5rem;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.85rem;
+  text-align: right;
+}
+
+.unit-suffix {
+  padding: 0 0.5rem 0 0.3rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+/* Die Vorschau: mehrere Zeilen, deshalb Umbruch erlaubt */
+.sd-paper {
+  display: block;
+  white-space: normal;
+  min-height: 0;
+  padding: 0.5rem 0.9rem;
+}
+
+.sd-paper p {
+  margin: 0;
+}
+
+.sd-ghost {
+  font-family: var(--st-p-family, "Calibri", sans-serif);
+  font-size: 8pt;
+  line-height: 1.25;
+  color: #9a9a9a;
 }

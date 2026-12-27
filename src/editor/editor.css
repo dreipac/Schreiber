@@ -86,8 +86,8 @@
   --lhf: var(--st-p-lhf, 1.2207);
   /* Wie weit Leerzeichen im Blocksatz zusammenrücken dürfen (in em, siehe SPACE_SHRINK in fonts.ts); Calibri */
   --shrink: var(--st-p-shrink, 0.0452);
-  /* Word speichert "1,08-fach" als 259/240 */
-  --lm: calc(259 / 240);
+  /* Zeilenabstand der Vorlage Standard (Word speichert "1,08-fach" als 259/240); Listen und Verzeichnis erben ihn */
+  --lm: var(--st-p-lm, calc(259 / 240));
 
   position: relative;
   /* So hoch, dass alle Seiten Platz haben, auch die letzte ganz */
@@ -150,7 +150,10 @@
 }
 
 .doc p {
-  padding: 0 0 8pt;
+  padding: var(--st-p-before) 0 var(--st-p-after);
+  margin-left: var(--st-p-ind-left);
+  margin-right: var(--st-p-ind-right);
+  text-indent: var(--st-p-first);
   font-family: var(--st-p-family);
   font-size: var(--st-p-size);
   font-weight: var(--st-p-weight);
@@ -159,6 +162,7 @@
   color: var(--st-p-color);
   --lhf: var(--st-p-lhf);
   --shrink: var(--st-p-shrink);
+  --lm: var(--st-p-lm);
   line-height: calc(var(--lhf) * var(--lm));
 }
 
@@ -169,7 +173,11 @@
 }
 
 .doc h1 {
-  padding: 12pt 0 0;
+  padding: var(--st-h1-before) 0 var(--st-h1-after);
+  margin-left: var(--st-h1-ind-left);
+  margin-right: var(--st-h1-ind-right);
+  text-indent: var(--st-h1-first);
+  --lm: var(--st-h1-lm);
   font-family: var(--st-h1-family);
   font-size: var(--st-h1-size);
   font-weight: var(--st-h1-weight);
@@ -181,7 +189,11 @@
 }
 
 .doc h2 {
-  padding: 2pt 0 0;
+  padding: var(--st-h2-before) 0 var(--st-h2-after);
+  margin-left: var(--st-h2-ind-left);
+  margin-right: var(--st-h2-ind-right);
+  text-indent: var(--st-h2-first);
+  --lm: var(--st-h2-lm);
   font-family: var(--st-h2-family);
   font-size: var(--st-h2-size);
   font-weight: var(--st-h2-weight);
@@ -193,7 +205,11 @@
 }
 
 .doc h3 {
-  padding: 2pt 0 0;
+  padding: var(--st-h3-before) 0 var(--st-h3-after);
+  margin-left: var(--st-h3-ind-left);
+  margin-right: var(--st-h3-ind-right);
+  text-indent: var(--st-h3-first);
+  --lm: var(--st-h3-lm);
   font-family: var(--st-h3-family);
   font-size: var(--st-h3-size);
   font-weight: var(--st-h3-weight);
@@ -204,20 +220,108 @@
   --shrink: var(--st-h3-shrink);
 }
 
-/* Der Abstand vor Überschriften fällt mit dem Abstand nach dem Block davor zusammen: Standardabsatz, Liste und Bild haben
- * 8 pt, ein Eintrag im Inhaltsverzeichnis 5 pt. Vor Überschrift 1 (12 pt) bleiben also 4 pt bzw. 7 pt, vor Überschrift 2 und 3
- * (2 pt) nichts. Nach einer Tabelle oder Überschrift gilt der volle Abstand. */
-.doc > :is(p, ul, ol, .img-block) + h1,
+/* Zwischen zwei Blöcken gilt der größere der beiden Abstände, nicht ihre Summe (Abstand nach dem oberen, Abstand vor dem
+ * unteren). Der Abstand nach steht unten am oberen Block; der untere bekommt nur den Rest seines Abstands davor. Standardabsatz,
+ * Liste und Bild haben den Abstand nach der Vorlage Standard, ein Eintrag im Inhaltsverzeichnis 5 pt. Nach einer Tabelle gilt
+ * der volle Abstand. */
+.doc > :is(p, ul, ol, .img-block) + p {
+  padding-top: max(0pt, calc(var(--st-p-before) - var(--st-p-after)));
+}
+
+.doc > :is(p, ul, ol, .img-block) + h1 {
+  padding-top: max(0pt, calc(var(--st-h1-before) - var(--st-p-after)));
+}
+
+.doc > :is(p, ul, ol, .img-block) + h2 {
+  padding-top: max(0pt, calc(var(--st-h2-before) - var(--st-p-after)));
+}
+
+.doc > :is(p, ul, ol, .img-block) + h3 {
+  padding-top: max(0pt, calc(var(--st-h3-before) - var(--st-p-after)));
+}
+
 .doc > :is(p, ul, ol, .img-block) + .toc > .toc-title {
-  padding-top: 4pt;
+  padding-top: max(0pt, calc(var(--st-h1-before) - var(--st-p-after)));
+}
+
+.doc > h1 + p {
+  padding-top: max(0pt, calc(var(--st-p-before) - var(--st-h1-after)));
+}
+
+.doc > h1 + h1 {
+  padding-top: max(0pt, calc(var(--st-h1-before) - var(--st-h1-after)));
+}
+
+.doc > h1 + h2 {
+  padding-top: max(0pt, calc(var(--st-h2-before) - var(--st-h1-after)));
+}
+
+.doc > h1 + h3 {
+  padding-top: max(0pt, calc(var(--st-h3-before) - var(--st-h1-after)));
+}
+
+.doc > h1 + .toc > .toc-title {
+  padding-top: max(0pt, calc(var(--st-h1-before) - var(--st-h1-after)));
+}
+
+.doc > h2 + p {
+  padding-top: max(0pt, calc(var(--st-p-before) - var(--st-h2-after)));
+}
+
+.doc > h2 + h1 {
+  padding-top: max(0pt, calc(var(--st-h1-before) - var(--st-h2-after)));
+}
+
+.doc > h2 + h2 {
+  padding-top: max(0pt, calc(var(--st-h2-before) - var(--st-h2-after)));
+}
+
+.doc > h2 + h3 {
+  padding-top: max(0pt, calc(var(--st-h3-before) - var(--st-h2-after)));
+}
+
+.doc > h2 + .toc > .toc-title {
+  padding-top: max(0pt, calc(var(--st-h1-before) - var(--st-h2-after)));
+}
+
+.doc > h3 + p {
+  padding-top: max(0pt, calc(var(--st-p-before) - var(--st-h3-after)));
+}
+
+.doc > h3 + h1 {
+  padding-top: max(0pt, calc(var(--st-h1-before) - var(--st-h3-after)));
+}
+
+.doc > h3 + h2 {
+  padding-top: max(0pt, calc(var(--st-h2-before) - var(--st-h3-after)));
+}
+
+.doc > h3 + h3 {
+  padding-top: max(0pt, calc(var(--st-h3-before) - var(--st-h3-after)));
+}
+
+.doc > h3 + .toc > .toc-title {
+  padding-top: max(0pt, calc(var(--st-h1-before) - var(--st-h3-after)));
+}
+
+.doc > .toc + p {
+  padding-top: max(0pt, calc(var(--st-p-before) - 5pt));
 }
 
 .doc > .toc + h1 {
-  padding-top: 7pt;
+  padding-top: max(0pt, calc(var(--st-h1-before) - 5pt));
 }
 
-.doc > :is(p, ul, ol, .img-block, .toc) + :is(h2, h3) {
-  padding-top: 0;
+.doc > .toc + h2 {
+  padding-top: max(0pt, calc(var(--st-h2-before) - 5pt));
+}
+
+.doc > .toc + h3 {
+  padding-top: max(0pt, calc(var(--st-h3-before) - 5pt));
+}
+
+.doc > .toc + .toc > .toc-title {
+  padding-top: max(0pt, calc(var(--st-h1-before) - 5pt));
 }
 
 .doc strong {
@@ -237,7 +341,7 @@
 
 .doc > ul,
 .doc > ol {
-  padding-bottom: 8pt;
+  padding-bottom: var(--st-p-after);
 }
 
 .doc li {
@@ -248,6 +352,9 @@
 
 .doc li > p {
   padding: 0;
+  margin-left: 0;
+  margin-right: 0;
+  text-indent: 0;
 }
 
 .doc li::before {
@@ -365,6 +472,7 @@
 .doc td > p,
 .doc td li > p {
   padding: 0;
+  --lm: 1;
 }
 
 .doc td > ul,
@@ -421,7 +529,9 @@
 .doc .img-block {
   display: flex;
   justify-content: flex-start;
-  padding: 0 0 8pt;
+  margin-left: var(--st-p-ind-left);
+  margin-right: var(--st-p-ind-right);
+  padding: 0 0 var(--st-p-after);
   line-height: 0;
 }
 
@@ -572,6 +682,10 @@
 
 .doc.hf-text p {
   padding: 0;
+  margin-left: 0;
+  margin-right: 0;
+  text-indent: 0;
+  --lm: 1;
 }
 
 .hf-text .hf-field {
@@ -597,7 +711,11 @@
 }
 
 .doc p.toc-title {
-  padding: 12pt 0 0;
+  padding: var(--st-h1-before) 0 var(--st-h1-after);
+  margin-left: var(--st-h1-ind-left);
+  margin-right: var(--st-h1-ind-right);
+  text-indent: var(--st-h1-first);
+  --lm: var(--st-h1-lm);
   font-family: var(--st-h1-family);
   font-size: var(--st-h1-size);
   font-weight: var(--st-h1-weight);

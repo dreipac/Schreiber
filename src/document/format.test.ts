@@ -30,7 +30,7 @@ describe("Dateiformat", () => {
   });
 
   it("schreibt und liest geänderte Formatvorlagen; Dateien ohne sie haben die von Word", () => {
-    const styles = { ...DEFAULT_STYLES, h1: { fontFamily: "Arial", fontSize: 20, bold: true, italic: false, underline: false, color: "C00000" } };
+    const styles = { ...DEFAULT_STYLES, h1: { ...DEFAULT_STYLES.h1, fontFamily: "Arial", fontSize: 20, bold: true, italic: false, underline: false, color: "C00000", indentLeft: 567, firstLine: -283, spaceBefore: 120, spaceAfter: 60, lineSpacing: 276 } };
     expect(parseDocument(serializeDocument({ content: doc, page: DEFAULT_PAGE_SETUP, headerFooter: EMPTY_HEADER_FOOTER, styles })).styles).toEqual(styles);
     const old = JSON.stringify({ format: "schreiber", version: 1, page: DEFAULT_PAGE_SETUP, content: doc });
     expect(parseDocument(old).styles).toEqual(DEFAULT_STYLES);
