@@ -956,3 +956,88 @@
   flex: none;
   margin-right: 0.6em;
 }
+
+/* ---------- Tabelle verschieben (TableHandle.tsx) ----------
+ * Griff, Umriss und Linie liegen über dem Fenster (feste Koordinaten), so stimmen sie bei jedem Zoom. */
+.table-handle {
+  position: fixed;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid #b9b9b3;
+  border-radius: 6px;
+  background-color: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+  color: #55554f;
+  cursor: grab;
+  touch-action: none;
+}
+
+.table-handle:hover,
+.table-handle.dragging {
+  border-color: #1d1d1b;
+  color: #1d1d1b;
+}
+
+body.table-moving,
+body.table-moving * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+/* Die Tabelle, die gerade verschoben wird, bleibt abgeblendet an ihrem Platz */
+.doc .tableWrapper.table-source {
+  opacity: 0.35;
+}
+
+.table-drop {
+  position: fixed;
+  inset: 0;
+  z-index: 39;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.table-drop-ghost {
+  position: absolute;
+  border: 1px dashed #55554f;
+  border-radius: 4px;
+  background-color: rgba(29, 29, 27, 0.06);
+}
+
+.table-drop-room {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-top: 1px dashed rgba(29, 29, 27, 0.4);
+  background-color: rgba(29, 29, 27, 0.05);
+  color: #55554f;
+  font-size: 0.78rem;
+}
+
+.table-drop-line {
+  position: absolute;
+  height: 2px;
+  margin-top: -1px;
+  border-radius: 1px;
+  background-color: #1d1d1b;
+}
+
+/* Um wie viele Zeilen die Tabelle wandert: an der Linie, rechts daneben */
+.table-drop-count {
+  position: absolute;
+  top: -11px;
+  left: calc(100% + 8px);
+  height: 22px;
+  padding: 0 0.55rem;
+  border-radius: 999px;
+  background-color: #1d1d1b;
+  color: #ffffff;
+  font-size: 0.78rem;
+  line-height: 22px;
+  white-space: nowrap;
+}

@@ -61,7 +61,8 @@ export function RibbonTextButton({ icon: Icon, label, disabled, onClick }: TextB
 }
 
 interface BigButtonProps {
-  icon: LucideIcon;
+  /** Ein Symbol von lucide oder ein eigenes mit denselben Eigenschaften */
+  icon: LucideIcon | ((props: { size?: number; strokeWidth?: number }) => ReactNode);
   label: string;
   shortcut?: string;
   disabled?: boolean;

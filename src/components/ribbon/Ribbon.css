@@ -365,6 +365,11 @@
   transition: background-color 0.08s, border-color 0.08s;
 }
 
+.tp-cell:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 .tp-cell.on {
   border-color: var(--ink);
   background-color: rgba(var(--wash), 0.16);

@@ -12,6 +12,7 @@ import { Shapes } from "./extensions/Shapes";
 import { DocImage } from "./extensions/Images";
 import { PageCount, PageNumber } from "./extensions/PageFields";
 import { DocTable, DocTableCell, DocTableRow } from "./extensions/Tables";
+import { TableTools } from "./table/TableTools";
 import { TableOfContents, TocEntry, TocTitle } from "./extensions/TableOfContents";
 import { CARET_SCROLL, pageGeometry, twipsToPx, type PageSetup } from "./page";
 import { DEFAULT_STYLES, type DocStyles } from "./styles";
@@ -65,6 +66,7 @@ export function useDocumentEditor({ setup, onPages, onError, getStyles }: Option
       DocTable,
       DocTableRow,
       DocTableCell,
+      TableTools.configure({ getContentWidth: () => twipsToPx(setupRef.current.width - setupRef.current.marginLeft - setupRef.current.marginRight) }),
       // Die Felder gehören in Kopf- und Fußzeile; im Schema des Textes stehen sie, damit deren Inhalt sich hier darstellen lässt
       PageNumber,
       PageCount,

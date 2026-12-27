@@ -3,6 +3,7 @@ import { EditorContent, type Editor } from "@tiptap/react";
 import { HeaderFooterLayer } from "./HeaderFooterLayer";
 import { PageRuler } from "./PageRuler";
 import { ShapeLayer } from "./ShapeLayer";
+import { TableHandle } from "./TableHandle";
 import type { HeaderFooter, HeaderFooterPart, Zone } from "./headerFooter";
 import { PAGE_GAP_PX, layoutScale, pageCssVars, stackHeight, twipsToPx, type PageSetup } from "./page";
 import { styleCssVars, type DocStyles } from "./styles";
@@ -84,6 +85,7 @@ export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, st
   return (
     <div className="workspace">
       <PageRuler editor={editor} setup={setup} styles={styles} zoom={zoom} editing={editing !== null} />
+      <TableHandle editor={editor} />
       <div className="zoom-box" style={{ width: twipsToPx(setup.width) * zoom, height: stackHeight(setup, pages) * zoom }}>
       <div className="zoom-scale" style={{ width: twipsToPx(setup.width), transform: zoom === 1 ? undefined : `scale(${zoom})` }}>
       <div ref={wrap} className={`pages-wrap${editing ? " hf-editing" : ""}`} style={{ ...pageCssVars(setup, pages), ...styleCssVars(styles) }} onDoubleClick={onDoubleClick} onMouseDownCapture={onMouseDownCapture}>
