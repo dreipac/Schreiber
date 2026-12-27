@@ -64,7 +64,7 @@ export function useHeaderFooterEditor({ editing, content, pages, onChange, onExi
     content: "<p></p>",
     editorProps: {
       ...CARET_SCROLL,
-      attributes: { class: "doc hf-text", lang: "de", spellcheck: "true" },
+      attributes: { class: "doc hf-text", lang: "de-CH", spellcheck: "true" },
       handleKeyDown: (_view, event) => {
         if (event.key === "Escape") {
           live.current.onExit();

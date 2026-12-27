@@ -357,3 +357,9 @@
   background-color: var(--bg-selected);
   color: var(--text);
 }
+
+.bs-setting code {
+  user-select: text;
+  white-space: nowrap;
+  color: var(--text);
+}

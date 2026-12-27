@@ -5,17 +5,31 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use gtk::prelude::{Cast, WidgetExt};
-use webkit2gtk::{PrintOperation, PrintOperationExt, PrintOperationResponse, WebContextExt, WebViewExt};
+use webkit2gtk::{
+    ContextMenuAction, ContextMenuExt, ContextMenuItemExt, PrintOperation, PrintOperationExt, PrintOperationResponse, WebContextExt, WebViewExt,
+};
 
 /// Sprachen der Rechtschreibprüfung; geprüft wird mit denen, für die ein Wörterbuch installiert ist
 const LANGUAGES: [&str; 2] = ["de_CH", "en_US"];
 
-pub fn enable_spell_checking(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+/// Richtet die WebView ein: Rechtschreibprüfung an, und im Rechtsklick-Menü nichts, was nur in einen Browser gehört
+pub fn set_up(window: &tauri::WebviewWindow) -> tauri::Result<()> {
     window.with_webview(|webview| {
-        if let Some(context) = webview.inner().context() {
+        let view = webview.inner();
+        if let Some(context) = view.context() {
             context.set_spell_checking_languages(&LANGUAGES);
             context.set_spell_checking_enabled(true);
         }
+        view.connect_context_menu(|_, menu, _, _| {
+            use ContextMenuAction::{GoBack, GoForward, Reload, Stop};
+            for item in menu.items() {
+                if matches!(item.stock_action(), GoBack | GoForward | Reload | Stop) {
+                    menu.remove(&item);
+                }
+            }
+            // Ein leeres Menü gar nicht erst zeigen
+            menu.n_items() == 0
+        });
     })
 }
 

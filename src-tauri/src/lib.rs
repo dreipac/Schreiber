@@ -184,7 +184,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {
-                desktop::enable_spell_checking(&window)?;
+                desktop::set_up(&window)?;
             }
             Ok(())
         })

@@ -95,7 +95,7 @@ export function useDocumentEditor({ setup, onPages, onError, getStyles }: Option
     autofocus: "start",
     editorProps: {
       ...CARET_SCROLL,
-      attributes: { class: "doc", lang: "de", spellcheck: "true" },
+      attributes: { class: "doc", lang: "de-CH", spellcheck: "true" },
     },
   });
 
