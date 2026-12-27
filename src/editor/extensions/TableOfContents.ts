@@ -1,6 +1,6 @@
 import { Node, mergeAttributes } from "@tiptap/core";
 import type { Node as PMNode, Schema } from "@tiptap/pm/model";
-import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { headingLabels } from "../numbering";
 import { DEFAULT_STYLES, type DocStyles } from "../styles";
@@ -49,6 +49,35 @@ export function collectHeadings(doc: PMNode, styles: DocStyles = DEFAULT_STYLES)
 export const TOC_TITLE = "Inhaltsverzeichnis";
 export const TOC_EMPTY = "Es wurden keine Einträge für das Inhaltsverzeichnis gefunden.";
 
+/** Was sich am Verzeichnis einstellen lässt (Reiter "Inhaltsverzeichnis"), wie in Words Dialog */
+export interface TocOptions {
+  /** Bis zu welcher Überschriftenebene: 1, 2 oder 3 */
+  levels: number;
+  /** Seitenzahlen anzeigen */
+  numbers: boolean;
+  /** Füllzeichen zwischen Text und Seitenzahl */
+  leader: TocLeader;
+}
+
+export type TocLeader = "dot" | "line" | "none";
+
+export const DEFAULT_TOC: TocOptions = { levels: 3, numbers: true, leader: "dot" };
+
+/** Die Einstellungen eines Blocks; unbekannte Werte fallen auf die Vorgabe zurück */
+export function tocOptions(attrs: Record<string, unknown> | null | undefined): TocOptions {
+  const levels = Number(attrs?.levels);
+  return {
+    levels: levels === 1 || levels === 2 ? levels : DEFAULT_TOC.levels,
+    numbers: attrs?.numbers !== false,
+    leader: attrs?.leader === "line" || attrs?.leader === "none" ? attrs.leader : DEFAULT_TOC.leader,
+  };
+}
+
+/** Die Überschriften, die in diesem Verzeichnis stehen (ihre Nummer `index` zählt weiter über alle) */
+function headingsIn(doc: PMNode, styles: DocStyles, levels: number): TocHeading[] {
+  return collectHeadings(doc, styles).filter((h) => h.level <= levels);
+}
+
 function findToc(doc: PMNode): { node: PMNode; pos: number } | null {
   let found: { node: PMNode; pos: number } | null = null;
   doc.descendants((node, pos) => {
@@ -73,11 +102,20 @@ function buildToc(schema: Schema, headings: TocHeading[], pages: (number | null 
   return tableOfContents.create(attrs, [tocTitle.create(null, schema.text(TOC_TITLE)), ...entries]);
 }
 
+interface Entry {
+  text: string;
+  level: number;
+  index: number;
+  page: number | null;
+  label: string | null;
+}
+
 /** Die Einträge (Text, Ebene) eines vorhandenen Blocks */
-function entriesOf(toc: PMNode): { text: string; level: number; page: number | null; label: string | null }[] {
-  const out: { text: string; level: number; page: number | null; label: string | null }[] = [];
+function entriesOf(toc: PMNode): Entry[] {
+  const out: Entry[] = [];
   toc.forEach((child) => {
-    if (child.type.name === "tocEntry") out.push({ text: child.textContent, level: child.attrs.level as number, page: (child.attrs.page as number | null) ?? null, label: (child.attrs.label as string | null) ?? null });
+    if (child.type.name === "tocEntry")
+      out.push({ text: child.textContent, level: child.attrs.level as number, index: child.attrs.index as number, page: (child.attrs.page as number | null) ?? null, label: (child.attrs.label as string | null) ?? null });
   });
   return out;
 }
@@ -87,17 +125,19 @@ const key = new PluginKey("tableOfContents");
 /** Meta einer Transaktion, die das Verzeichnis neu aufbauen lässt (z. B. nach geänderter Nummerierung der Überschriften) */
 const REFRESH = "tableOfContentsRefresh";
 
+/** Die Einstellungen des Verzeichnisses im Dokument (ohne Verzeichnis: die Vorgaben) */
+export const currentToc = (state: EditorState): TocOptions => tocOptions(findToc(state.doc)?.node.attrs);
+
 /** Trägt die Seitenzahlen der Überschriften (in Lesereihenfolge, ab 1) in die Einträge ein. Ändert nichts, wenn sie stimmen. */
 export function syncTocPages(view: EditorView, pages: number[]): void {
   const found = findToc(view.state.doc);
   if (!found) return;
   const tr = view.state.tr;
   let changed = false;
-  let i = 0;
   found.node.forEach((child, offset) => {
     if (child.type.name !== "tocEntry") return;
     const level = child.attrs.level as number;
-    const page = level === 0 ? null : (pages[i++] ?? null);
+    const page = level === 0 ? null : (pages[child.attrs.index as number] ?? null);
     if (page !== (child.attrs.page ?? null)) {
       tr.setNodeMarkup(found.pos + 1 + offset, undefined, { ...child.attrs, page });
       changed = true;
@@ -115,6 +155,8 @@ declare module "@tiptap/core" {
       removeTableOfContents: () => ReturnType;
       /** Baut die Einträge neu auf (nach einer geänderten Nummerierung der Überschriften) */
       refreshTableOfContents: () => ReturnType;
+      /** Ändert Ebenen, Seitenzahlen oder Füllzeichen; das Verzeichnis bleibt markiert */
+      setTocOptions: (options: Partial<TocOptions>) => ReturnType;
     };
   }
 }
@@ -203,7 +245,12 @@ export const TableOfContents = Node.create<{ getStyles: () => DocStyles }>({
   draggable: false,
   addAttributes() {
     // "Seitenumbruch davor" (aus einer Word-Datei, in der der Titel des Verzeichnisses auf einer neuen Seite beginnt)
-    return { pageBreakBefore: { default: false, rendered: false } };
+    return {
+      pageBreakBefore: { default: false, rendered: false },
+      levels: { default: DEFAULT_TOC.levels, renderHTML: (a) => ({ "data-levels": String(a.levels) }) },
+      numbers: { default: DEFAULT_TOC.numbers, renderHTML: (a) => ({ "data-numbers": String(a.numbers !== false) }) },
+      leader: { default: DEFAULT_TOC.leader, renderHTML: (a) => ({ "data-leader": String(a.leader) }) },
+    };
   },
   parseHTML: () => [{ tag: "div.toc" }],
   renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { class: "toc", contenteditable: "false" }), 0],
@@ -214,7 +261,7 @@ export const TableOfContents = Node.create<{ getStyles: () => DocStyles }>({
         () =>
         ({ state, tr, dispatch }) => {
           if (hasToc(state)) return false;
-          const node = buildToc(state.schema, collectHeadings(state.doc, this.options.getStyles()), []);
+          const node = buildToc(state.schema, headingsIn(state.doc, this.options.getStyles(), DEFAULT_TOC.levels), []);
           const { $from } = state.selection;
           let from = $from.pos;
           let to = $from.pos;
@@ -231,6 +278,21 @@ export const TableOfContents = Node.create<{ getStyles: () => DocStyles }>({
         () =>
         ({ tr, dispatch }) => {
           dispatch?.(tr.setMeta(REFRESH, true).setMeta("addToHistory", false));
+          return true;
+        },
+      setTocOptions:
+        (change) =>
+        ({ state, tr, dispatch }) => {
+          const found = findToc(state.doc);
+          if (!found) return false;
+          const attrs = { ...found.node.attrs, ...tocOptions({ ...found.node.attrs, ...change }) };
+          const headings = headingsIn(state.doc, this.options.getStyles(), attrs.levels);
+          // Seitenzahlen, die schon bekannt sind, bleiben; die übrigen trägt die Umbruchrechnung nach
+          const known = new Map(entriesOf(found.node).map((e) => [e.index, e.page]));
+          const next = buildToc(state.schema, headings, headings.map((h) => known.get(h.index)), attrs);
+          tr.replaceWith(found.pos, found.pos + found.node.nodeSize, next);
+          tr.setSelection(NodeSelection.create(tr.doc, found.pos));
+          dispatch?.(tr);
           return true;
         },
       removeTableOfContents:
@@ -254,16 +316,20 @@ export const TableOfContents = Node.create<{ getStyles: () => DocStyles }>({
           if (!transactions.some((t) => t.docChanged || t.getMeta(REFRESH)) || transactions.every((t) => t.getMeta(key))) return null;
           const found = findToc(state.doc);
           if (!found) return null;
-          const headings = collectHeadings(state.doc, options.getStyles());
+          const headings = headingsIn(state.doc, options.getStyles(), tocOptions(found.node.attrs).levels);
           const current = entriesOf(found.node);
           const same = headings.length
-            ? headings.length === current.length && headings.every((h, i) => h.text === current[i].text && h.level === current[i].level && h.label === current[i].label)
+            ? headings.length === current.length &&
+              headings.every((h, i) => h.text === current[i].text && h.level === current[i].level && h.label === current[i].label && h.index === current[i].index)
             : current.length === 1 && current[0].level === 0;
           if (same) return null;
           // Seitenzahlen bleiben, solange es dieselbe Zahl an Einträgen ist; die Umbruchrechnung gleicht sie danach ab
           const pages = current.map((c) => c.page);
           const next = buildToc(state.schema, headings, headings.length === current.length ? pages : [], found.node.attrs);
-          return state.tr.replaceWith(found.pos, found.pos + found.node.nodeSize, next).setMeta("addToHistory", false).setMeta(key, true);
+          const rebuilt = state.tr.replaceWith(found.pos, found.pos + found.node.nodeSize, next);
+          // War das Verzeichnis markiert, bleibt es das (sonst verschwände sein Reiter beim Aktualisieren)
+          if (state.selection instanceof NodeSelection && state.selection.from === found.pos) rebuilt.setSelection(NodeSelection.create(rebuilt.doc, found.pos));
+          return rebuilt.setMeta("addToHistory", false).setMeta(key, true);
         },
         props: {
           // Strg+Klick (in Word ebenso) springt zur Überschrift

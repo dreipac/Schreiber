@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/react";
 import { DocumentFormatError } from "../document/format";
-import { TOC_EMPTY, TOC_TITLE } from "../editor/extensions/TableOfContents";
+import { DEFAULT_TOC, TOC_EMPTY, TOC_TITLE, type TocLeader, type TocOptions } from "../editor/extensions/TableOfContents";
 import { PARA_KEYS, cleanPara, type ParaFormat } from "../editor/extensions/ParagraphFormat";
 import type { Shape } from "../editor/shapes";
 import { AUTO_COLOR } from "../editor/colors";
@@ -99,6 +99,23 @@ function merge<T extends object>(base: T, over: T): T {
   const out = { ...base };
   for (const [k, v] of Object.entries(over)) if (v !== undefined) (out as Record<string, unknown>)[k] = v;
   return out;
+}
+
+/** Das Füllzeichen eines Eintrags im Verzeichnis: das des rechten Tabulators. Ohne einen sagt der Absatz nichts. */
+function leaderOf(pPr: XmlElement | undefined): TocLeader | null {
+  const tab = els(el(pPr, "w:tabs"), "w:tab").find((t) => t.attrs["w:val"] === "right" || t.attrs["w:val"] === "end");
+  if (!tab) return null;
+  const leader = tab.attrs["w:leader"] ?? "none";
+  return leader === "none" ? "none" : leader === "underscore" || leader === "hyphen" ? "line" : "dot";
+}
+
+/** Ebenen (`\o "1-2"`) und Seitenzahlen (`\n`) aus der Feldanweisung des Verzeichnisses */
+function tocFrom(instr: string, leader: TocLeader | null): TocOptions {
+  const upper = Number(/\\o\s+"?\s*\d\s*-\s*(\d)/.exec(instr)?.[1] ?? DEFAULT_TOC.levels);
+  const levels = Math.min(3, Math.max(1, upper));
+  const without = /\\n(?:\s+"?\s*(\d)\s*-\s*(\d))?/.exec(instr);
+  const numbers = !without || (without[1] !== undefined && (Number(without[1]) > 1 || Number(without[2]) < levels));
+  return { levels, numbers, leader: leader ?? DEFAULT_TOC.leader };
 }
 
 /** `<w:b/>` heißt an, `w:val` 0, false oder off heißt aus */
@@ -453,6 +470,9 @@ class Importer {
   private counters = new Map<string, number>();
   private fields: FieldState[] = [];
   private tocStarted = false;
+  /** Die Feldanweisung des Verzeichnisses und das Füllzeichen seiner ersten Einträge */
+  private tocInstr = "";
+  private tocLeader: TocLeader | null = null;
   private tocTitle: string | null = null;
   private tocEmitted = false;
 
@@ -787,6 +807,9 @@ class Importer {
 
   /** Ein Inhaltsverzeichnis aus den Überschriften des Textes */
   fillToc(content: JSONContent[]): void {
+    const options = tocFrom(this.tocInstr, this.tocLeader);
+    // Nur was von der Vorgabe abweicht, steht am Block
+    const changed = Object.fromEntries(Object.entries(options).filter(([k, v]) => v !== DEFAULT_TOC[k as keyof TocOptions]));
     const headings: { level: number; text: string }[] = [];
     for (const b of content) {
       if (b.type !== "heading") continue;
@@ -795,10 +818,13 @@ class Importer {
     }
     for (const b of content) {
       if (b.type !== "tableOfContents") continue;
+      if (Object.keys(changed).length) b.attrs = { ...b.attrs, ...changed };
+      // `index` zählt über alle Überschriften, auch die, deren Ebene das Verzeichnis nicht zeigt
+      const shown = headings.map((h, i) => ({ ...h, index: i })).filter((h) => h.level <= options.levels);
       b.content = [
         { type: "tocTitle", content: [{ type: "text", text: this.tocTitle ?? TOC_TITLE }] },
-        ...(headings.length
-          ? headings.map((h, i) => ({ type: "tocEntry", attrs: { level: h.level, page: null, index: i }, content: [{ type: "text", text: h.text }] }))
+        ...(shown.length
+          ? shown.map((h) => ({ type: "tocEntry", attrs: { level: h.level, page: null, index: h.index }, content: [{ type: "text", text: h.text }] }))
           : [{ type: "tocEntry", attrs: { level: 0, page: null, index: 0 }, content: [{ type: "text", text: TOC_EMPTY }] }]),
       ];
     }
@@ -972,6 +998,7 @@ class Importer {
     }
 
     if (sectionBreak && mode === "body") this.breakPending = true;
+    if ((insideToc || this.tocStarted) && this.tocLeader === null) this.tocLeader = leaderOf(pPr);
     return { blocks: walk.blocks, list, dropped: insideToc || this.tocStarted, tocStarted: this.tocStarted, tocHeading };
   }
 
@@ -1097,7 +1124,10 @@ class Importer {
           break;
         case "w:fldSimple": {
           const kind = this.classify(c.attrs["w:instr"] ?? "");
-          if (kind === "toc") this.tocStarted = true;
+          if (kind === "toc") {
+            this.tocStarted = true;
+            this.tocInstr = c.attrs["w:instr"] ?? "";
+          }
           if (kind === "page" || kind === "pages") {
             if (this.visible) this.fieldNode(kind, c, w);
           } else if (kind === "other") this.inlineChildren(c.children, w, attrs);
@@ -1182,7 +1212,10 @@ class Importer {
           if (top && top.phase === "instr") {
             top.instr += textOf(c);
             top.kind = this.classify(top.instr);
-            if (top.kind === "toc") this.tocStarted = true;
+            if (top.kind === "toc") {
+              this.tocStarted = true;
+              this.tocInstr = top.instr;
+            }
             if (/^\s*HYPERLINK/i.test(top.instr)) this.flags.add("links");
           }
           break;

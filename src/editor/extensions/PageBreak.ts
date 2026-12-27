@@ -1,5 +1,8 @@
 import { Extension } from "@tiptap/core";
 
+/** Meta der Transaktion eines eingefügten Umbruchs: Sobald neu umbrochen ist, rollt die Ansicht zur neuen Seite */
+export const REVEAL_PAGE = "revealPage";
+
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     pageBreak: {
@@ -50,7 +53,7 @@ export const PageBreak = Extension.create({
               const pos = tr.selection.$from.before(1);
               const node = tr.doc.nodeAt(pos);
               if (!node) return false;
-              tr.setNodeMarkup(pos, undefined, { ...node.attrs, pageBreakBefore: true });
+              tr.setNodeMarkup(pos, undefined, { ...node.attrs, pageBreakBefore: true }).setMeta(REVEAL_PAGE, true);
               return true;
             })
             .run();

@@ -30,6 +30,11 @@
   color: var(--text);
 }
 
+.seg button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .seg-label {
   align-self: center;
   padding: 0 0.4rem 0 0.55rem;

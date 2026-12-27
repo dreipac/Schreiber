@@ -12,10 +12,10 @@ import { ParagraphFormat } from "../editor/extensions/ParagraphFormat";
 import { Shapes } from "../editor/extensions/Shapes";
 import { ParagraphMark } from "../editor/extensions/ParagraphMark";
 import { DocTable, DocTableCell, DocTableRow } from "../editor/extensions/Tables";
-import { TableOfContents, TocEntry, TocTitle } from "../editor/extensions/TableOfContents";
+import { TableOfContents, TocEntry, TocTitle, tocOptions } from "../editor/extensions/TableOfContents";
 import { TextFormat } from "../editor/extensions/TextFormat";
 import { zones, type HeaderFooter } from "../editor/headerFooter";
-import type { PageSetup } from "../editor/page";
+import { DEFAULT_PAGE_SETUP, type PageSetup } from "../editor/page";
 import { DEFAULT_STYLES, type DocStyles } from "../editor/styles";
 import { buildDocx } from "../export/docx";
 import { importDocx } from "./docx";
@@ -412,6 +412,34 @@ describe("Word-Import: Dateien, wie Word sie schreibt", () => {
       { type: "tocEntry", attrs: { level: 1, index: 0 }, content: [{ type: "text", text: "Kapitel" }] },
       { type: "tocEntry", attrs: { level: 2, index: 1 }, content: [{ type: "text", text: "Abschnitt" }] },
     ]);
+  });
+
+  it.each([
+    { levels: 2, numbers: true, leader: "line" },
+    { levels: 1, numbers: false, leader: "dot" },
+    { levels: 3, numbers: true, leader: "none" },
+  ])("behält die Einstellungen des Inhaltsverzeichnisses ($levels, $numbers, $leader) nach Export und Öffnen", async (options) => {
+    const t = (text: string) => ({ type: "text", text });
+    const heading = (level: number, text: string) => ({ type: "heading", attrs: { level }, content: [t(text)] });
+    const entry = (level: number, index: number, text: string) => ({ type: "tocEntry", attrs: { level, index, page: options.numbers ? 1 : null }, content: [t(text)] });
+    const entries = [entry(1, 0, "Eins"), entry(2, 1, "Zwei"), entry(3, 2, "Drei"), entry(1, 3, "Vier")].filter((e) => e.attrs.level <= options.levels);
+    const doc = {
+      type: "doc",
+      content: [
+        { type: "tableOfContents", attrs: options, content: [{ type: "tocTitle", content: [t("Inhaltsverzeichnis")] }, ...entries] },
+        heading(1, "Eins"),
+        heading(2, "Zwei"),
+        heading(3, "Drei"),
+        heading(1, "Vier"),
+      ],
+    };
+    const bytes = await buildDocx(doc, DEFAULT_PAGE_SETUP);
+    const xml = await (await JSZip.loadAsync(bytes)).file("word/document.xml")!.async("string");
+    expect(xml).toContain(`\\o &quot;1-${options.levels}&quot;`);
+    expect(xml.includes("\\n")).toBe(!options.numbers);
+    const toc = (await importDocx(bytes)).content.content![0];
+    expect(tocOptions(toc.attrs)).toEqual(options);
+    expect(toc.content!.slice(1).map((e) => [e.attrs!.index, e.content![0].text])).toEqual(entries.map((e) => [e.attrs.index, e.content[0].text]));
   });
 
   it("übernimmt Einfügungen der Änderungsverfolgung, lässt Löschungen weg und meldet es", async () => {

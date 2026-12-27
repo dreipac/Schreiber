@@ -1,6 +1,7 @@
 import type { Editor } from "@tiptap/react";
 import { ArrowDownToLine, ArrowUpToLine, Files, Hash, X } from "lucide-react";
 import type { HeaderFooterPart, Zone } from "../../editor/headerFooter";
+import { Checkbox } from "../ui/Checkbox";
 import { RibbonBigButton, RibbonGroup, RibbonRow, RibbonTextButton } from "./RibbonParts";
 
 /** Was die Menüband-Reiter mit Kopf- und Fußzeile tun können */
@@ -49,14 +50,20 @@ export function HeaderFooterTab({ actions, hfEditor }: { actions: HeaderFooterAc
 
       <RibbonGroup label="Optionen">
         <RibbonRow>
-          <button type="button" className={`rb-btn rb-wide${actions.differentFirst ? " active" : ""}`} aria-pressed={actions.differentFirst} title="Die erste Seite (Titelblatt) hat eigene Kopf- und Fußzeile" onClick={actions.toggleFirst}>
-            Erste Seite anders
-          </button>
+          <Checkbox label="Erste Seite anders" title="Die erste Seite (Titelblatt) hat eigene Kopf- und Fußzeile" checked={actions.differentFirst} onChange={actions.toggleFirst} />
         </RibbonRow>
         <RibbonRow>
-          <button type="button" className="rb-btn rb-wide rb-soon" disabled title="Folgt in einer späteren Phase">
-            Gerade und ungerade <span className="rb-badge">Bald</span>
-          </button>
+          <Checkbox
+            label={
+              <>
+                Gerade und ungerade <span className="rb-badge">Bald</span>
+              </>
+            }
+            title="Folgt in einer späteren Phase"
+            checked={false}
+            disabled
+            onChange={() => undefined}
+          />
         </RibbonRow>
       </RibbonGroup>
 

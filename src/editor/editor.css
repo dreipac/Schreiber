@@ -912,6 +912,28 @@
   content: ". . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .";
 }
 
+/* Einstellungen aus dem Reiter "Inhaltsverzeichnis": Füllzeichen als Linie oder keine, ohne Seitenzahlen */
+.doc .toc[data-leader="line"] .toc-leader,
+.doc .toc[data-leader="none"] .toc-leader {
+  visibility: hidden;
+}
+
+.doc .toc[data-leader="line"] .toc-leader {
+  visibility: visible;
+  border-bottom: 1px solid currentColor;
+  /* Die Linie liegt wie Words Unterstrich knapp unter der Grundlinie */
+  position: relative;
+  top: -2px;
+}
+
+.doc .toc[data-leader="line"] .toc-leader::before {
+  visibility: hidden;
+}
+
+.doc .toc[data-numbers="false"] .toc-fill {
+  display: none;
+}
+
 .toc-num {
   flex: none;
   font-weight: inherit;

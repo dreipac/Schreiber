@@ -4,6 +4,7 @@ import type * as DocxShapes from "docx/shapes";
 import { cleanColor } from "../editor/colors";
 import { paraFormatOf, type ParaFormat } from "../editor/extensions/ParagraphFormat";
 import { findFont } from "../editor/fonts";
+import { tocOptions } from "../editor/extensions/TableOfContents";
 import { cleanShapes } from "../editor/shapes";
 import { EMPTY_HEADER_FOOTER, HEADER_DISTANCE_TWIPS, ZONES, hasContent, type HeaderFooter, type PartContent } from "../editor/headerFooter";
 import type { PageSetup } from "../editor/page";
@@ -521,13 +522,31 @@ function tocBlocks(ctx: Ctx, node: JSONContent): Block[] {
   if (title) out.push(new d.Paragraph({ style: "TOCHeading", pageBreakBefore: node.attrs?.pageBreakBefore === true ? true : undefined, children: [new d.TextRun({ text: clean(textOf(title)) })] }));
 
   // Die Bibliothek setzt den rechten Tabulator mit Punkten fest auf 9025 Twips; er gehört an den rechten Rand des Textes
-  const proto = d.TableOfContents.prototype as unknown as { getTabStopsForLevel: (level: number, pageWidth?: number) => unknown };
-  const original = proto.getTabStopsForLevel;
-  proto.getTabStopsForLevel = function (this: unknown, level: number) {
-    return original.call(this, level, ctx.contentWidth);
+  // und trägt das gewählte Füllzeichen. Ohne Seitenzahlen entfallen Tabulator und Zahl.
+  const { levels, numbers, leader } = tocOptions(node.attrs);
+  type Entry = { title: string; level: number; page?: number; href?: string };
+  const proto = d.TableOfContents.prototype as unknown as {
+    getTabStopsForLevel: (level: number, pageWidth?: number) => { type: string; position: number; leader?: string }[];
+    buildCachedContentRun: (entry: Entry, properties: { hyperlink?: boolean }) => unknown;
   };
+  const original = proto.getTabStopsForLevel;
+  const originalRun = proto.buildCachedContentRun;
+  proto.getTabStopsForLevel = function (this: unknown, level: number) {
+    if (!numbers) return [];
+    return original
+      .call(this, level, ctx.contentWidth)
+      .map((t) => (t.type !== "right" ? t : { type: t.type, position: t.position, ...(leader === "none" ? {} : { leader: leader === "line" ? "underscore" : "dot" }) }));
+  };
+  if (!numbers) proto.buildCachedContentRun = (entry, properties) => new d.TextRun({ style: properties.hyperlink && entry.href !== undefined ? "IndexLink" : undefined, text: entry.title });
   try {
-    const options = { hyperlink: true, headingStyleRange: "1-3", hideTabAndPageNumbersInWebView: true, useAppliedParagraphOutlineLevel: true, beginDirty: false };
+    const options = {
+      hyperlink: true,
+      headingStyleRange: `1-${levels}`,
+      ...(numbers ? {} : { pageNumbersEntryLevelsRange: `1-${levels}` }),
+      hideTabAndPageNumbersInWebView: true,
+      useAppliedParagraphOutlineLevel: true,
+      beginDirty: false,
+    };
     if (entries.length === 0) {
       const text = textOf((node.content ?? []).find((c) => c.type === "tocEntry") ?? {});
       out.push(new d.TableOfContents("Inhaltsverzeichnis", { ...options, contentChildren: [new d.Paragraph({ children: [new d.TextRun({ text: clean(text) })] })] }));
@@ -547,6 +566,7 @@ function tocBlocks(ctx: Ctx, node: JSONContent): Block[] {
     }
   } finally {
     proto.getTabStopsForLevel = original;
+    proto.buildCachedContentRun = originalRun;
   }
   return out;
 }
@@ -617,6 +637,14 @@ export async function buildDocx(content: JSONContent, page: PageSetup, options: 
 
   const styles = options.styles ?? DEFAULT_STYLES;
   const normal = styles.paragraph;
+  // Ein anderes Füllzeichen als Punkte steht auch in den Vorlagen "Verzeichnis 1 bis 3": so bleibt es, wenn Word das
+  // Verzeichnis neu aufbaut
+  const toc = (content.content ?? []).find((n) => n.type === "tableOfContents");
+  const { numbers: tocNumbers, leader: tocLeader } = tocOptions(toc?.attrs);
+  const tocTabs =
+    toc && tocNumbers && tocLeader !== "dot"
+      ? { tabStops: [{ type: d.TabStopType.RIGHT, position: ctx.contentWidth, ...(tocLeader === "line" ? { leader: d.LeaderType.UNDERSCORE } : {}) }] }
+      : {};
   /** Zeichenformat einer Vorlage; Überschriften schreiben alles ausdrücklich, damit sie nicht von Standard erben */
   const runOf = (st: StyleDef, explicit: boolean): Docx.IRunStylePropertiesOptions => ({
     font: fontOptions(st.fontFamily),
@@ -704,7 +732,7 @@ export async function buildDocx(content: JSONContent, page: PageSetup, options: 
           basedOn: "Normal",
           next: "Normal",
           quickFormat: false,
-          paragraph: { spacing: { before: 0, after: 100 }, indent: { left: normal.indentLeft + 220 * (level - 1) } },
+          paragraph: { spacing: { before: 0, after: 100 }, indent: { left: normal.indentLeft + 220 * (level - 1) }, ...tocTabs },
         })),
         // Der Titel des Verzeichnisses ist keine nummerierte Überschrift, auch wenn Überschrift 1 nummeriert
         { id: "TOCHeading", name: "TOC Heading", basedOn: "Heading1", next: "Normal", quickFormat: true, paragraph: { outlineLevel: 9, ...(anyNumbered ? { numbering: false as const } : {}) } },

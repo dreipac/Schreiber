@@ -484,10 +484,6 @@
 }
 
 /* Platzhalter für Funktionen, die noch kommen */
-.rb-soon:disabled {
-  opacity: 0.55;
-}
-
 .rb-badge {
   padding: 0 0.4rem;
   border-radius: 999px;

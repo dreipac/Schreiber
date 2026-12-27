@@ -14,9 +14,9 @@ Phase 2: „Datei“ öffnet wie in Word eine eigene Ansicht über Menüband und
 
 Phase 3: Tabellen (Reiter „Einfügen“ mit Größenraster, Reiter „Tabelle“ für Zeilen, Spalten, Zellen und Farben, Seitenumbruch zwischen Zeilen), Bilder (Dialog, Einfügen/Ziehen, Größe, Ausrichtung, Alternativtext) und Kopf-/Fußzeile mit Seitenzahl und Seitenanzahl (Doppelklick in den Seitenrand). Alles wird nach Word exportiert.
 
-Danach: Rechtsklick auf eine Formatvorlage ändert Schrift, Größe, Auszeichnung und Farbe (gilt im Editor und im Word-Export), und der Reiter „Referenzen“ erzeugt ein Inhaltsverzeichnis aus den Überschriften mit Seitenzahlen (in Word ein echtes `TOC`-Feld).
+Danach: Rechtsklick auf eine Formatvorlage ändert Schrift, Größe, Auszeichnung und Farbe (gilt im Editor und im Word-Export), und der Reiter „Referenzen“ erzeugt ein Inhaltsverzeichnis aus den Überschriften mit Seitenzahlen (in Word ein echtes `TOC`-Feld). Ein Klick auf das Verzeichnis zeigt den Reiter „Inhaltsverzeichnis“ (aktualisieren, Ebenen, Seitenzahlen, Füllzeichen, entfernen).
 
-Seitenumbruch: Einfügen → Seitenumbruch oder Strg+Eingabe.
+Seitenumbruch: Einfügen → Seitenumbruch oder Strg+Eingabe; die Ansicht rollt zur neuen Seite.
 
 Phase 4: Strg+O öffnet auch Word-Dateien (`.docx`) und liest Text, Überschriften, Listen, Tabellen, Bilder, Seite, Kopf- und Fußzeile und Formatvorlagen ein; was der Editor nicht kennt (z. B. Hervorhebungen, Fußnoten), meldet er nach dem Öffnen.
 

@@ -5,6 +5,8 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { paginate, type PageBreak, type PageGeometry } from "../pagination/layout";
 import { measureBlocks } from "../pagination/measure";
 import { syncTocPages } from "./TableOfContents";
+import { REVEAL_PAGE } from "./PageBreak";
+import { revealPage } from "../revealPage";
 
 /**
  * Seiten mit echten Umbrüchen im Editor.
@@ -179,6 +181,9 @@ export const Pagination = Extension.create<PaginationOptions>({
       return true;
     };
 
+    /** Ein Seitenumbruch wurde eingefügt: nach dem Umbrechen zur neuen Seite rollen */
+    let reveal = false;
+
     return [
       new Plugin<PaginationState>({
         key: paginationKey,
@@ -186,6 +191,7 @@ export const Pagination = Extension.create<PaginationOptions>({
         state: {
           init: () => ({ deco: DecorationSet.empty, tick: 0 }),
           apply(tr, value) {
+            if (tr.getMeta(REVEAL_PAGE)) reveal = true;
             const meta = tr.getMeta(paginationKey) as { breaks?: PageBreak[]; refresh?: boolean } | undefined;
             if (meta?.breaks) return { ...value, deco: toDecorations(tr.doc, meta.breaks) };
             if (meta?.refresh) return { ...value, tick: value.tick + 1 };
@@ -197,6 +203,8 @@ export const Pagination = Extension.create<PaginationOptions>({
 
         props: {
           decorations: (state) => paginationKey.getState(state)?.deco,
+          // Beim Seitenumbruch rollt nicht der Editor sprunghaft mit, sondern revealPage, sobald die Seite steht
+          handleScrollToSelection: () => reveal,
         },
 
         view(view) {
@@ -209,7 +217,12 @@ export const Pagination = Extension.create<PaginationOptions>({
               frame = 0;
               // Neue Platzhalter können die Zeilenaufteilung leicht ändern (ein Platzhalter mitten in einem Wort bietet
               // dort eine Umbruchstelle an). Deshalb wird so lange neu gerechnet, bis sich nichts mehr ändert.
-              if (layout(view) && reruns++ < MAX_RERUNS) schedule();
+              if (layout(view) && reruns++ < MAX_RERUNS) return schedule();
+              if (reveal) {
+                reveal = false;
+                // Ein Frame später stehen auch die neuen Seiten (React zeichnet sie nach dem Umbruch)
+                requestAnimationFrame(() => requestAnimationFrame(() => !view.isDestroyed && revealPage(view)));
+              }
             });
           };
 
