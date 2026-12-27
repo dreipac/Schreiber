@@ -158,6 +158,10 @@ export function numberingCssVars(styles: DocStyles): Record<string, string> {
     const outside = def?.follow === "tab" && hanging > 0;
     vars[`${k}-numpos`] = outside ? "absolute" : "static";
     vars[`${k}-numleft`] = `${-hanging}pt`;
+    // In einer leeren Überschrift steht die Nummer immer links vom Cursor: ohne Text hat sie keinen Platz im Fluss, denn WebKit
+    // setzt den Cursor einer leeren Zeile vor eine eingefügte Nummer (außen stehende Nummern haben dieses Problem nicht)
+    vars[`${k}-numeleft`] = outside ? `${-hanging}pt` : "auto";
+    vars[`${k}-numeright`] = outside ? "auto" : "100%";
     if (outside) vars[`${k}-ti`] = "0pt";
     // Sonst bis zum nächsten Tabulatorschritt (36 pt) oder gar nicht
     vars[`${k}-numw`] = def?.follow === "tab" && !outside ? "36pt" : "0pt";

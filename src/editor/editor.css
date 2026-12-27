@@ -466,6 +466,25 @@
   content: counter(item, decimal) ".";
 }
 
+/* Leere Überschrift: die Nummer steht links vom Cursor (siehe numberingCssVars), weil WebKit den Cursor sonst vor sie setzt */
+.doc h1:has(> br:only-child)::before {
+  position: absolute;
+  left: var(--st-h1-numeleft, 0pt);
+  right: var(--st-h1-numeright, auto);
+}
+
+.doc h2:has(> br:only-child)::before {
+  position: absolute;
+  left: var(--st-h2-numeleft, 0pt);
+  right: var(--st-h2-numeright, auto);
+}
+
+.doc h3:has(> br:only-child)::before {
+  position: absolute;
+  left: var(--st-h3-numeleft, 0pt);
+  right: var(--st-h3-numeright, auto);
+}
+
 /* ---------- Platzhalter für Seitenumbrüche (siehe Pagination.ts) ---------- */
 .pgbrk {
   display: inline;
