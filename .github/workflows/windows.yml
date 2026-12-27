@@ -1,0 +1,33 @@
+# Baut das Setup-Programm für Windows auf GitHub. Start von Hand (Actions → Windows-Setup → Run workflow) oder mit
+# einem Tag wie v0.1.0. Das Ergebnis hängt am Lauf unter "Artifacts".
+name: Windows-Setup
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: rustup update stable --no-self-update
+      - run: npm ci
+      - run: npm run tauri build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Schreiber-Windows-Setup
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+      # Nach dem Hochladen: Schlägt ein Test fehl, ist der Lauf rot, das Setup aber trotzdem da
+      - run: npm test
+      - run: cargo test --manifest-path src-tauri/Cargo.toml

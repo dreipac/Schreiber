@@ -2,7 +2,15 @@
 
 Stand: Für Windows angepasst, aber dort noch nie gebaut und nicht ausprobiert. Geprüft ist unter Linux nur, dass sich die Aufrufe an WebView2 (`src-tauri/src/webview2.rs`, `desktop_windows.rs`) für Windows übersetzen lassen.
 
-## Bauen
+## Setup von GitHub holen
+
+GitHub baut das Setup selbst (`.github/workflows/windows.yml`):
+
+1. Im Repository auf „Actions“ → „Windows-Setup“ → „Run workflow“.
+2. Wenn der Lauf fertig ist, ihn öffnen und unter „Artifacts“ „Schreiber-Windows-Setup“ herunterladen.
+3. Die ZIP-Datei entpacken und das Setup starten.
+
+## Selbst bauen (nur, wenn nicht über GitHub)
 
 Einmalig auf dem Windows-Rechner einrichten:
 
