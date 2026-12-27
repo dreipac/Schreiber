@@ -8,6 +8,7 @@ import { TextFormat } from "./extensions/TextFormat";
 import { ParagraphMark } from "./extensions/ParagraphMark";
 import { editablePageFields } from "./extensions/PageFields";
 import { EMPTY_PART, type HeaderFooterPart, type Zone } from "./headerFooter";
+import { CARET_SCROLL } from "./page";
 
 interface Options {
   /** Welcher Platzhalter welches Teils gerade bearbeitet wird (null: keiner) */
@@ -62,6 +63,7 @@ export function useHeaderFooterEditor({ editing, content, pages, onChange, onExi
     ],
     content: "<p></p>",
     editorProps: {
+      ...CARET_SCROLL,
       attributes: { class: "doc hf-text", lang: "de", spellcheck: "true" },
       handleKeyDown: (_view, event) => {
         if (event.key === "Escape") {

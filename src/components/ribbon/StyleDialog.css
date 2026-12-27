@@ -1,291 +1,195 @@
 /*
- * Dialog "Formatvorlage ändern": Kopf, drei Spalten (Bereiche, Einstellungen, Vorschau) und Fuß.
- * Die Höhe ist fest, damit das Fenster beim Wechsel der Bereiche nicht springt; nur die Einstellungen scrollen, falls nötig.
+ * Dialog zum Ändern einer Formatvorlage: Kopf, Papier mit Lineal, Einstellungen (Symbol links, Felder rechts) und Fuß.
+ * Kopf und Fuß bleiben stehen; wird das Fenster zu niedrig, scrollt die Mitte.
  */
 .confirm-card.sd-card {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  width: min(860px, 100%);
-  height: min(560px, calc(100vh - 2rem));
+  display: flex;
+  flex-direction: column;
+  width: min(660px, 100%);
+  max-height: 100%;
   padding: 0;
-  overflow: hidden;
+  outline: none;
+  border-color: var(--border);
+  background-color: var(--bg-app);
 }
 
 .sd-head {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.95rem 1.1rem 0.85rem 1.35rem;
-  border-bottom: 1px solid var(--border);
-}
-
-.sd-title {
-  margin: 0;
-  font-size: 1.05rem;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.sd-sub {
-  margin: 0.15rem 0 0;
-  font-size: 0.8rem;
-  color: var(--text-muted);
-}
-
-.sd-main {
-  display: grid;
-  grid-template-columns: 164px minmax(0, 1fr) 224px;
-  min-height: 0;
-}
-
-/* ---------- Bereiche ---------- */
-.sd-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 0.8rem 0.6rem;
-  border-right: 1px solid var(--border);
-  background-color: color-mix(in srgb, var(--bg-sidebar) 45%, transparent);
-}
-
-.sd-nav-item {
-  display: flex;
   align-items: center;
-  gap: 0.6rem;
-  padding: 0.5rem 0.7rem;
-  border: none;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  font-size: 0.88rem;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 0.15s, color 0.15s;
+  justify-content: space-between;
+  padding: 1rem 1.1rem 0.7rem 1.6rem;
 }
 
-.sd-nav-item:hover {
-  background-color: var(--bg-hover);
-  color: var(--text);
+.sd-head h2 {
+  margin: 0;
+  font-size: 1.12rem;
+  font-weight: 600;
 }
 
-.sd-nav-item.active {
-  background-color: var(--bg-selected);
-  color: var(--text);
-}
-
-.sd-nav-item:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-/* ---------- Einstellungen: Beschriftung links, Felder rechts, feine Linie dazwischen ---------- */
-.sd-panel {
-  min-width: 0;
-  padding: 0.25rem 1.3rem 0.6rem;
+.sd-body {
+  min-height: 0;
+  padding: 0.5rem 1.6rem 1.3rem;
   overflow-y: auto;
 }
 
-.sd-f {
-  display: grid;
-  grid-template-columns: 7.6rem minmax(0, 1fr);
-  align-items: center;
-  gap: 0.3rem 0.8rem;
-  min-height: 3rem;
-  padding: 0.5rem 0;
-  border-bottom: 1px solid var(--border-soft);
+/* ---------- Papier: das Lineal sitzt direkt auf dem Blatt. Der Seitenrand (30 px) steht auch in StyleDialog.tsx (SHEET_PAD). ---------- */
+.sd-body .ruler {
+  z-index: 1;
+  height: 20px;
+  border-radius: 6px 6px 0 0;
+  line-height: 20px;
 }
 
-.sd-f:last-child {
-  border-bottom: none;
-}
-
-.sd-label {
-  font-size: 0.85rem;
-  color: var(--text-muted);
-}
-
-.sd-c {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.6rem;
-  min-width: 0;
-}
-
-.sd-c .sel {
-  width: 170px;
-}
-
-.sd-c .sel.sd-narrow {
-  width: 124px;
-}
-
-.sd-c .unit-box {
-  width: 118px;
-}
-
-.sd-toggles {
-  display: flex;
-  gap: 2px;
-}
-
-.sd-colors {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.sd-hint {
-  grid-column: 2;
-  margin: 0;
-  font-size: 0.76rem;
-  line-height: 1.45;
-  color: var(--text-faint);
-}
-
-.sd-empty {
-  margin: 1rem 0 0;
-  max-width: 34ch;
-  font-size: 0.85rem;
-  line-height: 1.5;
-  color: var(--text-muted);
-}
-
-.sd-check {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  font-size: 0.88rem;
-  color: var(--text);
-  cursor: pointer;
-}
-
-.sd-check input {
-  accent-color: var(--accent);
-  margin: 0;
-}
-
-.sd-text {
-  width: 100%;
-  max-width: 260px;
-  min-width: 0;
-  height: 28px;
-  padding: 0 0.5rem;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-md);
-  background-color: var(--bg-sidebar);
-  color: var(--text);
-  font: inherit;
-  font-size: 0.85rem;
-  outline: none;
-  transition: border-color 0.15s;
-}
-
-.sd-text:hover,
-.sd-text:focus {
-  border-color: var(--border-strong-hover);
-}
-
-/* "Automatisch": halb schwarz, halb weiß, wie das Papier */
-.rb-swatch.auto {
-  background: linear-gradient(135deg, #ffffff 50%, #000000 50%);
-}
-
-/* "Weitere Farben": Farbverlauf als Hinweis auf die Farbwahl des Systems */
-.rb-swatch.custom {
-  background: conic-gradient(#e8716f, #e0b04a, #55c08a, #4fbfc4, #6b8cff, #a688f0, #e8716f);
-}
-
-.sd-native {
-  position: absolute;
-  width: 0;
-  height: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.unit-box {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  height: 28px;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-md);
-  background-color: var(--bg-sidebar);
-  transition: border-color 0.15s;
-}
-
-.unit-box:hover,
-.unit-box:focus-within {
-  border-color: var(--border-strong-hover);
-}
-
-.unit-box.disabled {
-  opacity: 0.5;
-}
-
-.unit-input {
-  flex: 1;
-  width: 100%;
-  min-width: 0;
-  padding: 0.3rem 0 0.3rem 0.5rem;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--text);
-  font-size: 0.85rem;
-  text-align: right;
-}
-
-.unit-suffix {
-  padding: 0 0.5rem 0 0.3rem;
-  font-size: 0.78rem;
-  color: var(--text-muted);
-  user-select: none;
-}
-
-/* ---------- Vorschau: immer sichtbar, auf Papier (Dokumentfarben ändern sich nicht mit dem Farbschema) ---------- */
-.sd-side {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  min-height: 0;
-  padding: 0.85rem 1.1rem 1rem 1rem;
-  border-left: 1px solid var(--border);
-  background-color: color-mix(in srgb, var(--bg-sidebar) 45%, transparent);
-}
-
-.sd-side-title {
-  font-size: 0.8rem;
-  color: var(--text-muted);
-}
-
-.sd-paper {
-  flex: 1;
-  min-height: 0;
-  padding: 0.9rem 1rem;
+.sd-sheet {
+  height: 160px;
+  padding: 14px 30px;
   overflow: hidden;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
+  border-radius: 0 0 6px 6px;
   background-color: #ffffff;
 }
 
-.sd-ghost {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+:root[data-theme="light"] .sd-sheet {
+  box-shadow: 0 0 0 1px var(--border-strong);
 }
 
-.sd-ghost span {
-  height: 4px;
-  border-radius: 2px;
-  background-color: #dedede;
+.sd-other {
+  margin: 0;
+  color: #a8a8a8;
+  font: 11pt/1.3 "Calibri", sans-serif;
 }
 
 .sd-sample {
   margin: 0;
+  overflow-wrap: break-word;
+}
+
+.sd-num {
+  display: inline-block;
+  text-indent: 0;
+  white-space: pre;
+}
+
+/* ---------- Einstellungen ---------- */
+.sd-line {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 1rem;
+  margin-top: 1.1rem;
+}
+
+.sd-line > svg {
+  margin-top: 7px;
+  color: var(--text-faint);
+}
+
+.sd-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.6rem;
+}
+
+/* Beginnt eine neue Zeile */
+.sd-break {
+  flex-basis: 100%;
+  height: 0;
+  /* der Zeilenabstand gilt sonst zweimal */
+  margin-top: -0.5rem;
+}
+
+.sd-font {
+  width: 200px;
+}
+
+.sd-fields .sel-trigger {
+  height: 34px;
+  background-color: var(--bg-sidebar);
+}
+
+.sd-colors {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 3px;
+  padding: 0.2rem 0;
+}
+
+.sd-colors .link-btn {
+  margin-left: 0.5rem;
+}
+
+/* "Automatisch": halb weiß, halb schwarz, wie das Papier und die Schrift darauf */
+.rb-swatch.auto {
+  background: linear-gradient(135deg, #ffffff 50%, #000000 50%);
+}
+
+.sd-native {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 0;
+  height: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sd-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+/* ---------- Zahlenfeld mit Beschriftung und Einheit ---------- */
+.unit-box {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 34px;
+  padding: 0 0.65rem 0 0.7rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-sidebar);
+  font-size: 0.88rem;
+  cursor: text;
+}
+
+.unit-box:hover {
+  border-color: var(--border-strong-hover);
+}
+
+.unit-box:focus-within {
+  border-color: var(--text);
+}
+
+.unit-box.disabled {
+  opacity: 0.4;
+}
+
+.unit-input {
+  min-width: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.unit-input.sd-pattern {
+  width: 110px;
+  text-align: left;
+}
+
+.unit-label,
+.unit-suffix {
+  color: var(--text-muted);
+  white-space: nowrap;
+  user-select: none;
 }
 
 /* ---------- Fuß ---------- */
@@ -293,37 +197,10 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.75rem 1.1rem;
+  padding: 0.85rem 1.6rem;
   border-top: 1px solid var(--border);
 }
 
-.sd-spacer {
-  flex: 1;
-}
-
-/* ---------- Schmale Fenster: Bereiche als Zeile oben, Vorschau als Streifen unten ---------- */
-@media (max-width: 780px) {
-  .sd-main {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) 118px;
-  }
-
-  .sd-nav {
-    flex-direction: row;
-    padding: 0.5rem 0.7rem;
-    border-right: none;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .sd-side {
-    border-left: none;
-    border-top: 1px solid var(--border);
-    padding: 0.6rem 1rem 0.8rem;
-  }
-
-  .sd-f {
-    grid-template-columns: 6.4rem minmax(0, 1fr);
-    min-height: 2.6rem;
-    padding: 0.35rem 0;
-  }
+.sd-foot .link-btn {
+  margin-right: auto;
 }

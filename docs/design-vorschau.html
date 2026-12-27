@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="de" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schreiber, Vorschau des neuen Aussehens</title>
+<style>
+:root{
+  --app:#1a1a1a; --side:#161616; --desk:#111111; --card:#1f1f1f; --hover:#242424; --on:#2e2e2e;
+  --line:#2b2b2b; --line-2:#3a3a3a; --line-3:#4d4d4d;
+  --text:#f0f0f0; --muted:#a3a3a3; --faint:#757575;
+  --pri:#ffffff; --pri-t:#161616; --pri-h:#e4e4e4;
+  --rule:#262626; --rule-in:#3a3a3a; --rule-t:#b5b5b5;
+  --around:#2f2f2f; --pop:0 24px 60px rgba(0,0,0,.55); --page:none;
+  color-scheme:dark;
+}
+[data-theme=light]{
+  --app:#fbfbfa; --side:#f3f3f1; --desk:#e4e4e0; --card:#ffffff; --hover:#efefec; --on:#e3e3de;
+  --line:#e3e3de; --line-2:#d0d0c9; --line-3:#a9a9a0;
+  --text:#1d1d1b; --muted:#62625c; --faint:#85857d;
+  --pri:#1d1d1b; --pri-t:#ffffff; --pri-h:#383835;
+  --rule:#d6d6d1; --rule-in:#ffffff; --rule-t:#55554f;
+  --around:#c9c9c4; --pop:0 16px 44px rgba(0,0,0,.2); --page:0 0 0 1px #d0d0c9;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:"Noto Sans",system-ui,sans-serif;font-size:15px;line-height:1.45;color:var(--text);background:var(--around);display:flex;flex-direction:column;gap:10px;padding:12px}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer}
+svg{display:block;flex:none}
+:focus-visible{outline:2px solid var(--text);outline-offset:1px}
+
+.app{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;background:var(--app);border-radius:12px;overflow:hidden}
+
+.title{display:grid;grid-template-columns:1fr minmax(0,360px) 1fr;align-items:center;gap:16px;height:42px;padding:0 8px 0 14px;flex:none}
+.title .doc{display:flex;align-items:center;gap:10px;min-width:0;white-space:nowrap}
+.title .doc b{font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.title .doc span{color:var(--faint);font-size:13px}
+.find{display:flex;align-items:center;gap:10px;height:28px;padding:0 6px 0 11px;border:1px solid var(--line);border-radius:8px;color:var(--faint);font-size:13.5px;min-width:0;white-space:nowrap;overflow:hidden}
+.find kbd{margin-left:auto;font:inherit;font-size:12px;padding:0 6px;border:1px solid var(--line);border-radius:5px}
+.win{display:flex;justify-content:flex-end;gap:2px;color:var(--muted)}
+.win button{width:36px;height:30px;display:grid;place-items:center;border-radius:6px}
+.win button:hover{background:var(--hover);color:var(--text)}
+
+.tabs{display:flex;gap:4px;padding:0 10px;border-bottom:1px solid var(--line);flex:none}
+.tabs button{padding:7px 10px 9px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button:hover{color:var(--text)}
+.tabs button.on{color:var(--text);font-weight:600;border-color:var(--text)}
+
+.ribbon{display:flex;gap:22px;padding:11px 14px 12px;border-bottom:1px solid var(--line);flex:none;overflow-x:auto;scrollbar-width:none}
+.g{display:grid;gap:6px;align-content:center;flex:none}
+.r{display:flex;align-items:center;gap:3px}
+.ib{width:32px;height:32px;display:grid;place-items:center;border-radius:7px;color:var(--muted)}
+.ib:hover{background:var(--hover);color:var(--text)}
+.ib.on{background:var(--on);color:var(--text)}
+.ib[disabled]{opacity:.35;pointer-events:none}
+.box{display:flex;align-items:center;justify-content:space-between;gap:8px;height:32px;padding:0 8px 0 11px;border:1px solid var(--line-2);border-radius:8px}
+.box:hover{border-color:var(--line-3)}
+.box svg{color:var(--muted)}
+.gal{display:flex;align-items:stretch;border:1px solid var(--line-2);border-radius:10px;height:70px;overflow:hidden}
+.gal button{padding:0 17px;display:flex;align-items:center;white-space:nowrap;border-right:1px solid var(--line);font-family:Calibri,Carlito,sans-serif;color:var(--muted)}
+.gal button:hover{background:var(--hover);color:var(--text)}
+.gal button.on{background:var(--on);color:var(--text)}
+.gal .edit{font:inherit;font-size:14px;gap:8px;border:0;color:var(--text)}
+
+.body{flex:1;min-height:0;display:grid;grid-template-columns:236px minmax(0,1fr)}
+.out{background:var(--side);border-right:1px solid var(--line);padding:14px 10px;overflow:auto}
+.out h2{margin:0 8px 8px;font-size:13px;font-weight:500;color:var(--faint)}
+.out button{display:flex;width:100%;gap:9px;align-items:baseline;padding:6px 8px;border-radius:7px;text-align:left;color:var(--muted)}
+.out button:hover{color:var(--text)}
+.out button.on{background:var(--on);color:var(--text)}
+.out button.sub{padding-left:26px;font-size:14px}
+.out button em{margin-left:auto;font-style:normal;font-size:13px;color:var(--faint);font-variant-numeric:tabular-nums}
+
+.desk{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--desk)}
+.scroll{flex:1;min-height:0;overflow:auto;padding:0 20px 40px}
+.rulerbar{position:sticky;top:0;z-index:2;background:var(--desk);padding:8px 0 10px}
+.ruler{position:relative;height:18px;margin:0 auto;background:var(--rule);border-radius:3px;font-size:10.5px;line-height:18px;color:var(--rule-t);user-select:none}
+.ruler .in{position:absolute;top:0;bottom:0;background:var(--rule-in)}
+.ruler span{position:absolute;transform:translateX(-50%);font-variant-numeric:tabular-nums}
+.ruler u{position:absolute;top:7px;height:4px;width:1px;background:var(--rule-t);opacity:.55}
+.mk{position:absolute;width:15px;height:12px;margin-left:-7.5px;color:var(--text);padding:0;touch-action:none}
+.mk svg{width:15px;height:12px;stroke:var(--app);stroke-width:1}
+.mk.top{top:-5px}.mk.bot{bottom:-5px}
+.drag .mk{cursor:ew-resize}
+.page{--cm:34px;width:calc(21*var(--cm));min-height:calc(29.7*var(--cm));margin:0 auto;padding:calc(2.5*var(--cm)) calc(2.5*var(--cm));background:#fff;color:#000;box-shadow:var(--page);font-family:Calibri,Carlito,sans-serif;font-size:13.2px;line-height:1.32}
+.page p{margin:0 0 9.6px}
+.page h1,.page h2{margin:0;font-weight:400;line-height:1.3;scroll-margin-top:60px}
+.page h2{font-size:15.6px;margin:8px 0 3px}
+.page table{border-collapse:collapse;width:100%;margin:2px 0 14px}
+.page td{border:1px solid #000;padding:2px 7px}
+.page td:last-child{text-align:right;width:30%}
+
+.stat{display:flex;align-items:center;gap:20px;height:34px;padding:0 14px 0 10px;border-top:1px solid var(--line);color:var(--muted);font-size:13.5px;flex:none;white-space:nowrap}
+.stat .zoom{margin-left:auto;display:flex;align-items:center;gap:10px}
+.track{width:110px;height:2px;background:var(--line-3);position:relative}
+.track i{position:absolute;left:32%;top:-5px;width:12px;height:12px;border-radius:50%;background:var(--text)}
+
+.veil{position:absolute;inset:0;z-index:10;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.55)}
+[data-theme=light] .veil{background:rgba(29,29,27,.32)}
+.app.dlg-on .veil{display:flex}
+.dlg{width:100%;max-width:660px;max-height:100%;display:flex;flex-direction:column;background:var(--app);border:1px solid var(--line);border-radius:12px;box-shadow:var(--pop)}
+.dh{display:flex;align-items:center;justify-content:space-between;padding:16px 18px 12px 26px}
+.dh h2{margin:0;font-size:18px;font-weight:600}
+.dc{overflow:auto;padding:6px 26px 20px}
+.sheet{height:158px;overflow:hidden;background:#fff;color:#000;border-radius:0 0 6px 6px;padding:14px 30px;box-shadow:var(--page)}
+.sheet .o{margin:0;font:14.7px/1.3 Calibri,Carlito,sans-serif;color:#a8a8a8}
+.dc .ruler{border-radius:6px 6px 0 0;height:20px;line-height:20px;margin:6px 0 0;z-index:1}
+.line{display:grid;grid-template-columns:20px minmax(0,1fr);gap:16px;margin-top:18px}
+.line>svg{margin-top:7px;color:var(--faint)}
+.line .c{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+.field{display:flex;align-items:center;gap:6px;height:34px;padding:0 10px 0 11px;border:1px solid var(--line-2);border-radius:8px;font-size:14px;background:var(--side)}
+.field:hover{border-color:var(--line-3)}
+.field:focus-within{border-color:var(--text)}
+.field span,.field i{color:var(--muted);font-style:normal}
+.field input{width:42px;border:0;background:none;outline:0;text-align:right;font-variant-numeric:tabular-nums;padding:0}
+.field input.txt{width:70px;text-align:left}
+.field.off{opacity:.4;pointer-events:none}
+.pick{appearance:none;height:34px;width:200px;padding:0 30px 0 11px;border:1px solid var(--line-2);border-radius:8px;background:var(--side);outline-offset:1px}
+.pw{position:relative}.pw svg{position:absolute;right:9px;top:9px;pointer-events:none;color:var(--muted)}
+.seg{display:flex;padding:2px;border:1px solid var(--line-2);border-radius:8px;height:34px;background:var(--side)}
+.seg button{padding:0 11px;border-radius:6px;font-size:14px;color:var(--muted);display:grid;place-items:center;white-space:nowrap}
+.seg button:hover{color:var(--text)}
+.seg>span{align-self:center;padding:0 6px 0 9px;font-size:14px;color:var(--muted)}
+.seg button.on{background:var(--on);color:var(--text)}
+.sws{display:flex;flex-wrap:wrap;gap:7px;padding:5px 0}
+.sw{width:24px;height:24px;border-radius:50%;border:1px solid rgba(128,128,128,.45)}
+.sw.on{outline:2px solid var(--text);outline-offset:2px}
+.sw.auto{background:linear-gradient(135deg,#fff 50%,#000 50%)}
+.more{color:var(--muted);font-size:14px;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line-3)}
+.more:hover{color:var(--text)}
+.df{display:flex;align-items:center;gap:8px;padding:14px 26px;border-top:1px solid var(--line)}
+.btn{height:34px;padding:0 13px;border-radius:8px;font-weight:600;white-space:nowrap}
+.btn.a{background:var(--pri);color:var(--pri-t)}.btn.a:hover{background:var(--pri-h)}
+.btn.b{border:1px solid var(--line-2)}.btn.b:hover{border-color:var(--line-3);background:var(--hover)}
+.df .more{margin-right:auto}
+[hidden]{display:none!important}
+
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;flex:none}
+.bar .seg{background:var(--app)}
+
+@media (max-width:1130px){.ribbon{gap:14px}.gal button{padding:0 12px}.gal .edit span{display:none}}
+@media (max-width:900px){.body{grid-template-columns:minmax(0,1fr)}.out{display:none}}
+@media (max-width:640px){.title{grid-template-columns:1fr auto}.find{display:none}}
+@media (prefers-reduced-motion:no-preference){.app.dlg-on .dlg{animation:in .16s ease-out}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <div class="title">
+    <div class="doc"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M4 1.5h8l4.5 4.5v11a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 17V3A1.5 1.5 0 0 1 4 1.5z" fill="var(--text)"/><path d="M5.5 9.5h8M5.5 12h8M5.5 14.5h5" stroke="var(--app)" stroke-width="1.3"/></svg><b>Umzug der Werkstatt</b><span>Gespeichert</span></div>
+    <div class="find"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>Suchen oder Befehl eingeben …<kbd>Strg K</kbd></div>
+    <div class="win"><button aria-label="Farbschema wechseln" id="sun"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg></button><button aria-label="Minimieren"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button aria-label="Maximieren"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/></svg></button><button aria-label="Schließen"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+  </div>
+  <div class="tabs"><button>Datei</button><button class="on">Start</button><button>Einfügen</button><button>Layout</button><button>Referenzen</button></div>
+  <div class="ribbon">
+    <div class="g"><button class="ib" aria-label="Rückgängig"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button><button class="ib" aria-label="Wiederholen" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/></svg></button></div>
+    <div class="g">
+      <div class="r" style="gap:6px"><button class="box" style="width:158px">Calibri<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button class="box" style="width:66px">11<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+      <div class="r"><button class="ib" aria-label="Fett"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/></svg></button><button class="ib" aria-label="Kursiv"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/></svg></button><button class="ib" aria-label="Unterstrichen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v6a6 6 0 0 0 12 0V4"/><line x1="4" x2="20" y1="20" y2="20"/></svg></button><button class="ib" aria-label="Schrift vergrößern"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 13h6"/><path d="m2 16 4.5-9 4.5 9"/><path d="M18 16V7"/><path d="m14 11 4-4 4 4"/></svg></button><button class="ib" aria-label="Schrift verkleinern"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 13h6"/><path d="m2 16 4.5-9 4.5 9"/><path d="M18 7v9"/><path d="m14 12 4 4 4-4"/></svg></button></div>
+    </div>
+    <div class="g">
+      <div class="r"><button class="ib" aria-label="Aufzählung"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg></button><button class="ib" aria-label="Nummerierung"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 12h11"/><path d="M10 18h11"/><path d="M10 6h11"/><path d="M4 10h2"/><path d="M4 6h1v4"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></svg></button><button class="ib" aria-label="Einzug verkleinern"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12H11"/><path d="M21 18H11"/><path d="M21 6H11"/><path d="m7 8-4 4 4 4"/></svg></button><button class="ib" aria-label="Einzug vergrößern"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12H11"/><path d="M21 18H11"/><path d="M21 6H11"/><path d="m3 8 4 4-4 4"/></svg></button></div>
+      <div class="r"><button class="ib on" aria-label="Linksbündig"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 12H3"/><path d="M17 18H3"/><path d="M21 6H3"/></svg></button><button class="ib" aria-label="Zentriert"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 12H7"/><path d="M19 18H5"/><path d="M21 6H3"/></svg></button><button class="ib" aria-label="Rechtsbündig"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12H9"/><path d="M21 18H7"/><path d="M21 6H3"/></svg></button><button class="ib" aria-label="Blocksatz"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h18"/><path d="M3 18h18"/><path d="M3 6h18"/></svg></button></div>
+    </div>
+    <div class="g"><div class="gal" aria-label="Formatvorlagen">
+      <button style="font-size:15px">Standard</button>
+      <button class="on" style="font-size:21px" id="g1">Überschrift 1</button>
+      <button style="font-size:18px">Überschrift 2</button>
+      <button style="font-size:16px">Überschrift 3</button>
+      <button class="edit" id="open" aria-label="Formatvorlage ändern" title="Formatvorlage ändern"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg><span>Ändern</span></button>
+    </div></div>
+  </div>
+  <div class="body">
+    <nav class="out"><h2>Gliederung</h2><div id="toc"></div></nav>
+    <div class="desk"><div class="scroll" id="scroll">
+      <div class="rulerbar"><div class="ruler" id="r1"></div></div>
+      <article class="page">
+        <h1 data-h="1">Ausgangslage</h1>
+        <p>Der Mietvertrag für die Halle an der Bahnhofstrasse läuft Ende Juni aus. Die Eigentümerin möchte das Gebäude sanieren und verlängert deshalb nicht. Bis dahin brauchen wir einen neuen Standort für neun Arbeitsplätze, die Spritzkabine und das Holzlager.</p>
+        <p>Wir haben elf Objekte besichtigt. Zwei davon kommen in Frage, eines empfehlen wir.</p>
+        <h1 data-h="2">Neuer Standort</h1>
+        <p>Die Halle im Industriequartier ist 40 Quadratmeter grösser als die heutige und hat ein eigenes Tor für Lieferungen. Der Weg für die Belegschaft wird im Schnitt vier Minuten länger.</p>
+        <h2 data-h="2.1">Räume</h2>
+        <p>Maschinenraum und Montage liegen auf einer Ebene. Das Büro bekommt Tageslicht, die Spritzkabine einen Abzug nach aussen. Eine Wand muss versetzt werden, dafür liegt eine Offerte vor.</p>
+        <h2 data-h="2.2">Kosten</h2>
+        <p>Der Umzug kostet einmalig 38 400 Franken:</p>
+        <table><tr><td>Transport der Maschinen</td><td>14 200</td></tr><tr><td>Elektroanschlüsse</td><td>11 700</td></tr><tr><td>Wand und Abzug</td><td>9 300</td></tr><tr><td>Reserve</td><td>3 200</td></tr></table>
+        <h1 data-h="3">Zeitplan</h1>
+        <p>Der Mietbeginn ist am 1. Mai. Die Maschinen ziehen in der Woche nach Pfingsten um, damit die laufenden Aufträge vorher fertig werden. Ab dem 9. Juni arbeiten wir am neuen Ort.</p>
+      </article>
+    </div></div>
+  </div>
+  <div class="stat"><span>Seite 1 von 1</span><span id="wc"></span><span class="zoom"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg><span class="track"><i></i></span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span>90 %</span></span></div>
+
+  <div class="veil" id="veil"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt">
+    <div class="dh"><h2 id="dt">Überschrift 1 ändern</h2><button class="ib" data-close aria-label="Schließen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="dc">
+      <div class="ruler drag" id="r2"></div>
+      <div class="sheet"><p class="o">Zwei davon kommen in Frage, eines empfehlen wir.</p><div id="sample"></div><p class="o">Die Halle im Industriequartier ist 40 Quadratmeter grösser als die heutige und hat ein eigenes Tor für Lieferungen.</p></div>
+
+      <div class="line"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" x2="15" y1="20" y2="20"/><line x1="12" x2="12" y1="4" y2="20"/></svg><div class="c">
+        <div class="pw"><select class="pick" id="font" aria-label="Schriftart"><option>Calibri</option><option>Arial</option><option>Inter</option><option>Times New Roman</option><option>Cambria</option><option>Courier New</option></select><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></div>
+        <label class="field"><input id="size" aria-label="Schriftgröße" style="width:28px"><i>pt</i></label>
+        <div class="seg" id="biu"><button data-k="b" aria-label="Fett"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/></svg></button><button data-k="i" aria-label="Kursiv"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/></svg></button><button data-k="u" aria-label="Unterstrichen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v6a6 6 0 0 0 12 0V4"/><line x1="4" x2="20" y1="20" y2="20"/></svg></button></div>
+        <div class="sws" id="sws"></div>
+      </div></div>
+
+      <div class="line"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12H11"/><path d="M21 18H11"/><path d="M21 6H11"/><path d="m3 8 4 4-4 4"/></svg><div><div class="c">
+        <label class="field"><span>Links</span><input id="left"><i>cm</i></label>
+        <label class="field"><span>Rechts</span><input id="right"><i>cm</i></label>
+        </div><div class="c" style="margin-top:8px">
+        <div class="seg" id="kind"><span>Erste Zeile</span><button data-v="none">Gerade</button><button data-v="first">Eingerückt</button><button data-v="hang">Hängend</button></div>
+        <label class="field" id="umf"><span>um</span><input id="um"><i>cm</i></label>
+      </div></div></div>
+
+      <div class="line"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-6"/><path d="M12 8V2"/><path d="M4 12H2"/><path d="M10 12H8"/><path d="M16 12h-2"/><path d="M22 12h-2"/><path d="m15 19-3 3-3-3"/><path d="m15 5-3-3-3 3"/></svg><div class="c">
+        <label class="field"><span>Davor</span><input id="before" style="width:30px"><i>pt</i></label>
+        <label class="field"><span>Danach</span><input id="after" style="width:30px"><i>pt</i></label>
+        <div class="seg" id="lh" aria-label="Zeilenabstand"><span>Zeilen</span><button data-v="1">1</button><button data-v="1.08">1,08</button><button data-v="1.15">1,15</button><button data-v="1.5">1,5</button><button data-v="2">2</button></div>
+      </div></div>
+
+      <div class="line"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 12h11"/><path d="M10 18h11"/><path d="M10 6h11"/><path d="M4 10h2"/><path d="M4 6h1v4"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></svg><div class="c">
+        <div class="seg" id="num"><button data-v="">Ohne Nummer</button><button data-v="1">1, 2, 3</button><button data-v="a">a, b, c</button><button data-v="I">I, II, III</button></div>
+        <div class="seg" id="pat"><button data-v="%">1</button><button data-v="%.">1.</button><button data-v="%)">1)</button></div>
+        <button class="more" id="mb">Mehr</button>
+        <div id="mx" hidden style="flex-basis:100%"><div class="c"><label class="field"><span>Beginnt bei</span><input id="start" style="width:24px"></label><div class="seg" id="fol"><button data-v="tab">Tabulator</button><button data-v="space">Leerzeichen</button><button data-v="none">Nichts danach</button></div></div></div>
+      </div></div>
+    </div>
+    <div class="df"><button class="more" id="reset">Wie in Word</button><button class="btn b" data-close>Abbrechen</button><button class="btn a" id="ok">Vorlage ändern</button></div>
+  </div></div>
+</div>
+<div class="bar"><div class="seg" id="view"><button data-v="main" class="on">Hauptfenster</button><button data-v="dlg">Dialog</button></div><div class="seg" id="theme"><button data-v="dark" class="on">Dunkel</button><button data-v="light">Hell</button></div></div>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const WORD={font:"Calibri",size:16,b:0,i:0,u:0,color:"2F5496",left:0,right:0,fl:0,um:1.25,before:12,after:0,lh:1.08,num:"",pat:"%",start:1,fol:"tab"};
+let saved={...WORD,color:null,left:.76,fl:-.76,um:.76,num:"1"}, d={...saved};
+const COLORS=[[null,"Automatisch"],["000000","Schwarz"],["595959","Dunkelgrau"],["2F5496","Blau, Akzent 1"],["1F3763","Dunkelblau"],["0070C0","Blau"],["00B050","Grün"],["FFC000","Gelb"],["ED7D31","Orange"],["C00000","Dunkelrot"],["7030A0","Lila"]];
+const CSSF={Calibri:"Calibri,Carlito,sans-serif",Arial:"Arial,'Liberation Sans',sans-serif",Inter:"Inter,sans-serif","Times New Roman":"'Times New Roman','Liberation Serif',serif",Cambria:"Cambria,Caladea,serif","Courier New":"'Courier New','Liberation Mono',monospace"};
+const de=(n,k=2)=>n.toFixed(k).replace(".",","), rd=n=>Math.round(n*100)/100;
+const roman=n=>{let r="";for(const [v,s] of [[10,"X"],[9,"IX"],[5,"V"],[4,"IV"],[1,"I"]])while(n>=v){r+=s;n-=v}return r};
+const count=(s,n)=>{n+=s.start-1;return s.num==="a"?String.fromCharCode(96+Math.max(1,n)):s.num==="I"?roman(n):String(n)};
+const label=(s,n)=>s.num?s.pat.replace("%",count(s,n)):"";
+
+function put(el,s,cm,n,text){
+  const pt=cm/28.35;
+  Object.assign(el.style,{fontFamily:CSSF[s.font],fontSize:s.size*pt+"px",fontWeight:s.b?700:400,fontStyle:s.i?"italic":"normal",textDecoration:s.u?"underline":"none",color:s.color?"#"+s.color:"#000",marginLeft:s.left*cm+"px",marginRight:s.right*cm+"px",textIndent:s.fl*cm+"px",marginTop:s.before*pt+"px",marginBottom:s.after*pt+"px",lineHeight:1.22*s.lh});
+  el.textContent="";
+  if(s.num){const m=document.createElement("span");m.textContent=label(s,n)+(s.fol==="space"?"\u00a0":"");if(s.fol==="tab")Object.assign(m.style,{display:"inline-block",textIndent:0,minWidth:(s.fl<0?-s.fl:1.25)*cm+"px"});el.append(m)}
+  el.append(text);
+}
+const TRI={top:'<svg viewBox="0 0 15 12"><path d="M2 1h11v5l-5.5 5L2 6z" fill="currentColor"/></svg>',bot:'<svg viewBox="0 0 15 12"><path d="M2 11h11V6L7.5 1 2 6z" fill="currentColor"/></svg>'};
+function ruler(el,cm,pad,width,s,total){
+  let h=`<div class="in" style="left:${pad*cm}px;width:${width*cm}px"></div>`;
+  for(let c=-Math.floor(pad);c<=total-pad-.2;c++){ if(c!==0&&pad+c<total-.45)h+=`<span style="left:${(pad+c)*cm}px">${Math.abs(c)}</span>`; if(pad+c+.5<total)h+=`<u style="left:${(pad+c+.5)*cm}px"></u>`}
+  const x=v=>(pad+v)*cm;
+  h+=`<button class="mk top" data-m="first" aria-label="Erste Zeile" title="Erste Zeile" style="left:${x(s.left+s.fl)}px">${TRI.top}</button><button class="mk bot" data-m="left" aria-label="Einzug links" title="Einzug links" style="left:${x(s.left)}px">${TRI.bot}</button><button class="mk bot" data-m="right" aria-label="Einzug rechts" title="Einzug rechts" style="left:${x(width-s.right)}px">${TRI.bot}</button>`;
+  el.innerHTML=h;
+}
+const PAD=30, CM=37.8;
+function dialogRuler(){const w=r2.clientWidth;if(w)ruler(r2,CM,PAD/CM,(w-2*PAD)/CM,d,w/CM)}
+const r2=$("#r2");
+const kind=()=>d.fl>0?"first":d.fl<0?"hang":"none";
+function seg(id,v){$$(id+" button").forEach(b=>{const on=b.dataset.v===String(v);b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)})}
+function render(){
+  put($("#sample"),d,CM,2,"Neuer Standort im Industriequartier mit eigenem Tor, mehr Platz und Tageslicht im Büro");
+  dialogRuler();
+  $("#font").value=d.font; $("#size").value=de(d.size,0);
+  for(const k of ["left","right"])$("#"+k).value=de(d[k]);
+  $("#um").value=de(d.fl?Math.abs(d.fl):d.um); $("#umf").classList.toggle("off",!d.fl);
+  $("#before").value=de(d.before,0);$("#after").value=de(d.after,0);$("#start").value=d.start;
+  $$("#biu button").forEach(b=>b.classList.toggle("on",!!d[b.dataset.k]));
+  $$("#sws .sw").forEach(b=>b.classList.toggle("on",(b.dataset.c||null)===d.color));
+  seg("#kind",kind());seg("#lh",d.lh);seg("#num",d.num);seg("#pat",d.pat);seg("#fol",d.fol);
+  $$("#pat button").forEach(b=>b.textContent=b.dataset.v.replace("%",count({...d,start:1},1)));
+  $("#pat").hidden=$("#mb").hidden=!d.num; if(!d.num)$("#mx").hidden=true;
+}
+function renderDoc(){
+  $$(".page h1").forEach((h,i)=>{h.dataset.t??=h.textContent;put(h,saved,34,i+1,h.dataset.t)});
+  $$(".page h2").forEach(h=>{h.dataset.t??=h.textContent;h.textContent=(saved.num?h.dataset.h+"  ":"")+h.dataset.t});
+  $("#g1").textContent=(label(saved,1)+" Überschrift 1").trim(); $("#g1").style.fontWeight=saved.b?700:400;$("#g1").style.fontFamily=CSSF[saved.font];$("#g1").style.fontStyle=saved.i?"italic":"normal";
+  const cur=$("#toc .on")?.dataset.i??"1"; $("#toc").innerHTML="";
+  let n=0;$$(".page [data-h]").forEach((h,i)=>{const top=h.tagName==="H1";if(top)n++;const b=document.createElement("button");b.dataset.i=i;b.className=(top?"":"sub ")+(String(i)===cur?"on":"");const no=saved.num?(top?label(saved,n):h.dataset.h):"";b.innerHTML=(no?`<span>${no}</span>`:"")+`<span>${h.dataset.t}</span>`;b.onclick=()=>{$$("#toc button").forEach(x=>x.classList.toggle("on",x===b));h.scrollIntoView({behavior:"smooth",block:"start"})};$("#toc").append(b)});
+  const r1=$("#r1");r1.style.width=21*34+"px";ruler(r1,34,2.5,16,saved,21);
+}
+COLORS.forEach(([c,t])=>{const b=document.createElement("button");b.className="sw"+(c?"":" auto");b.dataset.c=c||"";b.title=t;b.setAttribute("aria-label",t);if(c)b.style.background="#"+c;b.onclick=()=>{d.color=c;render()};$("#sws").append(b)});
+$("#font").onchange=e=>{d.font=e.target.value;render()};
+const num=(id,k,min,max,set)=>{const el=$(id);const go=v=>{if(!Number.isNaN(v)){v=Math.min(max,Math.max(min,v));set?set(v):d[k]=v}render()};el.onchange=()=>go(parseFloat(el.value.replace(",",".")));el.onkeydown=e=>{const st=k==="left"||k==="right"||k==="um"?.25:1;if(e.key==="ArrowUp"||e.key==="ArrowDown"){e.preventDefault();go(rd(parseFloat(el.value.replace(",","."))+(e.key==="ArrowUp"?st:-st)))}};el.onfocus=()=>el.select()};
+num("#size","size",6,72);num("#left","left",0,12);num("#right","right",0,12);num("#before","before",0,72);num("#after","after",0,72);num("#start","start",1,20);
+num("#um","um",0,10,v=>{d.um=v;d.fl=d.fl<0?-v:v});
+$$("#biu button").forEach(b=>b.onclick=()=>{d[b.dataset.k]=d[b.dataset.k]?0:1;render()});
+const pick=(id,f)=>$$(id+" button").forEach(b=>b.onclick=()=>{f(b.dataset.v);render()});
+pick("#kind",v=>{const u=Math.abs(d.fl)||d.um;d.um=u;d.fl=v==="none"?0:v==="first"?u:-u});
+pick("#lh",v=>d.lh=+v);pick("#pat",v=>d.pat=v);pick("#fol",v=>d.fol=v);
+pick("#num",v=>{if(v&&!d.num&&!d.left&&!d.fl){d.left=.76;d.fl=-.76}d.num=v});
+$("#mb").onclick=()=>{$("#mx").hidden=!$("#mx").hidden};
+r2.addEventListener("pointerdown",e=>{const m=e.target.closest(".mk");if(!m)return;e.preventDefault();const w=what=>what;const kindOf=w(m.dataset.m),box=r2.getBoundingClientRect(),W=(box.width-2*PAD)/CM;const F=d.left+d.fl;
+  const move=ev=>{let v=Math.round((ev.clientX-box.left-PAD)/CM*4)/4;v=Math.min(W-1,Math.max(0,v));if(kindOf==="first")d.fl=rd(v-d.left);else if(kindOf==="left"){d.left=v;d.fl=rd(F-v)}else d.right=rd(Math.max(0,Math.round((W-(ev.clientX-box.left-PAD)/CM)*4)/4));if(d.fl)d.um=Math.abs(d.fl);render()};
+  const up=()=>{removeEventListener("pointermove",move);removeEventListener("pointerup",up)};addEventListener("pointermove",move);addEventListener("pointerup",up)});
+function show(on){$("#app").classList.toggle("dlg-on",on);seg("#view",on?"dlg":"main");if(on){d={...saved};render()}}
+$("#open").onclick=()=>show(true);$$("[data-close]").forEach(b=>b.onclick=()=>show(false));
+$("#veil").onmousedown=e=>{if(e.target===$("#veil"))show(false)};
+addEventListener("keydown",e=>{if(e.key==="Escape")show(false)});
+$("#ok").onclick=()=>{saved={...d};renderDoc();show(false)};
+$("#reset").onclick=()=>{d={...WORD};render()};
+$$("#view button").forEach(b=>b.onclick=()=>show(b.dataset.v==="dlg"));
+const theme=t=>{document.documentElement.dataset.theme=t;seg("#theme",t)};
+$$("#theme button").forEach(b=>b.onclick=()=>theme(b.dataset.v));
+$("#sun").onclick=()=>theme(document.documentElement.dataset.theme==="dark"?"light":"dark");
+addEventListener("resize",dialogRuler);
+renderDoc();render();
+$("#wc").textContent=$(".page").innerText.trim().split(/\s+/).length+" Wörter";
+</script>
+</body>
+</html>

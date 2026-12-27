@@ -1,4 +1,4 @@
-/* Menüband: eine ruhige Fläche mit der Titelleiste, Gruppen nur durch feine Linien getrennt, Tokens statt fester Farben */
+/* Menüband: eine ruhige Fläche mit der Titelleiste. Gruppen trennt der Abstand, betont wird mit Weiß und Grau. */
 .ribbon {
   flex-shrink: 0;
   background-color: var(--bg-app);
@@ -6,37 +6,49 @@
   user-select: none;
 }
 
-/* ---------- Reiter: nur Text; ein Balken in Akzentfarbe gleitet unter den aktiven Reiter ---------- */
+/* ---------- Reiter: nur Text; ein weißer Balken gleitet unter den aktiven Reiter ---------- */
 .rb-tabs {
   position: relative;
   display: flex;
-  gap: 0.15rem;
-  padding: 0 0.75rem;
-  border-bottom: 1px solid var(--border-soft);
+  gap: 0.25rem;
+  padding: 0 0.6rem;
+  border-bottom: 1px solid var(--border);
 }
 
 .rb-tab {
   position: relative;
-  padding: 0.5rem 0.75rem 0.55rem;
+  padding: 0.4rem 0.65rem 0.6rem;
   border: none;
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.83rem;
-  font-weight: 500;
+  font-size: 0.94rem;
+  line-height: 22px;
   cursor: pointer;
   transition: color 0.15s;
 }
 
-.rb-tab:hover,
-.rb-tab.active {
+.rb-tab:hover {
   color: var(--text);
 }
 
-/* Reiter, die nur zeitweise da sind (Tabelle, Bild, Kopf- und Fußzeile): in der Akzentfarbe */
-.rb-tab.temporary,
-.rb-tab.temporary:hover,
-.rb-tab.temporary.active {
-  color: var(--accent);
+.rb-tab.active {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Reiter, die nur zeitweise da sind (Tabelle, Bild, Kopf- und Fußzeile): durch eine Linie von den festen getrennt */
+.rb-tab:not(.temporary) + .rb-tab.temporary {
+  margin-left: 0.9rem;
+}
+
+.rb-tab:not(.temporary) + .rb-tab.temporary::before {
+  content: "";
+  position: absolute;
+  left: -0.55rem;
+  top: 0.6rem;
+  bottom: 0.8rem;
+  width: 1px;
+  background-color: var(--border-strong);
 }
 
 .rb-indicator {
@@ -44,14 +56,13 @@
   left: 0;
   bottom: -1px;
   height: 2px;
-  border-radius: 999px;
-  background-color: var(--accent);
+  background-color: var(--ink);
   pointer-events: none;
 }
 
 /* Erst nach der ersten Messung gleiten, sonst fährt der Balken beim Start von links herein */
 .rb-indicator.ready {
-  transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), width 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), width 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -63,50 +74,32 @@
 /* ---------- Werkzeugleiste ---------- */
 .rb-body {
   display: flex;
-  align-items: stretch;
-  height: 92px;
-  padding: 8px 0.75rem 4px;
+  align-items: center;
+  gap: 1.4rem;
+  height: 94px;
+  padding: 0 0.85rem;
   overflow-x: auto;
   overflow-y: hidden;
+  scrollbar-width: none;
 }
 
-/* ---------- Gruppen ---------- */
+.rb-body::-webkit-scrollbar {
+  display: none;
+}
+
+/* ---------- Gruppen: ohne sichtbare Überschrift, die Werkzeuge sprechen für sich (der Name steht für Screenreader da) ---------- */
 .rb-group {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  padding: 0 0.8rem;
-  border-right: 1px solid var(--border-soft);
-}
-
-.rb-group:first-child {
-  padding-left: 0.1rem;
-}
-
-.rb-group:last-child {
-  border-right: none;
-}
-
-.rb-group-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
   justify-content: center;
-  gap: 4px;
-}
-
-.rb-group-label {
-  padding-top: 2px;
-  text-align: center;
-  font-size: 0.68rem;
-  line-height: 14px;
-  color: var(--text-faint);
+  gap: 6px;
 }
 
 .rb-row {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
 }
 
 /* ---------- Knöpfe ---------- */
@@ -114,15 +107,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: none;
-  border-radius: var(--radius-md);
+  border-radius: 7px;
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  transition: background-color 0.15s, color 0.15s;
+  transition: background-color 0.12s, color 0.12s;
 }
 
 .rb-btn:hover:not(:disabled) {
@@ -130,9 +123,10 @@
   color: var(--text);
 }
 
-.rb-btn.active {
-  background-color: var(--accent-wash);
-  color: var(--accent-text);
+.rb-btn.active,
+.rb-btn.active:hover:not(:disabled) {
+  background-color: var(--bg-selected);
+  color: var(--text);
 }
 
 .rb-btn:disabled {
@@ -146,17 +140,18 @@
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  gap: 5px;
-  width: 66px;
-  height: 100%;
-  padding: 6px 2px 2px;
+  gap: 7px;
+  min-width: 78px;
+  height: 72px;
+  padding: 11px 8px 4px;
   border: none;
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.72rem;
-  line-height: 1.15;
+  font-size: 0.84rem;
+  line-height: 1.2;
   text-align: center;
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color 0.15s, color 0.15s;
 }
@@ -171,40 +166,18 @@
   cursor: default;
 }
 
-/* Schrift vergrößern / verkleinern: großes oder kleines A mit Pfeil */
-.rb-aa {
-  gap: 1px;
-  font-weight: 600;
-}
-
-.rb-aa-big {
-  font-size: 15px;
-  line-height: 1;
-}
-
-.rb-aa-small {
-  font-size: 11px;
-  line-height: 1;
-}
-
-.rb-aa-arrow {
-  font-size: 6px;
-  line-height: 1;
-  transform: translateY(-3px);
-}
-
-/* ---------- Schriftart und -größe: Felder so hoch wie die Knöpfe (28 px) ---------- */
+/* ---------- Schriftart und -größe: Felder so hoch wie die Knöpfe (32 px) ---------- */
 .rb-font {
-  width: 148px;
+  width: 156px;
 }
 
 .rb-margins {
-  width: 130px;
+  width: 150px;
 }
 
 .rb-font .sel-trigger,
 .rb-margins .sel-trigger {
-  height: 28px;
+  height: 32px;
   padding-top: 0;
   padding-bottom: 0;
 }
@@ -212,11 +185,10 @@
 .rb-size {
   display: flex;
   align-items: center;
-  height: 28px;
-  margin: 0 2px;
-  border: 1px solid var(--border-soft);
+  height: 32px;
+  margin-left: 3px;
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
-  background-color: var(--bg-sidebar);
   transition: border-color 0.15s;
 }
 
@@ -226,13 +198,13 @@
 }
 
 .rb-size-input {
-  width: 36px;
-  padding: 0.3rem 0 0.3rem 0.5rem;
+  width: 38px;
+  padding: 0.3rem 0 0.3rem 0.65rem;
   border: none;
   outline: none;
   background: transparent;
   color: var(--text);
-  font-size: 0.85rem;
+  font-size: 0.94rem;
   text-align: left;
 }
 
@@ -240,7 +212,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
+  width: 24px;
   align-self: stretch;
   padding: 0;
   border: none;
@@ -259,92 +231,100 @@
 }
 
 .rb-field-label {
-  min-width: 84px;
-  font-size: 0.8rem;
+  min-width: 100px;
+  font-size: 0.88rem;
   color: var(--text-muted);
 }
 
 .rb-static {
-  font-size: 0.8rem;
+  font-size: 0.88rem;
   color: var(--text);
 }
 
-/* ---------- Formatvorlagen ---------- */
+/* ---------- Formatvorlagen: ein zusammenhängendes Feld; jede Vorlage zeigt ihren Namen in ihrer eigenen Schrift ---------- */
 .rb-styles {
   display: flex;
+  align-items: stretch;
+  height: 70px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.rb-styles [role="listbox"] {
+  display: flex;
+}
+
+.rb-style,
+.rb-style-edit {
+  display: flex;
   align-items: center;
-  gap: 4px;
+  padding: 0 1.05rem;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.12s, color 0.12s;
 }
 
 .rb-style {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: space-between;
-  width: 100px;
-  height: 58px;
-  padding: 6px 8px 5px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  background-color: rgba(var(--wash), 0.04);
+  border-right: 1px solid var(--border);
+}
+
+.rb-style:hover:not(:disabled),
+.rb-style-edit:hover:not(:disabled) {
+  background-color: var(--bg-hover);
   color: var(--text);
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.15s, background-color 0.15s;
 }
 
-.rb-style:hover:not(:disabled) {
-  background-color: rgba(var(--wash), 0.08);
+.rb-style.active,
+.rb-style.active:hover:not(:disabled) {
+  background-color: var(--bg-selected);
+  color: var(--text);
 }
 
-.rb-style.active {
-  border-color: var(--accent);
-  background-color: var(--accent-wash);
-}
-
-.rb-style:disabled {
+.rb-style:disabled,
+.rb-style-edit:disabled {
   opacity: 0.4;
   cursor: default;
 }
 
 .rb-style-num {
-  opacity: 0.7;
+  margin-right: 0.3em;
   font-variant-numeric: tabular-nums;
 }
 
-.rb-style-sample {
-  overflow: hidden;
-  white-space: nowrap;
-  line-height: 1.15;
+.rb-style-edit {
+  gap: 0.5rem;
+  color: var(--text);
+  font-size: 0.9rem;
 }
 
-/* Vorschau mit den Größen der Vorlagen im Dokument; die Farbe folgt dem Farbschema der App */
-.rb-style-sample.paragraph {
-  font-size: 11pt;
+/* Schmale Fenster: alles rückt zusammen, "Ändern" zeigt nur noch den Stift */
+@media (max-width: 1130px) {
+  .rb-body {
+    gap: 0.9rem;
+  }
+
+  .rb-style,
+  .rb-style-edit {
+    padding: 0 0.75rem;
+  }
+
+  .rb-style-edit span {
+    display: none;
+  }
 }
 
-.rb-style-sample.h1 {
-  font-size: 14pt;
-  color: var(--bucket-blue);
-}
+@media (max-width: 980px) {
+  .rb-font {
+    width: 128px;
+  }
 
-.rb-style-sample.h2 {
-  font-size: 12.5pt;
-  color: var(--bucket-blue);
-}
-
-.rb-style-sample.h3 {
-  font-size: 11.5pt;
-  color: var(--bucket-blue);
-}
-
-.rb-style-name {
-  overflow: hidden;
-  font-size: 0.68rem;
-  line-height: 14px;
-  color: var(--text-faint);
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  .rb-style {
+    padding: 0 0.55rem;
+  }
 }
 
 .rb-big.open {
@@ -359,9 +339,7 @@
   padding: 0.7rem 0.75rem 0.6rem;
   border: 1px solid var(--border-strong);
   border-radius: 10px;
-  background-color: color-mix(in srgb, var(--bg-card) 95%, transparent);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
+  background-color: var(--bg-card);
   box-shadow: var(--menu-shadow);
   animation: sel-in 0.14s ease;
   user-select: none;
@@ -390,21 +368,21 @@
 
 .tp-label {
   margin-top: 0.5rem;
-  font-size: 0.78rem;
+  font-size: 0.85rem;
   text-align: center;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
-/* Zellenfarben */
+/* Farbfelder: Zellenfarben und Textfarbe der Formatvorlagen */
 .rb-swatch {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
+  margin: 0 2px;
   padding: 0;
-  border: 1px solid var(--border-strong);
-  border-radius: 5px;
+  border: 1px solid rgba(128, 128, 128, 0.45);
+  border-radius: 50%;
   cursor: pointer;
-  transition: border-color 0.15s, transform 0.1s;
 }
 
 .rb-swatch:hover {
@@ -416,28 +394,29 @@
 }
 
 .rb-swatch.on {
-  box-shadow: 0 0 0 1px var(--ink);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 .rb-wide {
   width: auto;
   padding: 0 0.55rem 0 0.45rem;
-  gap: 0.4rem;
-  font-size: 0.78rem;
+  gap: 0.5rem;
+  font-size: 0.88rem;
   white-space: nowrap;
 }
 
 /* Zahlen- und Textfelder im Menüband (Bildbreite, Alternativtext) */
 .rb-input {
   width: 64px;
-  height: 28px;
-  padding: 0 0.55rem;
-  border: 1px solid var(--border-soft);
+  height: 32px;
+  padding: 0 0.65rem;
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
-  background-color: var(--bg-sidebar);
+  background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 0.85rem;
+  font-size: 0.9rem;
   outline: none;
   transition: border-color 0.15s;
 }
@@ -448,7 +427,7 @@
 }
 
 .rb-input.rb-alt {
-  width: 220px;
+  width: 270px;
 }
 
 .rb-readout {
@@ -465,8 +444,8 @@
   border-radius: 999px;
   background-color: var(--bg-selected);
   color: var(--text-muted);
-  font-size: 0.66rem;
-  line-height: 16px;
+  font-size: 0.75rem;
+  line-height: 18px;
 }
 
 /* Menü in einer schwebenden Fläche (Seitenzahl) */
@@ -487,7 +466,7 @@
   border-radius: 6px;
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.85rem;
+  font-size: 0.92rem;
   text-align: left;
   cursor: pointer;
 }
@@ -507,7 +486,7 @@
 }
 
 .rb-menu-hint {
-  font-size: 0.75rem;
+  font-size: 0.82rem;
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
 }
@@ -543,7 +522,7 @@
 .rb-menu-toc small {
   display: block;
   margin-top: 1px;
-  font-size: 0.72rem;
+  font-size: 0.82rem;
   color: var(--text-faint);
   white-space: nowrap;
 }

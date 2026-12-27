@@ -1,0 +1,70 @@
+/* Lineal: der Rand dunkel, der Textbereich heller, Zahlen in cm, halbe Zentimeter als Strich */
+.ruler {
+  position: relative;
+  height: 18px;
+  border-radius: 3px;
+  background-color: var(--rule);
+  color: var(--rule-mark);
+  font-size: 10.5px;
+  line-height: 18px;
+  user-select: none;
+}
+
+.ruler-text {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background-color: var(--rule-text);
+}
+
+.ruler > span {
+  position: absolute;
+  transform: translateX(-50%);
+  font-variant-numeric: tabular-nums;
+}
+
+.ruler > i {
+  position: absolute;
+  top: calc(50% - 2px);
+  width: 1px;
+  height: 4px;
+  background-color: var(--rule-mark);
+  opacity: 0.55;
+}
+
+.ruler-mark {
+  position: absolute;
+  width: 15px;
+  height: 12px;
+  margin-left: -7.5px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+}
+
+.ruler-mark svg {
+  display: block;
+  fill: currentColor;
+  stroke: var(--bg-app);
+  stroke-width: 1;
+}
+
+.ruler-mark.top {
+  top: -5px;
+}
+
+.ruler-mark.bottom {
+  bottom: -5px;
+}
+
+.ruler.editable .ruler-mark {
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.ruler-mark:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+  border-radius: 3px;
+}

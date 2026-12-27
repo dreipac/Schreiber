@@ -38,6 +38,19 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: 2rem 1.5rem 3rem;
+  padding: 0 1.5rem 3rem;
   background-color: var(--canvas);
+}
+
+/* Das Lineal bleibt beim Blättern oben stehen und deckt die Seiten darunter ab */
+.ruler-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  padding: 10px 0;
+  background-color: var(--canvas);
+}
+
+.ruler-bar .ruler {
+  margin: 0 auto;
 }

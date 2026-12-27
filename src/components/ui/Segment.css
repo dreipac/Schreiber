@@ -1,0 +1,38 @@
+.seg {
+  display: flex;
+  height: 34px;
+  padding: 2px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-sidebar);
+}
+
+.seg button {
+  display: grid;
+  place-items: center;
+  padding: 0 0.7rem;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.88rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.seg button:hover {
+  color: var(--text);
+}
+
+.seg button.active {
+  background-color: var(--bg-selected);
+  color: var(--text);
+}
+
+.seg-label {
+  align-self: center;
+  padding: 0 0.4rem 0 0.55rem;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}

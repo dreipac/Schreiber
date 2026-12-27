@@ -42,7 +42,7 @@ button {
 }
 
 ::selection {
-  background-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  background-color: rgba(var(--wash), 0.22);
 }
 
 ::-webkit-scrollbar {
@@ -75,25 +75,27 @@ button {
 }
 
 .kbd {
-  padding: 0 0.35rem;
+  padding: 0 0.4rem;
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-sm);
-  font-size: 0.68rem;
-  line-height: 16px;
+  font-size: 0.75rem;
+  line-height: 17px;
   color: var(--text-faint);
 }
 
-/* Tastaturfokus: ein ruhiger Ring in der Akzentfarbe, nur bei Bedienung per Tastatur */
+/* Tastaturfokus: ein ruhiger Ring in Weiß (hell: Tinte), nur bei Bedienung per Tastatur */
 .rb-btn:focus-visible,
 .rb-big:focus-visible,
 .rb-tab:focus-visible,
 .rb-style:focus-visible,
+.seg button:focus-visible,
+.link-btn:focus-visible,
 .outline-item:focus-visible,
 .statusbar-toggle:focus-visible,
 .zoom-value:focus-visible,
 .window-control:focus-visible,
 .titlebar-search:focus-visible,
 .icon-btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ink);
   outline-offset: -2px;
 }

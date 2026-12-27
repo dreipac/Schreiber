@@ -40,7 +40,7 @@ function pageOfCaret(editor: Editor, setup: PageSetup, pages: number): number {
   }
 }
 
-/** Die Leiste unten: Gliederung ein/aus, Seite x von y, Wörter, Papierformat */
+/** Die Leiste unten: Gliederung ein/aus, Seite x von y, Wörter, Zoom */
 export function StatusBar({ editor, setup, pages, message, outlineOpen, onToggleOutline, zoom, onZoom }: StatusBarProps) {
   const stats = useEditorState({
     editor,
@@ -56,7 +56,7 @@ export function StatusBar({ editor, setup, pages, message, outlineOpen, onToggle
   return (
     <footer className="statusbar">
       <button type="button" className={`statusbar-toggle${outlineOpen ? " active" : ""}`} aria-label="Gliederung" aria-pressed={outlineOpen} title={outlineOpen ? "Gliederung ausblenden" : "Gliederung anzeigen"} onClick={onToggleOutline}>
-        <PanelLeft size={14} />
+        <PanelLeft size={16} strokeWidth={1.75} />
       </button>
       <span>
         Seite {stats.page} von {pages}
@@ -67,14 +67,13 @@ export function StatusBar({ editor, setup, pages, message, outlineOpen, onToggle
           {message}
         </span>
       )}
-      <span className="statusbar-end">A4</span>
       <div className="zoom-control" role="group" aria-label="Zoom">
         <button type="button" className="statusbar-toggle" aria-label="Verkleinern" title="Verkleinern" disabled={zoom <= MIN_ZOOM} onClick={() => onZoom(zoom - 0.1)}>
-          <Minus size={13} />
+          <Minus size={15} />
         </button>
         <input className="zoom-slider" type="range" min={MIN_ZOOM * 100} max={MAX_ZOOM * 100} step={5} value={Math.round(zoom * 100)} aria-label="Zoom" onChange={(e) => onZoom(Number(e.target.value) / 100)} />
         <button type="button" className="statusbar-toggle" aria-label="Vergrößern" title="Vergrößern" disabled={zoom >= MAX_ZOOM} onClick={() => onZoom(zoom + 0.1)}>
-          <Plus size={13} />
+          <Plus size={15} />
         </button>
         <button type="button" className="zoom-value" title="Auf 100 % zurücksetzen" onClick={() => onZoom(1)}>
           {Math.round(zoom * 100)} %

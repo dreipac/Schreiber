@@ -43,6 +43,7 @@ export function TableTab({ editor }: { editor: Editor | null }) {
       </RibbonGroup>
 
       <RibbonGroup label="Zellenfarbe">
+        <span className="rb-field-label">Zellenfarbe</span>
         <RibbonRow>
           {CELL_COLORS.map((c) => (
             <button

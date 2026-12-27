@@ -84,6 +84,7 @@ export function ImageTab({ editor, setup }: { editor: Editor | null; setup: Page
       </RibbonGroup>
 
       <RibbonGroup label="Alternativtext">
+        <span className="rb-field-label">Alternativtext</span>
         <RibbonRow>
           <input
             className="rb-input rb-alt"

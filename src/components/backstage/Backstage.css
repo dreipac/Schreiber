@@ -59,19 +59,8 @@
 }
 
 .bs-item.active {
-  background-color: var(--bg-active);
+  background-color: var(--bg-selected);
   color: var(--text);
-}
-
-.bs-item.active::before {
-  content: "";
-  position: absolute;
-  left: -0.75rem;
-  top: 6px;
-  bottom: 6px;
-  width: 3px;
-  border-radius: 999px;
-  background-color: var(--ink);
 }
 
 .bs-list {

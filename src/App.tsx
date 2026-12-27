@@ -159,7 +159,7 @@ export default function App() {
 
   return (
     <div ref={appRef} className={`app${maximized ? " maximized" : ""}`}>
-      <TitleBar title={doc.name} modified={doc.dirty} />
+      <TitleBar title={doc.name} state={doc.dirty ? "Nicht gespeichert" : doc.path ? "Gespeichert" : undefined} />
       <Ribbon
         editor={editor}
         setup={setup}

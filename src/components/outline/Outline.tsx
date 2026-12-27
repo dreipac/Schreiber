@@ -45,11 +45,11 @@ export function Outline({ editor, styles }: OutlineProps) {
     (pos: number) => {
       if (!editor) return;
       editor.chain().focus().setTextSelection(pos + 1).run();
-      // Die Überschrift an den oberen Rand der Fläche rücken; die Fläche ist der Behälter mit der Bildlaufleiste
+      // Die Überschrift an den oberen Rand der Fläche rücken, knapp unter das Lineal; die Fläche ist der Behälter mit der Bildlaufleiste
       const surface = editor.view.dom.closest<HTMLElement>(".workspace");
       if (!surface) return;
       const caret = editor.view.coordsAtPos(pos + 1);
-      surface.scrollTo({ top: surface.scrollTop + caret.top - surface.getBoundingClientRect().top - 32, behavior: "smooth" });
+      surface.scrollTo({ top: surface.scrollTop + caret.top - surface.getBoundingClientRect().top - 56, behavior: "smooth" });
     },
     [editor],
   );

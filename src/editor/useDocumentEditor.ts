@@ -11,7 +11,7 @@ import { DocImage } from "./extensions/Images";
 import { PageCount, PageNumber } from "./extensions/PageFields";
 import { DocTable, DocTableCell, DocTableRow } from "./extensions/Tables";
 import { TableOfContents, TocEntry, TocTitle } from "./extensions/TableOfContents";
-import { pageGeometry, twipsToPx, type PageSetup } from "./page";
+import { CARET_SCROLL, pageGeometry, twipsToPx, type PageSetup } from "./page";
 import { DEFAULT_STYLES, type DocStyles } from "./styles";
 import "./fonts.css";
 import "./editor.css";
@@ -83,6 +83,7 @@ export function useDocumentEditor({ setup, onPages, onError, getStyles }: Option
     content: "<p></p>",
     autofocus: "start",
     editorProps: {
+      ...CARET_SCROLL,
       attributes: { class: "doc", lang: "de", spellcheck: "true" },
     },
   });

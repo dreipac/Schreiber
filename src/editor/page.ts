@@ -69,6 +69,15 @@ export function pageGeometry(setup: PageSetup): PageGeometry {
   };
 }
 
+/**
+ * Oben liegt das Lineal über der Fläche (38 px). Die Schreibmarke soll beim Blättern nicht darunter verschwinden: Abstände, mit
+ * denen ProseMirror sie ins Bild rückt (`scrollThreshold`, `scrollMargin`).
+ */
+export const CARET_SCROLL = {
+  scrollThreshold: { top: 44, right: 0, bottom: 0, left: 0 },
+  scrollMargin: { top: 56, right: 5, bottom: 5, left: 5 },
+};
+
 /** Zoom der Ansicht: 50 % bis 200 %. Er skaliert nur die Darstellung; Umbrüche und Maße des Dokuments bleiben dieselben. */
 export const MIN_ZOOM = 0.5;
 export const MAX_ZOOM = 2;

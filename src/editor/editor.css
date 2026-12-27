@@ -11,9 +11,10 @@
   /* Papier und Text */
   --paper: #ffffff;
   --paper-text: #000000;
-  /* Rand und Schatten der Seite: im dunklen Schema liegt sie ohne Linie, nur mit weichem Schatten auf der tiefen Fläche */
+  /* Markierungen auf dem Papier (Zellen, Bildrahmen, Felder): immer dunkel, auch im dunklen Schema, denn das Papier bleibt weiß */
+  --paper-mark: #1d1d1d;
+  /* Rand der Seite: im dunklen Schema liegt sie ohne Linie auf der tiefen Fläche */
   --page-edge: transparent;
-  --shadow-page: 0 1px 2px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.4);
   /* Die Formatvorlagen (Schrift, Größe, Farbe) setzt EditorSurface als --st-* (siehe styles.ts) */
 
   position: relative;
@@ -21,10 +22,9 @@
   margin: 0 auto;
 }
 
-/* Hell: ein feiner Rand und ein leichter Schatten */
+/* Hell: nur ein feiner Rand */
 :root[data-theme="light"] .pages-wrap {
   --page-edge: var(--border-strong);
-  --shadow-page: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
 /* ---------- Seiten im Hintergrund und Umbruchzonen darüber ---------- */
@@ -50,7 +50,7 @@
   width: var(--page-w);
   height: var(--page-h);
   background-color: var(--paper);
-  box-shadow: 0 0 0 1px var(--page-edge), var(--shadow-page);
+  box-shadow: 0 0 0 1px var(--page-edge);
 }
 
 .page-zone {
@@ -85,6 +85,11 @@
 }
 
 /* ---------- Der Text ---------- */
+/* Auswahl im Text: grau wie in Word, das Papier ist in beiden Schemas weiß */
+.pages-wrap ::selection {
+  background-color: rgba(0, 0, 0, 0.18);
+}
+
 .pages-wrap > div:not(.pages-bg):not(.pages-fg):not(.pages-hf) {
   position: relative;
   z-index: 1;
@@ -573,7 +578,7 @@
   position: absolute;
   inset: 0;
   z-index: 2;
-  background-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  background-color: color-mix(in srgb, var(--paper-mark) 16%, transparent);
   pointer-events: none;
 }
 
@@ -584,7 +589,7 @@
   bottom: 0;
   z-index: 3;
   width: 4px;
-  background-color: var(--accent);
+  background-color: var(--paper-mark);
   pointer-events: none;
 }
 
@@ -643,7 +648,7 @@
 }
 
 .doc .img-box.selected {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--paper-mark);
   outline-offset: 0;
 }
 
@@ -656,7 +661,7 @@
   height: 10px;
   border: 1px solid var(--paper);
   border-radius: 2px;
-  background-color: var(--accent);
+  background-color: var(--paper-mark);
   cursor: nwse-resize;
 }
 
@@ -750,8 +755,8 @@
 }
 
 .hf-zone.empty:hover .hf-ph {
-  background-color: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--accent);
+  background-color: color-mix(in srgb, var(--paper-mark) 7%, transparent);
+  color: var(--paper-mark);
 }
 
 .hf-zone.active {
@@ -781,7 +786,7 @@
 
 .hf-part.open .hf-text .hf-field {
   border-radius: 3px;
-  background-color: color-mix(in srgb, var(--accent) 18%, transparent);
+  background-color: color-mix(in srgb, var(--paper-mark) 11%, transparent);
 }
 
 /* Während Kopf- oder Fußzeile bearbeitet wird, tritt der Text zurück */
@@ -863,7 +868,7 @@
 
 /* Beim Bearbeiten von Kopf- oder Fußzeile tritt der Text zurück (siehe oben); markiert zeigt sich der Block mit Rahmen */
 .doc .toc.ProseMirror-selectednode {
-  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--paper-mark) 55%, transparent);
   outline-offset: 2px;
   border-radius: 2px;
 }

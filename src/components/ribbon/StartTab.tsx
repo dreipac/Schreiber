@@ -1,5 +1,7 @@
 import type { Editor } from "@tiptap/react";
 import {
+  AArrowDown,
+  AArrowUp,
   AlignCenter,
   AlignJustify,
   AlignLeft,
@@ -46,6 +48,8 @@ export function StartTab({ editor, styles, onStyles }: { editor: Editor | null; 
       <RibbonGroup label="Verlauf">
         <RibbonRow>
           <RibbonButton icon={Undo2} label="Rückgängig" shortcut="Strg+Z" disabled={!s.canUndo} onClick={() => run((c) => c.undo())} />
+        </RibbonRow>
+        <RibbonRow>
           <RibbonButton icon={Redo2} label="Wiederholen" shortcut="Strg+Y" disabled={!s.canRedo} onClick={() => run((c) => c.redo())} />
         </RibbonRow>
       </RibbonGroup>
@@ -64,33 +68,13 @@ export function StartTab({ editor, styles, onStyles }: { editor: Editor | null; 
             onChange={(name) => run((c) => c.setDocFont(name))}
           />
           <SizeBox value={s.size} onCommit={(pt) => run((c) => c.setDocFontSize(pt))} onDone={focusEditor} />
-          <button
-            type="button"
-            className="rb-btn rb-aa"
-            aria-label="Schrift vergrößern"
-            title="Schrift vergrößern (Strg+Umschalt+>)"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => run((c) => c.setDocFontSize(stepSize(s.size, 1)))}
-          >
-            <span className="rb-aa-big">A</span>
-            <span className="rb-aa-arrow">▲</span>
-          </button>
-          <button
-            type="button"
-            className="rb-btn rb-aa"
-            aria-label="Schrift verkleinern"
-            title="Schrift verkleinern (Strg+Umschalt+<)"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => run((c) => c.setDocFontSize(stepSize(s.size, -1)))}
-          >
-            <span className="rb-aa-small">A</span>
-            <span className="rb-aa-arrow">▼</span>
-          </button>
         </RibbonRow>
         <RibbonRow>
           <RibbonButton icon={Bold} label="Fett" shortcut="Strg+B" active={s.bold} onClick={() => run((c) => c.toggleEmphasis("bold"))} />
           <RibbonButton icon={Italic} label="Kursiv" shortcut="Strg+I" active={s.italic} onClick={() => run((c) => c.toggleEmphasis("italic"))} />
           <RibbonButton icon={Underline} label="Unterstrichen" shortcut="Strg+U" active={s.underline} onClick={() => run((c) => c.toggleUnderline())} />
+          <RibbonButton icon={AArrowUp} label="Schrift vergrößern" shortcut="Strg+Umschalt+>" onClick={() => run((c) => c.setDocFontSize(stepSize(s.size, 1)))} />
+          <RibbonButton icon={AArrowDown} label="Schrift verkleinern" shortcut="Strg+Umschalt+<" onClick={() => run((c) => c.setDocFontSize(stepSize(s.size, -1)))} />
         </RibbonRow>
       </RibbonGroup>
 

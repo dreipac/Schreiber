@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { Pencil, RotateCcw } from "lucide-react";
 import type { Editor } from "@tiptap/react";
@@ -16,20 +16,17 @@ function apply(editor: Editor, style: ParagraphStyle) {
   else chain.setHeading({ level: Number(style[1]) as 1 | 2 | 3 }).run();
 }
 
-/** Größe der Vorschau in der Kachel: die der Vorlage im Verhältnis zur von Word, damit die Kachel nicht überläuft */
-const SAMPLE_PT: Record<StyleId, number> = { paragraph: 11, h1: 14, h2: 12, h3: 11.5 };
+/** Größe des Namens in der Galerie (px) bei der Schriftgröße von Word; eine geänderte Größe wirkt im Verhältnis dazu */
+const SAMPLE_PX: Record<StyleId, number> = { paragraph: 15, h1: 21, h2: 18, h3: 16 };
 
-/** Die Vorschau einer Kachel folgt der Vorlage: Schrift, Größe, Auszeichnung; die Farbe nur, wenn sie geändert wurde */
+/** Der Name folgt der Vorlage: Schrift, Größe und Auszeichnung. Die Farbe nicht: sie gilt für weißes Papier und wäre hier schlecht lesbar. */
 function sampleStyle(id: StyleId, s: StyleDef): CSSProperties {
-  const def = DEFAULT_STYLES[id];
-  const ratio = s.fontSize / def.fontSize;
   return {
     fontFamily: fontCss(findFont(s.fontFamily) ?? DOC_FONTS[0]),
-    fontSize: `${Math.min(17, Math.max(8, SAMPLE_PT[id] * ratio))}pt`,
-    fontWeight: s.bold ? 700 : undefined,
+    fontSize: Math.min(24, Math.max(12, (SAMPLE_PX[id] * s.fontSize) / DEFAULT_STYLES[id].fontSize)),
+    fontWeight: s.bold ? 700 : 400,
     fontStyle: s.italic ? "italic" : undefined,
     textDecoration: s.underline ? "underline" : undefined,
-    color: s.color === def.color ? undefined : s.color ? `#${s.color}` : "var(--text)",
   };
 }
 
@@ -41,8 +38,8 @@ interface GalleryProps {
 }
 
 /**
- * Die Absatzformate als Kacheln mit Vorschau, wie die Formatvorlagen-Galerie in Word. Rechtsklick auf eine Kachel öffnet
- * ein Menü: "Ändern …" (Dialog für Schrift, Größe, Auszeichnung und Farbe) und "Auf Word-Standard zurücksetzen".
+ * Die Formatvorlagen nebeneinander, wie die Galerie in Word; jede zeigt ihren Namen so, wie sie formatiert. Der Stift ändert
+ * die Vorlage an der Schreibmarke, ein Rechtsklick auf eine Vorlage öffnet ein Menü zum Ändern und Zurücksetzen.
  */
 export function StyleGallery({ editor, current, styles, onStyles }: GalleryProps) {
   const [menu, setMenu] = useState<{ id: StyleId; x: number; y: number } | null>(null);
@@ -74,8 +71,14 @@ export function StyleGallery({ editor, current, styles, onStyles }: GalleryProps
     editor?.commands.focus();
   };
 
+  const cancel = useCallback(() => {
+    setEditing(null);
+    editor?.commands.focus(null, { scrollIntoView: false });
+  }, [editor]);
+
   return (
-    <div className="rb-styles" role="listbox" aria-label="Formatvorlagen">
+    <div className="rb-styles">
+      <div role="listbox" aria-label="Formatvorlagen" aria-orientation="horizontal">
       {(Object.keys(STYLE_LABELS) as StyleId[]).map((id) => (
         <button
           key={id}
@@ -93,13 +96,25 @@ export function StyleGallery({ editor, current, styles, onStyles }: GalleryProps
             setMenu({ id, x: e.clientX, y: e.clientY });
           }}
         >
-          <span className={`rb-style-sample ${id}`} style={sampleStyle(id, styles[id])}>
+          <span style={sampleStyle(id, styles[id])}>
             {sampleLabel(id, styles) !== null && <span className="rb-style-num">{sampleLabel(id, styles)} </span>}
-            AaBbCc
+            {STYLE_LABELS[id]}
           </span>
-          <span className="rb-style-name">{STYLE_LABELS[id]}</span>
         </button>
       ))}
+      </div>
+      <button
+        type="button"
+        className="rb-style-edit"
+        aria-label={`Formatvorlage „${STYLE_LABELS[current ?? "paragraph"]}“ ändern`}
+        title={`„${STYLE_LABELS[current ?? "paragraph"]}“ ändern`}
+        disabled={!editor}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setEditing(current ?? "paragraph")}
+      >
+        <Pencil size={16} strokeWidth={1.75} />
+        <span>Ändern</span>
+      </button>
 
       {menu &&
         createPortal(
@@ -140,7 +155,7 @@ export function StyleGallery({ editor, current, styles, onStyles }: GalleryProps
           document.body,
         )}
 
-      {editing && <StyleDialog id={editing} value={styles[editing]} onApply={(v) => change(editing, v)} onCancel={() => setEditing(null)} />}
+      {editing && <StyleDialog id={editing} styles={styles} onApply={(v) => change(editing, v)} onCancel={cancel} />}
     </div>
   );
 }

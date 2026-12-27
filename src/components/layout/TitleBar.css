@@ -17,12 +17,6 @@
   padding-left: 0.85rem;
 }
 
-.titlebar-toggle {
-  width: 26px;
-  height: 26px;
-  margin-left: 0.5rem;
-}
-
 .brand-logo {
   display: block;
   width: 20px;
@@ -40,30 +34,28 @@
   align-items: center;
   gap: 0.5rem;
   width: 360px;
-  height: 22px;
-  padding: 0 0.6rem;
-  border: 1px solid transparent;
+  height: 28px;
+  padding: 0 0.4rem 0 0.7rem;
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background-color: var(--titlebar-field);
-  color: var(--titlebar-muted);
-  font-size: 0.78rem;
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 0.85rem;
   cursor: pointer;
   transition: border-color 0.15s, color 0.15s;
 }
 
 .titlebar-search:hover {
-  border-color: rgba(var(--titlebar-wash), 0.1);
-  background-color: var(--titlebar-field-hover);
+  border-color: var(--border-strong);
   color: var(--titlebar-text);
-}
-
-.titlebar-search .kbd {
-  border-color: rgba(var(--titlebar-wash), 0.14);
-  color: var(--titlebar-muted);
 }
 
 .titlebar-search span:nth-child(2) {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   text-align: left;
 }
 
@@ -71,17 +63,6 @@
   display: flex;
   align-items: center;
   height: 100%;
-}
-
-.titlebar-assistant {
-  width: 26px;
-  height: 26px;
-  margin-right: 0.5rem;
-}
-
-.titlebar-assistant.active {
-  background-color: var(--bg-selected);
-  color: var(--text);
 }
 
 .window-controls {
@@ -112,35 +93,46 @@
   color: #ffffff;
 }
 
-/* Schreiber: Logo und Dateiname links, Umschalter fürs Farbschema */
+/* Schreiber: Zeichen, Dateiname und Stand links, Umschalter fürs Farbschema rechts */
 .titlebar-brand {
   min-width: 0;
-  max-width: 28%;
+  /* bis kurz vor das Suchfeld in der Mitte (360 px breit) */
+  max-width: calc(50% - 196px);
+}
+
+.brand-logo {
+  flex-shrink: 0;
 }
 
 .titlebar-doc {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.8rem;
-  font-weight: 500;
-  letter-spacing: 0.01em;
+  font-size: 0.94rem;
+  font-weight: 600;
+}
+
+.titlebar-state {
+  flex-shrink: 0;
+  font-size: 0.82rem;
+  color: var(--text-faint);
 }
 
 .titlebar-theme {
-  width: 26px;
-  height: 26px;
-  margin-right: 0.5rem;
+  width: 32px;
+  height: 30px;
+  margin-right: 0.25rem;
   color: var(--titlebar-muted);
 }
 
-.titlebar-theme:hover {
-  background-color: rgba(var(--titlebar-wash), 0.12);
-  color: var(--titlebar-text);
-}
+/* Schmale Fenster: das Suchfeld gibt dem Dateinamen Platz */
+@media (max-width: 1080px) {
+  .titlebar .titlebar-search {
+    width: 230px;
+  }
 
-.titlebar-modified {
-  font-size: 0.6rem;
-  vertical-align: 1px;
-  color: var(--titlebar-muted);
+  .titlebar-brand {
+    max-width: calc(50% - 131px);
+  }
 }

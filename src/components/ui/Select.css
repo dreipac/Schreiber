@@ -12,9 +12,9 @@
   gap: 0.6rem;
   width: 100%;
   padding: 0.35rem 0.6rem 0.35rem 0.75rem;
-  border: 1px solid var(--border-soft);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
-  background-color: var(--bg-sidebar);
+  background: transparent;
   color: var(--text);
   font-size: 0.95rem;
   text-align: left;
@@ -52,7 +52,7 @@
 
 .sel.sm .sel-trigger {
   padding: 0.35rem 0.5rem 0.35rem 0.65rem;
-  font-size: 0.85rem;
+  font-size: 0.94rem;
 }
 
 /* ---------- Menü ---------- */
@@ -63,10 +63,7 @@
   padding: 4px;
   border: 1px solid var(--border-strong);
   border-radius: 10px;
-  /* Fast deckend: das Menü liegt oft über dem weißen Papier, durchscheinend wäre der Text schlecht lesbar */
-  background-color: color-mix(in srgb, var(--bg-card) 95%, transparent);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
+  background-color: var(--bg-card);
   box-shadow: var(--menu-shadow);
   animation: sel-in 0.14s ease;
   user-select: none;
@@ -90,7 +87,7 @@
   padding: 0.42rem 0.6rem;
   border-radius: 6px;
   color: var(--text-muted);
-  font-size: 0.88rem;
+  font-size: 0.94rem;
   cursor: pointer;
 }
 
@@ -114,7 +111,7 @@
 
 .sel-hint {
   flex-shrink: 0;
-  font-size: 0.76rem;
+  font-size: 0.82rem;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
   color: var(--text-faint);
@@ -122,7 +119,7 @@
 
 .sel-check {
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--text);
 }
 
 @media (prefers-reduced-motion: reduce) {

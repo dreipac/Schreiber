@@ -1,11 +1,11 @@
 .outline {
   display: flex;
   flex-direction: column;
-  width: 232px;
+  width: 236px;
   flex-shrink: 0;
   padding: 0.9rem 0.6rem 1rem;
   border-right: 1px solid var(--border);
-  background-color: var(--bg-app);
+  background-color: var(--bg-sidebar);
   overflow-y: auto;
   user-select: none;
 }
@@ -13,16 +13,14 @@
 .outline-title {
   margin: 0 0 0.6rem;
   padding: 0 0.55rem;
-  font-size: 0.68rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 0.82rem;
+  font-weight: 500;
   color: var(--text-faint);
 }
 
 .outline-empty {
   padding: 0 0.55rem;
-  font-size: 0.78rem;
+  font-size: 0.88rem;
   line-height: 1.5;
   color: var(--text-faint);
 }
@@ -39,48 +37,42 @@
 .outline-item {
   position: relative;
   display: flex;
-  gap: 0.5rem;
+  gap: 0.55rem;
   width: 100%;
-  padding: 0.28rem 0.55rem;
+  padding: 0.38rem 0.55rem;
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: 7px;
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.8rem;
-  line-height: 1.35;
+  font-size: 0.94rem;
+  line-height: 1.4;
   text-align: left;
   cursor: pointer;
   transition: background-color 0.15s, color 0.15s;
 }
 
 .outline-item:hover {
-  background-color: var(--bg-hover);
   color: var(--text);
-}
-
-.outline-item.level-1 {
-  color: var(--text);
-  font-weight: 500;
 }
 
 .outline-item.level-2 {
-  padding-left: 1.2rem;
+  padding-left: 1.6rem;
+  font-size: 0.88rem;
 }
 
 .outline-item.level-3 {
-  padding-left: 1.85rem;
-  font-size: 0.77rem;
+  padding-left: 2.6rem;
+  font-size: 0.88rem;
 }
 
 .outline-item.current {
-  background-color: var(--accent-wash);
-  color: var(--accent-text);
+  background-color: var(--bg-selected);
+  color: var(--text);
 }
 
 .outline-num {
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
-  opacity: 0.75;
 }
 
 .outline-text {

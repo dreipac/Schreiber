@@ -2,22 +2,17 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { createPortal } from "react-dom";
 import type { LucideIcon } from "lucide-react";
 
-/** Eine Gruppe des Menübands: die Werkzeuge oben, die Beschriftung darunter, wie in Word */
+/** Eine Gruppe des Menübands. Ihr Name ist nicht zu sehen, er steht nur für Screenreader da. */
 export function RibbonGroup({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="rb-group" role="group" aria-label={label}>
-      <div className="rb-group-body">{children}</div>
-      <div className="rb-group-label">{label}</div>
+      {children}
     </div>
   );
 }
 
 export function RibbonRow({ children }: { children: ReactNode }) {
   return <div className="rb-row">{children}</div>;
-}
-
-export function RibbonDivider() {
-  return <span className="rb-divider" role="separator" aria-orientation="vertical" />;
 }
 
 interface RibbonButtonProps {
@@ -43,7 +38,7 @@ export function RibbonButton({ icon: Icon, label, shortcut, active, disabled, on
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
     >
-      <Icon size={16} strokeWidth={1.9} />
+      <Icon size={18} strokeWidth={1.75} />
     </button>
   );
 }
@@ -59,7 +54,7 @@ interface TextButtonProps {
 export function RibbonTextButton({ icon: Icon, label, disabled, onClick }: TextButtonProps) {
   return (
     <button type="button" className="rb-btn rb-wide" disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>
-      <Icon size={15} strokeWidth={1.8} />
+      <Icon size={16} strokeWidth={1.75} />
       <span>{label}</span>
     </button>
   );
@@ -84,7 +79,7 @@ export function RibbonBigButton({ icon: Icon, label, shortcut, disabled, onClick
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
     >
-      <Icon size={20} strokeWidth={1.7} />
+      <Icon size={22} strokeWidth={1.6} />
       <span>{label}</span>
     </button>
   );
@@ -144,7 +139,7 @@ export function RibbonBigDropdown({ icon: Icon, label, disabled, children }: Dro
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => setOpen((o) => !o)}
       >
-        <Icon size={20} strokeWidth={1.7} />
+        <Icon size={22} strokeWidth={1.6} />
         <span>{label}</span>
       </button>
       {open &&
