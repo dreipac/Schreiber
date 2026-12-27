@@ -161,7 +161,8 @@ export function numberingCssVars(styles: DocStyles): Record<string, string> {
     // In einer leeren Überschrift steht die Nummer immer links vom Cursor: ohne Text hat sie keinen Platz im Fluss, denn WebKit
     // setzt den Cursor einer leeren Zeile vor eine eingefügte Nummer (außen stehende Nummern haben dieses Problem nicht)
     vars[`${k}-numeleft`] = outside ? `${-hanging}pt` : "auto";
-    vars[`${k}-numeright`] = outside ? "auto" : "100%";
+    // Der Cursor steht am Anfang der Zeile, also um den Einzug der ersten Zeile versetzt: die Nummer endet dort
+    vars[`${k}-numeright`] = outside ? "auto" : `calc(100% - ${styles[id].firstLine / 20}pt)`;
     if (outside) vars[`${k}-ti`] = "0pt";
     // Sonst bis zum nächsten Tabulatorschritt (36 pt) oder gar nicht
     vars[`${k}-numw`] = def?.follow === "tab" && !outside ? "36pt" : "0pt";
