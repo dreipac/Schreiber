@@ -8,7 +8,7 @@
 # pkgver ist die Version des Programms; `node scripts/version.mjs set <version>` hält sie im Gleichschritt mit package.json.
 
 pkgname=schreiber
-pkgver=0.2.0
+pkgver=0.2.1
 pkgrel=1
 pkgdesc='Textverarbeitung, die aussieht wie Word und .docx-Dateien schreibt, die in Word gleich aussehen'
 arch=('x86_64')
