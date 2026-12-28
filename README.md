@@ -101,4 +101,4 @@ Im Entwicklungsmodus gibt es in der Browser-Konsole Prüfhelfer: `__fill(24)` un
 | `src/editor/` | Editor (TipTap), Seitenmodell, Schriften, Umbruch-Rechnung |
 | `src/assets/fonts/` | Mitgelieferte Schriften (Carlito, Arimo, Tinos, Cousine, Caladea, Inter, Eudoxus Sans, OFL) |
 | `src-tauri/` | Rust-Teil: Fenster, Dateien lesen und schreiben, Sicherungen |
-| `branding/` | Logo als SVG und PNG |
+| `branding/` | Logo: Vorlage (`logo-original.png`) und beschnitten (`logo-1024.png`); daraus entstehen die Symbole mit `npx tauri icon` |

@@ -16,7 +16,7 @@ refresh() {
 }
 
 if [[ "${1:-}" == "--entfernen" ]]; then
-  rm -f "$bin" "$desktop" "$mime" "$icons/32x32/apps/schreiber.png" "$icons/128x128/apps/schreiber.png" "$icons/256x256/apps/schreiber.png"
+  rm -f "$bin" "$desktop" "$mime" "$icons"/{32x32,48x48,64x64,128x128,256x256,512x512}/apps/schreiber.png
   refresh
   echo "Schreiber ist entfernt. Dokumente und Sicherungen bleiben."
   exit 0
@@ -26,8 +26,11 @@ npm run tauri build -- --no-bundle
 
 install -Dm755 src-tauri/target/release/schreiber "$bin"
 install -Dm644 src-tauri/icons/32x32.png "$icons/32x32/apps/schreiber.png"
+install -Dm644 src-tauri/icons/48x48.png "$icons/48x48/apps/schreiber.png"
+install -Dm644 src-tauri/icons/64x64.png "$icons/64x64/apps/schreiber.png"
 install -Dm644 src-tauri/icons/128x128.png "$icons/128x128/apps/schreiber.png"
 install -Dm644 "src-tauri/icons/128x128@2x.png" "$icons/256x256/apps/schreiber.png"
+install -Dm644 src-tauri/icons/icon.png "$icons/512x512/apps/schreiber.png"
 
 install -d "$(dirname "$desktop")" "$(dirname "$mime")"
 cat > "$mime" <<XML
