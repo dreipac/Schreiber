@@ -23,9 +23,9 @@ fi
 
 # Erst jetzt die Werkzeuge für den Test
 if command -v pacman >/dev/null; then
-  pacman -S --noconfirm --needed xorg-server-xvfb xdotool imagemagick desktop-file-utils dbus >/dev/null
+  pacman -S --noconfirm --needed xorg-server-xvfb xcompmgr xdotool imagemagick desktop-file-utils dbus >/dev/null
 else
-  apt-get install -y -qq --no-install-recommends xvfb xauth xdotool imagemagick desktop-file-utils dbus >/dev/null
+  apt-get install -y -qq --no-install-recommends xvfb xauth xcompmgr xdotool imagemagick desktop-file-utils dbus >/dev/null
 fi
 echo "== Startmenü-Eintrag"
 entry=$(grep -li '^Name=Schreiber' /usr/share/applications/*.desktop | head -1)
@@ -36,8 +36,10 @@ desktop-file-validate "$entry" || true
 Xvfb :99 -screen 0 1400x900x24 >/dev/null 2>&1 &
 export DISPLAY=:99
 sleep 2
-# Ohne Grafikkarte bliebe das Fenster sonst leer
-export WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1
+# Das Fenster ist durchsichtig, wie jeder Desktop braucht der Bildschirm deshalb einen Compositor. Grafikeinstellungen von
+# WebKit bleiben, wie sie sind: WEBKIT_DISABLE_DMABUF_RENDERER=1 macht das Fenster hier ab WebKitGTK 2.54 schwarz.
+xcompmgr >/dev/null 2>&1 &
+sleep 1
 setsid dbus-run-session -- "$bin" /test/brief.docx >app.log 2>&1 &
 app=$!
 shot() { import -window root "$1.png"; }
@@ -70,33 +72,9 @@ shot 4-drucken
 alive
 echo "== Meldungen des Programms"
 cat app.log
-
-# Bleibt das Fenster schwarz, liegt es am Paket oder an diesem Bildschirm ohne Grafikkarte? Zum Vergleich noch einmal mit
-# anderen Einstellungen starten, zuletzt mit einem Compositor, wie ihn jeder Desktop hat (das Fenster ist durchsichtig).
-if command -v pacman >/dev/null; then
-  pacman -S --noconfirm --needed xcompmgr >/dev/null
-  echo "== $(pacman -Q webkit2gtk-4.1)"
-else
-  apt-get install -y -qq --no-install-recommends xcompmgr >/dev/null
-  echo "== WebKitGTK $(dpkg-query -W -f='${Version}' libwebkit2gtk-4.1-0)"
+if command -v pacman >/dev/null; then pacman -Q webkit2gtk-4.1; else dpkg-query -W libwebkit2gtk-4.1-0; fi
+# Ein schwarzes Foto ist nur wenige KB groß: dann ist zwar gespeichert worden, zu sehen war aber nichts
+if [[ $(stat -c %s 1-geoeffnet.png) -lt 5000 ]]; then
+  echo "FEHLER: Das Fenster blieb schwarz"
+  exit 1
 fi
-kill -- -"$app" 2>/dev/null || true
-sleep 3
-variant() {
-  local name=$1
-  shift
-  rm -rf "$HOME/.local/share/com.armin.schreiber/recovery"
-  setsid env -u WEBKIT_DISABLE_DMABUF_RENDERER -u WEBKIT_DISABLE_COMPOSITING_MODE "$@" dbus-run-session -- "$bin" /test/brief.docx >"$name.log" 2>&1 &
-  local pid=$!
-  sleep 20
-  shot "$name"
-  echo "Variante $name: $(stat -c %s "$name.png") Bytes (unter 5000 = schwarz)"
-  kill -- -"$pid" 2>/dev/null || true
-  sleep 3
-}
-variant v1-ohne-einstellungen
-variant v2-ohne-dmabuf WEBKIT_DISABLE_DMABUF_RENDERER=1
-xcompmgr >/dev/null 2>&1 &
-sleep 2
-variant v3-compositor
-variant v4-compositor-ohne-dmabuf WEBKIT_DISABLE_DMABUF_RENDERER=1
