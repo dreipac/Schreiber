@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.2.1 (28.12.2026)
+
+- Neues Logo: im Startmenü, in der Taskleiste und in der Titelleiste, in mehr Grössen für ein scharfes Bild.
+- Arch Linux: Die Rechtschreibprüfung fehlte auf Rechnern ohne `hunspell`; das Paket verlangt es jetzt.
+
 ## 0.2.0 (27.12.2026)
 
 - Beschriftungen und Abbildungsverzeichnis: Rechtsklick auf ein Bild → „Beschriftung einfügen …“ fragt Bezeichnung (Abbildung, Tabelle, Gleichung) und Text und setzt die Beschriftung unter das Bild, auch unter frei stehende Bilder. Die Zahl ist ein Feld (in Word `SEQ`) und zählt sich selbst. Unter Referenzen → „Abbildungsverzeichnis“ gibt es ein Verzeichnis, das sich mit den Beschriftungen aktualisiert, mit Seitenzahlen und Strg+Klick. Sein Reiter heißt „Abbildungsverzeichnis“. In Word wird es ein echtes `TOC \c`-Feld mit Lesezeichen.
