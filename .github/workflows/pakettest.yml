@@ -1,0 +1,65 @@
+# Probiert die Pakete eines Releases in frischen Systemen aus: installieren, starten, Word-Datei öffnen, speichern.
+# Start von Hand (Actions → Pakettest). Bildschirmfotos und Protokoll hängen am Lauf unter "Artifacts".
+name: Pakettest
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release, dessen Pakete geprüft werden
+        default: v0.2.0
+
+permissions:
+  contents: read
+
+jobs:
+  paket:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: arch, image: "archlinux:latest", asset: "schreiber-[0-9]*x86_64.pkg.tar.zst" }
+          - { name: debian-12, image: "debian:12", asset: "*_amd64.deb" }
+          - { name: debian-13, image: "debian:13", asset: "*_amd64.deb" }
+          - { name: ubuntu-22.04, image: "ubuntu:22.04", asset: "*_amd64.deb" }
+          - { name: ubuntu-24.04, image: "ubuntu:24.04", asset: "*_amd64.deb" }
+          - { name: ubuntu-26.04, image: "ubuntu:26.04", asset: "*_amd64.deb" }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Paket aus dem Release holen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          ASSET: ${{ matrix.asset }}
+        run: |
+          mkdir test
+          gh release download "$TAG" --pattern "$ASSET" --dir test
+          cp scripts/pakettest.sh test/
+          python3 scripts/pakettest-datei.py test/brief.docx
+          ls -l test
+      - name: Installieren und ausprobieren
+        run: docker run --rm -v "$PWD/test:/test" "${{ matrix.image }}" bash /test/pakettest.sh 2>&1 | tee protokoll.txt
+        shell: bash
+      - name: Wurde das Getippte in die Word-Datei gespeichert?
+        run: |
+          python3 - <<'PY' | tee -a protokoll.txt
+          import re, sys, zipfile
+          xml = zipfile.ZipFile("test/brief.docx").read("word/document.xml").decode()
+          text = "".join(re.findall(r"<w:t(?: [^>]*)?>([^<]*)</w:t>", xml))
+          print("Text in der gespeicherten Datei:", text)
+          ok = "Getippt im Test." in text and "Grüße aus der Word-Datei" in text
+          print("GESPEICHERT" if ok else "NICHT GESPEICHERT")
+          sys.exit(0 if ok else 1)
+          PY
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pakettest-${{ matrix.name }}
+          path: |
+            protokoll.txt
+            test/*.png
+            test/app.log
