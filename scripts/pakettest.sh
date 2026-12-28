@@ -38,7 +38,7 @@ export DISPLAY=:99
 sleep 2
 # Ohne Grafikkarte bliebe das Fenster sonst leer
 export WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1
-dbus-run-session -- "$bin" /test/brief.docx >app.log 2>&1 &
+setsid dbus-run-session -- "$bin" /test/brief.docx >app.log 2>&1 &
 app=$!
 shot() { import -window root "$1.png"; }
 alive() {
@@ -70,3 +70,33 @@ shot 4-drucken
 alive
 echo "== Meldungen des Programms"
 cat app.log
+
+# Bleibt das Fenster schwarz, liegt es am Paket oder an diesem Bildschirm ohne Grafikkarte? Zum Vergleich noch einmal mit
+# anderen Einstellungen starten, zuletzt mit einem Compositor, wie ihn jeder Desktop hat (das Fenster ist durchsichtig).
+if command -v pacman >/dev/null; then
+  pacman -S --noconfirm --needed xcompmgr >/dev/null
+  echo "== $(pacman -Q webkit2gtk-4.1)"
+else
+  apt-get install -y -qq --no-install-recommends xcompmgr >/dev/null
+  echo "== WebKitGTK $(dpkg-query -W -f='${Version}' libwebkit2gtk-4.1-0)"
+fi
+kill -- -"$app" 2>/dev/null || true
+sleep 3
+variant() {
+  local name=$1
+  shift
+  rm -rf "$HOME/.local/share/com.armin.schreiber/recovery"
+  setsid env -u WEBKIT_DISABLE_DMABUF_RENDERER -u WEBKIT_DISABLE_COMPOSITING_MODE "$@" dbus-run-session -- "$bin" /test/brief.docx >"$name.log" 2>&1 &
+  local pid=$!
+  sleep 20
+  shot "$name"
+  echo "Variante $name: $(stat -c %s "$name.png") Bytes (unter 5000 = schwarz)"
+  kill -- -"$pid" 2>/dev/null || true
+  sleep 3
+}
+variant v1-ohne-einstellungen
+variant v2-ohne-dmabuf WEBKIT_DISABLE_DMABUF_RENDERER=1
+xcompmgr >/dev/null 2>&1 &
+sleep 2
+variant v3-compositor
+variant v4-compositor-ohne-dmabuf WEBKIT_DISABLE_DMABUF_RENDERER=1

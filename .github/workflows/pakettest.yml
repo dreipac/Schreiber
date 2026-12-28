@@ -62,4 +62,4 @@ jobs:
           path: |
             protokoll.txt
             test/*.png
-            test/app.log
+            test/*.log
