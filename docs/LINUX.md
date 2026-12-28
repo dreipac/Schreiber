@@ -23,7 +23,7 @@ git clone https://github.com/dreipac/Schreiber.git && cd Schreiber/packaging/arc
 SCHREIBER_SRC="$(git rev-parse --show-toplevel)" makepkg -si
 ```
 
-Nötig dafür: `base-devel nodejs npm rust` (und zur Laufzeit `webkit2gtk-4.1 gtk3`). Entfernen: `sudo pacman -R schreiber`.
+Nötig dafür: `base-devel nodejs npm rust` (und zur Laufzeit `webkit2gtk-4.1 gtk3 hunspell`). Entfernen: `sudo pacman -R schreiber`.
 
 ## Fedora, openSUSE
 

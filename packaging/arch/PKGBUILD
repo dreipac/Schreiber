@@ -15,7 +15,7 @@ arch=('x86_64')
 url='https://github.com/dreipac/Schreiber'
 # Das Wörterbuch (src-tauri/dictionaries) bringt seine eigenen Lizenzen mit
 license=('custom')
-depends=('webkit2gtk-4.1' 'gtk3' 'hicolor-icon-theme' 'xdg-utils')
+depends=('webkit2gtk-4.1' 'gtk3' 'hicolor-icon-theme' 'xdg-utils' 'hunspell')
 makedepends=('nodejs' 'npm' 'rust')
 options=('!lto')
 
