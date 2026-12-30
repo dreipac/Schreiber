@@ -60,35 +60,50 @@ function prune(copy: HTMLElement, blocks: (Block | null)[], from: number, to: nu
   });
 }
 
-/** Die Blätter zum Drucken, fertig gesetzt im Dokument; nach dem Drucken mit `remove()` wieder entfernen */
-export async function buildPrintPages(wrap: HTMLElement, setup: PageSetup, pages: number): Promise<HTMLElement> {
+/** Ein leerer Behälter für Blätter, mit dem, was sie in der Oberfläche vom Platz der Seitenfläche erben */
+function sheetRoot(wrap: HTMLElement, className: string): HTMLElement {
+  const root = document.createElement("div");
+  root.className = className;
+  root.setAttribute("aria-hidden", "true");
+  const inherited = getComputedStyle(wrap.parentElement ?? wrap);
+  for (const property of INHERITED) root.style.setProperty(property, inherited.getPropertyValue(property));
+  return root;
+}
+
+/** Das Blatt der Seite `index` (ab 0): ein Fenster in Papiergröße auf eine Kopie der Seitenfläche */
+function buildSheet(wrap: HTMLElement, setup: PageSetup, index: number, blocks: (Block | null)[]): HTMLElement {
   const width = twipsToPx(setup.width);
   const height = twipsToPx(setup.height);
   const stride = height + PAGE_GAP_PX;
+  const page = document.createElement("div");
+  page.className = "print-page";
+  page.style.width = `${width}px`;
+  // Eine Spur niedriger als das Papier: sonst rutscht durch Rundung ein leeres Blatt hinter jede Seite
+  page.style.height = `${Math.floor(height) - 1}px`;
+  const copy = wrap.cloneNode(true) as HTMLElement;
+  copy.style.transform = `translateY(${-index * stride}px)`;
+  prune(copy, blocks, index * stride, index * stride + height);
+  clean(copy);
+  page.append(copy);
+  return page;
+}
+
+/** Eine Seite als Vorschau (Datei-Ansicht): dasselbe Blatt, das auch gedruckt würde */
+export function buildPreviewPage(wrap: HTMLElement, setup: PageSetup, index: number): HTMLElement {
+  const root = sheetRoot(wrap, "page-preview");
+  root.append(buildSheet(wrap, setup, index, measure(wrap)));
+  return root;
+}
+
+/** Die Blätter zum Drucken, fertig gesetzt im Dokument; nach dem Drucken mit `remove()` wieder entfernen */
+export async function buildPrintPages(wrap: HTMLElement, setup: PageSetup, pages: number): Promise<HTMLElement> {
   const blocks = measure(wrap);
 
   // Unter Windows bleiben die Blätter stehen, solange der Druckdialog offen ist (sendToPrinter)
   document.querySelectorAll(".print-root").forEach((old) => old.remove());
 
-  const root = document.createElement("div");
-  root.className = "print-root";
-  root.setAttribute("aria-hidden", "true");
-  const inherited = getComputedStyle(wrap.parentElement ?? wrap);
-  for (const property of INHERITED) root.style.setProperty(property, inherited.getPropertyValue(property));
-
-  for (let i = 0; i < pages; i++) {
-    const page = document.createElement("div");
-    page.className = "print-page";
-    page.style.width = `${width}px`;
-    // Eine Spur niedriger als das Papier: sonst rutscht durch Rundung ein leeres Blatt hinter jede Seite
-    page.style.height = `${Math.floor(height) - 1}px`;
-    const copy = wrap.cloneNode(true) as HTMLElement;
-    copy.style.transform = `translateY(${-i * stride}px)`;
-    prune(copy, blocks, i * stride, i * stride + height);
-    clean(copy);
-    page.append(copy);
-    root.append(page);
-  }
+  const root = sheetRoot(wrap, "print-root");
+  for (let i = 0; i < pages; i++) root.append(buildSheet(wrap, setup, i, blocks));
 
   // WebView2 nimmt Papier und Ränder aus der Seite; unter Linux setzt sie der Druckauftrag (desktop.rs)
   if (isWindows) {

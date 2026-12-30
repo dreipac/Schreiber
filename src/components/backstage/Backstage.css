@@ -1,4 +1,7 @@
-/* Datei-Ansicht: legt sich unter der Titelleiste über Menüband und Seite */
+/*
+ * Datei-Ansicht: legt sich unter der Titelleiste über Menüband und Seite. Navigation und Befehle liegen auf derselben
+ * Fläche wie die Titelleiste, ohne Linien dazwischen; nur das Dokument rechts hat eine eingelassene Fläche.
+ */
 .backstage {
   position: absolute;
   top: var(--titlebar-height);
@@ -9,61 +12,118 @@
   display: flex;
   background-color: var(--bg-app);
   user-select: none;
-  animation: bs-in 0.14s ease-out;
+  animation: bs-wipe-in 0.3s cubic-bezier(0.22, 0.9, 0.24, 1) both;
 }
 
-@keyframes bs-in {
+/* Schließen: derselbe Weg zurück, etwas schneller. Die Dauer steht auch in Backstage.tsx (BACKSTAGE_LEAVE_MS). */
+.backstage.leaving {
+  pointer-events: none;
+  animation: bs-wipe-out 0.2s cubic-bezier(0.55, 0, 0.8, 0.45) forwards;
+}
+
+@keyframes bs-wipe-in {
   from {
-    opacity: 0;
+    transform: translateX(-100%);
   }
 }
 
-/* ---------- Seitenleiste ---------- */
+@keyframes bs-wipe-out {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+/* Inhalt und Blatt wischen der Fläche kurz nach */
+@keyframes bs-follow {
+  from {
+    opacity: 0;
+    transform: translateX(-44px);
+  }
+}
+
+.bs-work {
+  animation: bs-follow 0.34s cubic-bezier(0.22, 0.9, 0.24, 1) 0.06s both;
+}
+
+.bs-desk {
+  animation: bs-follow 0.38s cubic-bezier(0.22, 0.9, 0.24, 1) 0.11s both;
+}
+
+/* Beim Wechsel zwischen den Seiten ein kurzer Wisch in dieselbe Richtung */
+@keyframes bs-page-in {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+
+.bs-page {
+  animation: bs-page-in 0.2s cubic-bezier(0.22, 0.9, 0.24, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backstage,
+  .bs-work,
+  .bs-desk,
+  .bs-page {
+    animation: none;
+  }
+}
+
+/* ---------- Navigation ---------- */
 .bs-nav {
   display: flex;
   flex-direction: column;
-  width: var(--sidebar-width);
   flex-shrink: 0;
-  padding: 0.85rem 0.75rem 0.75rem;
-  /* Fläche und Linie liegen in ::before, damit sie oben weich auslaufen statt hart an der Titelleiste zu enden */
-  position: relative;
-  isolation: isolate;
+  gap: 4px;
+  width: 224px;
+  padding: 14px 10px 14px 14px;
 }
 
-.bs-nav::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-right: 1px solid var(--border);
-  background-color: var(--bg-sidebar);
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 4.5rem);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 4.5rem);
-  pointer-events: none;
-}
-
-/* "Zurück" ist ein Secondary-Button (styles/buttons.css): ganze Breite, links Pfeil und Beschriftung */
 .bs-back {
-  width: 100%;
-  justify-content: flex-start;
-  gap: 0.65rem;
-  margin-bottom: 1.4rem;
-  padding: 0.5rem 0.75rem;
-  font-size: 0.92rem;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 22px;
+  padding: 4px 7px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bs-back-circle {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.bs-back:hover .bs-back-circle {
+  border-color: var(--border-strong-hover);
+  background-color: var(--bg-selected);
 }
 
 .bs-item {
-  position: relative;
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 12px;
   width: 100%;
-  padding: 0.45rem 0.75rem;
+  padding: 0.55rem 14px;
   border: none;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.92rem;
+  font: inherit;
+  font-size: 0.9rem;
   text-align: left;
   cursor: pointer;
   transition: background-color 0.15s, color 0.15s;
@@ -77,222 +137,433 @@
 .bs-item.active {
   background-color: var(--bg-selected);
   color: var(--text);
+  font-weight: 600;
 }
 
-.bs-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-}
-
-/* Knöpfe in einer Einstellung (Updates): nebeneinander, rechts */
-.bs-setting-actions {
-  display: flex;
-  flex-shrink: 0;
-  gap: 0.5rem;
-}
-
-/* Optionen und Informationen stehen unten, durch eine feine Linie abgesetzt */
 .bs-nav-end {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
   margin-top: auto;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--border);
 }
 
 .bs-back:focus-visible,
 .bs-item:focus-visible,
-.bs-option:focus-visible,
+.bs-file:focus-visible,
+.bs-choice:focus-visible,
 .bs-segment button:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: -2px;
 }
 
-/* ---------- Inhalt ---------- */
-.bs-content {
-  flex: 1;
-  min-width: 0;
+/* ---------- Befehle ---------- */
+.bs-work {
+  flex-shrink: 0;
+  width: clamp(500px, 46%, 720px);
   overflow-y: auto;
-  padding: 2.25rem 3rem 3rem;
+  padding: 22px 44px 40px 30px;
 }
 
-.bs-page {
-  max-width: 680px;
-  margin: 0 auto;
-  animation: bs-in 0.18s ease-out;
+.bs-work.wide {
+  flex: 1;
+  width: auto;
 }
 
 .bs-title {
-  margin: 0 0 1.25rem;
-  font-size: 1.5rem;
+  margin: 0;
+  font-size: 1.75rem;
   font-weight: 600;
   line-height: 1.25;
-  color: var(--text);
+  letter-spacing: -0.01em;
 }
 
-.bs-heading {
-  margin: 1.25rem 0 0.1rem;
-  padding: 0 0.25rem;
-  font-size: 0.78rem;
-  font-weight: 500;
-  color: var(--text-faint);
-}
-
-.bs-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-}
-
-/* ---------- Befehlszeilen ---------- */
-.bs-option {
-  display: flex;
-  align-items: center;
-  gap: 0.95rem;
-  width: 100%;
-  padding: 0.8rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background-color: var(--bg-card);
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 0.15s, border-color 0.15s, transform 0.1s ease;
-}
-
-.bs-option:hover {
-  border-color: var(--border-strong);
-  background-color: var(--bg-card-hover);
-}
-
-.bs-option:active {
-  transform: scale(0.99);
-}
-
-.bs-option-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  flex-shrink: 0;
-  border-radius: var(--radius-md);
-  background-color: var(--bg-selected);
-  color: var(--text);
-}
-
-.bs-option-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  gap: 1px;
-}
-
-.bs-option-title {
-  font-size: 0.92rem;
-  font-weight: 600;
-  line-height: 1.35;
-}
-
-.bs-option-sub {
-  font-size: 0.8rem;
-  line-height: 1.4;
+.bs-lead {
+  max-width: 52ch;
+  margin: 8px 0 0;
   color: var(--text-muted);
-  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+}
+
+.bs-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 26px;
+}
+
+.bs-action {
+  height: 42px;
+  gap: 10px;
+  padding: 0 18px;
+  font-size: 0.9rem;
 }
 
 .bs-kbd {
   flex-shrink: 0;
-  padding: 0.1rem 0.45rem;
+  padding: 0 7px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background-color: var(--bg-app);
   color: var(--text-faint);
   font: inherit;
   font-size: 0.72rem;
+  font-weight: 400;
   line-height: 18px;
+  white-space: nowrap;
 }
 
-.bs-empty {
-  padding: 1.4rem 1rem;
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius-lg);
+/* Auf dem gefüllten Hauptknopf ohne Rahmen, in dessen Schriftfarbe */
+.btn .bs-kbd {
+  margin-left: 4px;
+  border-color: transparent;
+  color: inherit;
+  opacity: 0.55;
+}
+
+.bs-hint {
+  margin: 14px 0 0;
   color: var(--text-faint);
   font-size: 0.82rem;
-  line-height: 1.5;
-  text-align: center;
 }
 
-/* ---------- Informationen ---------- */
-.bs-info-head {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 1rem 1.1rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background-color: var(--bg-card);
-  color: var(--text-muted);
-}
-
-.bs-info-name {
-  font-size: 1.05rem;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.bs-info-state {
-  font-size: 0.8rem;
-  color: var(--text-muted);
-}
-
-.bs-facts {
-  margin: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background-color: var(--bg-card);
-  overflow: hidden;
-}
-
-.bs-fact {
+/* ---------- Zuletzt verwendet ---------- */
+.bs-list-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1.5rem;
-  padding: 0.65rem 1.1rem;
+  gap: 16px;
+  min-height: 32px;
+  margin: 40px 0 6px;
+}
+
+.bs-list-head h2 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.bs-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 230px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-faint);
+}
+
+.bs-filter:focus-within {
+  border-color: var(--border-strong-hover);
+}
+
+.bs-filter input {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.82rem;
+}
+
+.bs-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1.5fr) minmax(0, 1fr) 86px;
+  align-items: center;
+  column-gap: 14px;
+  width: 100%;
+  padding: 0 12px;
+  text-align: left;
+}
+
+.bs-row > :last-child {
+  text-align: right;
+}
+
+.bs-cols {
+  height: 32px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-faint);
+  font-size: 0.78rem;
+}
+
+.bs-group {
+  padding: 16px 12px 4px;
+  color: var(--text-faint);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.bs-file {
+  height: 44px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.bs-file:hover {
+  background-color: var(--bg-hover);
+}
+
+.bs-file-name,
+.bs-dim {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bs-dim {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.bs-none {
+  margin: 0;
+  padding: 24px 12px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+/* ---------- Speichern unter, Exportieren ---------- */
+.bs-choices {
+  margin-top: 26px;
+  border-top: 1px solid var(--border);
+}
+
+.bs-choice {
+  display: grid;
+  grid-template-columns: 52px 1fr auto;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  padding: 20px 12px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.bs-choice:hover {
+  background-color: var(--bg-hover);
+}
+
+/* Ein Blatt mit umgeknickter Ecke und der Endung */
+.bs-sheet {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 68px;
+  padding-bottom: 8px;
+  border: 1.5px solid var(--border-strong-hover);
+  border-radius: 5px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% calc(100% + 1px), 0 calc(100% + 1px));
+  background: linear-gradient(225deg, transparent 9px, var(--border-strong-hover) 9px, var(--border-strong-hover) 10.5px, transparent 10.5px);
+}
+
+.bs-choice-title {
+  display: block;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.bs-choice-text {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-muted);
   font-size: 0.86rem;
 }
 
-.bs-fact + .bs-fact {
-  border-top: 1px solid var(--border-soft);
-}
-
-.bs-fact dt {
-  flex-shrink: 0;
-  color: var(--text-muted);
-}
-
-.bs-fact dd {
-  margin: 0;
+/* ---------- Das Dokument ---------- */
+.bs-desk {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
   min-width: 0;
+  overflow-y: auto;
+  margin: 4px 10px 10px 0;
+  padding: 30px 40px 20px;
+  border-radius: 16px;
+  background-color: var(--desk);
+}
+
+/* Der Platz für das Blatt; es nimmt, was die Angaben darunter übrig lassen */
+.bs-preview {
+  position: relative;
+  flex: 1;
+  align-self: stretch;
+  min-height: 260px;
+}
+
+.bs-paper {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  overflow: hidden;
+  background-color: #ffffff;
+  box-shadow: var(--paper-shadow);
+  transform: translate(-50%, -50%);
+  /* Nur zum Ansehen: keine Links, keine Markierung */
+  pointer-events: none;
+}
+
+.bs-pager {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.bs-pager .icon-btn:disabled {
+  background: transparent;
+  cursor: default;
+  opacity: 0.3;
+}
+
+.bs-about {
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 440px;
+  margin-top: 20px;
+}
+
+.bs-about-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.bs-about-title {
+  min-width: 0;
+}
+
+.bs-about-name {
   overflow-wrap: anywhere;
-  text-align: right;
-  color: var(--text);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.bs-state {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.bs-state.unsaved::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background-color: var(--warning);
+}
+
+.bs-about dl {
+  margin: 10px 0 0;
+}
+
+.bs-about .bs-fact {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  gap: 12px;
+  padding: 3px 0;
+  font-size: 0.82rem;
+}
+
+.bs-about dt {
+  color: var(--text-faint);
+}
+
+.bs-about dd {
+  margin: 0;
+  overflow-wrap: anywhere;
   user-select: text;
 }
 
+/* In schmalen Fenstern bleibt nur die Befehlsspalte */
+@media (max-width: 1100px) {
+  .bs-desk {
+    display: none;
+  }
+
+  .bs-work {
+    flex: 1;
+    width: auto;
+  }
+}
+
+/* ---------- Drucken ---------- */
+.bs-facts {
+  margin: 26px 0 24px;
+  border-top: 1px solid var(--border);
+}
+
+.bs-facts .bs-fact {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.88rem;
+}
+
+.bs-facts dt {
+  color: var(--text-muted);
+}
+
+.bs-facts dd {
+  margin: 0;
+  text-align: right;
+}
+
 /* ---------- Optionen ---------- */
+.bs-options-group {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 640px);
+  column-gap: 32px;
+  margin-top: 30px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 900px) {
+  .bs-options-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.bs-options-group h2 {
+  margin: 0;
+  padding-top: 12px;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
 .bs-setting {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background-color: var(--bg-card);
+  justify-content: space-between;
+  gap: 24px;
+  padding: 12px 0;
+}
+
+.bs-setting + .bs-setting {
+  border-top: 1px solid var(--border);
 }
 
 .bs-setting-text {
@@ -306,13 +577,20 @@
 }
 
 .bs-setting-sub {
-  font-size: 0.78rem;
+  max-width: 52ch;
   color: var(--text-muted);
+  font-size: 0.82rem;
 }
 
 .bs-setting-value {
-  font-size: 0.84rem;
-  color: var(--text-faint);
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.bs-setting-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 0.5rem;
 }
 
 .bs-segment {
@@ -321,7 +599,6 @@
   padding: 2px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background-color: var(--bg-app);
 }
 
 .bs-segment button {

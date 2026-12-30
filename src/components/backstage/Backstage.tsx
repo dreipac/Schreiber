@@ -1,27 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  ArrowLeft,
-  FileDown,
-  FilePlus,
-  FileText,
-  FileType,
-  FolderOpen,
-  Info,
-  Printer,
-  Save,
-  SaveAll,
-  Settings,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowLeft, FileDown, FileText, FileType, FolderOpen, House, Plus, Printer, Save, SaveAll, Search, Settings, type LucideIcon } from "lucide-react";
 import { Button } from "../ui/Button";
 import { SecondaryButton } from "../ui/SecondaryButton";
+import { PagePreview } from "./PagePreview";
 import { openLink } from "../../document/files";
 import { RELEASES_URL, useUpdater, type UpdateState } from "../../lib/updater";
 import { useAppTheme } from "../../lib/appTheme";
 import { isWindows } from "../../lib/platform";
 import { PAPERS, isLandscape, paperOf, type PageSetup } from "../../editor/page";
 import { documentNameOf } from "../../document/format";
-import type { RecentFile } from "../../document/recent";
+import { folderOf, groupRecent, type RecentFile } from "../../document/recent";
 import type { WordOrigin } from "../../document/recovery";
 import { isWordPath } from "../../document/saving";
 import { AUTOSAVE_SECONDS } from "../../document/useDocumentFile";
@@ -45,16 +33,21 @@ export interface BackstageDocument {
   print: () => void;
 }
 
+/** So lange wischt die Ansicht beim Schließen hinaus; dieselbe Dauer steht in Backstage.css */
+export const BACKSTAGE_LEAVE_MS = 200;
+
 interface BackstageProps {
   doc: BackstageDocument;
   setup: PageSetup;
   pages: number;
   onClose: () => void;
-  /** Die Seite, mit der die Ansicht beginnt (Standard: Informationen) */
+  /** Die Seite, mit der die Ansicht beginnt (Standard: Start) */
   start?: PageId;
+  /** Schon geschlossen und wischt nur noch hinaus */
+  leaving?: boolean;
 }
 
-type PageId = "new" | "open" | "saveas" | "export" | "print" | "info" | "options";
+type PageId = "start" | "saveas" | "export" | "print" | "options";
 
 interface NavEntry {
   id: PageId | "save";
@@ -63,34 +56,37 @@ interface NavEntry {
 }
 
 const NAV: NavEntry[] = [
-  { id: "new", label: "Neu", icon: FilePlus },
-  { id: "open", label: "Öffnen", icon: FolderOpen },
+  { id: "start", label: "Start", icon: House },
   { id: "save", label: "Speichern", icon: Save },
   { id: "saveas", label: "Speichern unter", icon: SaveAll },
   { id: "export", label: "Exportieren", icon: FileDown },
   { id: "print", label: "Drucken", icon: Printer },
 ];
 
-/** Unten in der Seitenleiste, durch eine feine Linie abgesetzt: erst Optionen, darunter Informationen */
+/** Unten in der Navigation, mit Abstand zu den Befehlen */
 const OPTIONS: NavEntry = { id: "options", label: "Optionen", icon: Settings };
-const INFO: NavEntry = { id: "info", label: "Informationen", icon: Info };
 
 /**
- * Die Datei-Ansicht wie in Word: Sie legt sich über Menüband und Seite. Links die Seitenleiste mit den Befehlen
- * (Optionen unten), rechts die Einstellungen zum gewählten Befehl. */
-export function Backstage({ doc, setup, pages, onClose, start }: BackstageProps) {
-  const [page, setPage] = useState<PageId>(start ?? "info");
+ * Die Datei-Ansicht: Sie wischt über Menüband und Seite. Links die Navigation, in der Mitte die Befehle, rechts liegt das
+ * Dokument als Blatt, so dass man sieht, was man gerade speichert, exportiert oder druckt. */
+export function Backstage({ doc, setup, pages, onClose, start, leaving = false }: BackstageProps) {
+  const [page, setPage] = useState<PageId>(start ?? "start");
   const rootRef = useRef<HTMLDivElement>(null);
 
-  // Escape geht zurück zum Dokument; die Tastatur startet in der Seitenleiste
+  // Die Tastatur startet in der Navigation. Ohne Rollen: Die Ansicht kommt gerade erst hereingewischt.
   useEffect(() => {
-    rootRef.current?.querySelector<HTMLButtonElement>(".bs-item.active")?.focus();
+    if (!leaving) rootRef.current?.querySelector<HTMLButtonElement>(".bs-item.active")?.focus({ preventScroll: true });
+  }, [leaving]);
+
+  // Escape geht zurück zum Dokument
+  useEffect(() => {
+    if (leaving) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !e.defaultPrevented) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, leaving]);
 
   /** Befehl ausführen und zurück zum Dokument; Dialoge (Speichern, Öffnen) erscheinen dann über der Seite */
   const run = (action: () => void) => () => {
@@ -107,13 +103,7 @@ export function Backstage({ doc, setup, pages, onClose, start }: BackstageProps)
     const Icon = entry.icon;
     const active = entry.id === page;
     return (
-      <button
-        key={entry.id}
-        type="button"
-        className={`bs-item${active ? " active" : ""}`}
-        aria-current={active ? "page" : undefined}
-        onClick={() => choose(entry)}
-      >
+      <button key={entry.id} type="button" className={`bs-item${active ? " active" : ""}`} aria-current={active ? "page" : undefined} onClick={() => choose(entry)}>
         <Icon size={17} strokeWidth={1.8} />
         <span>{entry.label}</span>
       </button>
@@ -121,95 +111,190 @@ export function Backstage({ doc, setup, pages, onClose, start }: BackstageProps)
   };
 
   return (
-    <div className="backstage" ref={rootRef} role="dialog" aria-label="Datei">
+    <div className={`backstage${leaving ? " leaving" : ""}`} ref={rootRef} role="dialog" aria-label="Datei" inert={leaving}>
       <nav className="bs-nav" aria-label="Datei">
-        <SecondaryButton className="bs-back" onClick={onClose} title="Zurück zum Dokument (Esc)">
-          <ArrowLeft size={17} strokeWidth={1.9} />
-          <span>Zurück</span>
-        </SecondaryButton>
-        <div className="bs-list">{NAV.map(renderItem)}</div>
-        <div className="bs-nav-end">
-          {renderItem(OPTIONS)}
-          {renderItem(INFO)}
-        </div>
+        <button type="button" className="bs-back" onClick={onClose} title="Zurück zum Dokument (Esc)">
+          <span className="bs-back-circle">
+            <ArrowLeft size={17} strokeWidth={1.9} />
+          </span>
+          Zurück
+        </button>
+        {NAV.map(renderItem)}
+        <div className="bs-nav-end">{renderItem(OPTIONS)}</div>
       </nav>
 
-      <main className="bs-content">
+      <main className={`bs-work${page === "options" ? " wide" : ""}`}>
         <div className="bs-page" key={page}>
-          {page === "new" && (
-            <Section title="Neu">
-              <Option icon={FilePlus} title="Leeres Dokument" text="Beginnt mit einer leeren A4-Seite." shortcut="Strg+N" onClick={run(doc.newDocument)} />
-            </Section>
-          )}
-
-          {page === "open" && (
-            <Section title="Öffnen">
-              <Option icon={FolderOpen} title="Dokument öffnen" text="Öffnet ein Word-Dokument (.docx) oder eine Schreiber-Datei (.schreiber)." shortcut="Strg+O" onClick={run(() => doc.openDocument())} />
-              <Heading>Zuletzt verwendet</Heading>
-              {doc.recent.length === 0 && <Empty>Noch nichts. Hier stehen die Dokumente, die du geöffnet oder gespeichert hast.</Empty>}
-              {doc.recent.map((file) => (
-                <Option
-                  key={file.path}
-                  icon={isWordPath(file.path) ? FileType : FileText}
-                  title={documentNameOf(file.path)}
-                  text={`${file.path} · ${new Date(file.usedAt).toLocaleDateString("de-CH", { dateStyle: "medium" })}`}
-                  onClick={run(() => doc.openRecent(file.path))}
-                />
-              ))}
-            </Section>
-          )}
+          {page === "start" && <StartPage doc={doc} run={run} />}
 
           {page === "saveas" && (
-            <Section title="Speichern unter">
-              <Option icon={SaveAll} title="Word-Dokument (.docx)" text="Zum Weitergeben und Weiterarbeiten in Word." shortcut="Strg+Umschalt+S" onClick={run(() => doc.saveAs("word"))} />
-              <Option icon={FileText} title="Schreiber-Dokument (.schreiber)" text="Das eigene Format von Schreiber; Word kann es nicht öffnen." onClick={run(() => doc.saveAs("document"))} />
+            <Section title="Speichern unter" lead="Danach arbeitest du an der neuen Datei weiter.">
+              <div className="bs-choices">
+                <Choice format="docx" title="Word-Dokument" text="Zum Weitergeben und Weiterarbeiten in Word." shortcut="Strg+Umschalt+S" onClick={run(() => doc.saveAs("word"))} />
+                <Choice format=".schr" title="Schreiber-Dokument" text="Das eigene Format. Word kann es nicht öffnen." onClick={run(() => doc.saveAs("document"))} />
+              </div>
             </Section>
           )}
 
           {page === "export" && (
-            <Section title="Exportieren">
-              <Option icon={FileDown} title="Kopie als Word-Dokument (.docx)" text="Legt eine Kopie ab; du arbeitest an der bisherigen Datei weiter." onClick={run(doc.exportWord)} />
-              <Option icon={FileText} title="Als PDF" text="Fertige Seiten zum Weitergeben und Drucken." onClick={run(doc.exportPdf)} />
+            <Section title="Exportieren" lead="Legt eine Kopie ab. Du arbeitest an deiner Datei weiter.">
+              <div className="bs-choices">
+                <Choice format="PDF" title="PDF" text="Fertige Seiten zum Verschicken. Sehen überall gleich aus." onClick={run(doc.exportPdf)} />
+                <Choice format="docx" title="Kopie als Word-Dokument" text="Zum Mitschicken, ohne die Datei zu wechseln." onClick={run(doc.exportWord)} />
+              </div>
             </Section>
           )}
 
-          {page === "print" && (
-            <Section title="Drucken">
-              <Option icon={Printer} title="Drucken" text="Öffnet den Druckdialog. Gedruckt werden die Seiten so, wie sie im Editor stehen." shortcut="Strg+P" onClick={run(doc.print)} />
-            </Section>
-          )}
-
-          {page === "info" && <InfoPage doc={doc} setup={setup} pages={pages} />}
+          {page === "print" && <PrintPage setup={setup} pages={pages} onPrint={run(doc.print)} />}
           {page === "options" && <OptionsPage />}
         </div>
       </main>
+
+      {page !== "options" && (
+        <aside className="bs-desk" aria-label="Das aktuelle Dokument">
+          <PagePreview setup={setup} pages={pages} revision={doc.path ?? doc.name} />
+          {page !== "print" && <About doc={doc} setup={setup} pages={pages} onSave={run(doc.save)} />}
+        </aside>
+      )}
     </div>
   );
 }
 
 // ---------- Seiten ----------
 
-function InfoPage({ doc, setup, pages }: { doc: BackstageDocument; setup: PageSetup; pages: number }) {
-  const paper = PAPERS.find((p) => p.id === paperOf(setup));
+const timeOf = (usedAt: number, today: boolean) =>
+  today ? new Date(usedAt).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" }) : new Date(usedAt).toLocaleDateString("de-CH", { day: "2-digit", month: "2-digit", year: "numeric" });
+
+function StartPage({ doc, run }: { doc: BackstageDocument; run: (action: () => void) => () => void }) {
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLocaleLowerCase("de-CH");
+  const found = doc.recent.filter((f) => documentNameOf(f.path).toLocaleLowerCase("de-CH").includes(needle));
+  const groups = groupRecent(found, Date.now());
   return (
-    <Section title="Informationen">
-      <div className="bs-info-head">
-        <FileText size={30} strokeWidth={1.4} />
-        <div>
-          <div className="bs-info-name">{doc.name}</div>
-          <div className="bs-info-state">{doc.dirty ? "Ungespeicherte Änderungen" : "Alles gespeichert"}</div>
-        </div>
+    <Section title="Start">
+      <div className="bs-actions">
+        <Button className="bs-action" onClick={run(doc.newDocument)}>
+          <Plus size={17} strokeWidth={2} />
+          Neues Dokument
+          <kbd className="bs-kbd">Strg+N</kbd>
+        </Button>
+        <SecondaryButton className="bs-action" onClick={run(() => doc.openDocument())} title="Word-Dokument (.docx) oder Schreiber-Datei (.schreiber)">
+          <FolderOpen size={17} strokeWidth={1.8} />
+          Datei öffnen …
+          <kbd className="bs-kbd">Strg+O</kbd>
+        </SecondaryButton>
       </div>
+
+      <div className="bs-list-head">
+        <h2>Zuletzt verwendet</h2>
+        {doc.recent.length > 0 && (
+          <label className="bs-filter">
+            <Search size={15} strokeWidth={1.8} />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                // Escape leert erst die Suche und schließt nicht gleich die Ansicht
+                if (e.key === "Escape" && query) {
+                  e.preventDefault();
+                  setQuery("");
+                }
+              }}
+              placeholder="Nach Name suchen"
+              aria-label="Nach Name suchen"
+            />
+          </label>
+        )}
+      </div>
+
+      {doc.recent.length === 0 ? (
+        <p className="bs-none">Noch nichts. Hier stehen die Dokumente, die du geöffnet oder gespeichert hast.</p>
+      ) : (
+        <div className="bs-files">
+          <div className="bs-row bs-cols" aria-hidden="true">
+            <span />
+            <span>Name</span>
+            <span>Ordner</span>
+            <span>Zuletzt</span>
+          </div>
+          {groups.map((group) => (
+            <div key={group.label} role="group" aria-label={group.label}>
+              <div className="bs-group">{group.label}</div>
+              {group.files.map((file) => (
+                <RecentRow key={file.path} file={file} today={group.label !== "Früher"} onClick={run(() => doc.openRecent(file.path))} />
+              ))}
+            </div>
+          ))}
+          {found.length === 0 && <p className="bs-none">Keine Datei mit diesem Namen. Mit „Datei öffnen“ findest du auch ältere.</p>}
+        </div>
+      )}
+    </Section>
+  );
+}
+
+function RecentRow({ file, today, onClick }: { file: RecentFile; today: boolean; onClick: () => void }) {
+  const Icon = isWordPath(file.path) ? FileType : FileText;
+  return (
+    <button type="button" className="bs-row bs-file" onClick={onClick} title={file.path}>
+      <Icon size={18} strokeWidth={1.6} />
+      <span className="bs-file-name">{documentNameOf(file.path)}</span>
+      <span className="bs-dim">{folderOf(file.path)}</span>
+      <span className="bs-dim">{timeOf(file.usedAt, today)}</span>
+    </button>
+  );
+}
+
+const paperName = (setup: PageSetup) => {
+  const paper = PAPERS.find((p) => p.id === paperOf(setup));
+  return paper ? `${paper.label} (${paper.size})` : "Eigenes";
+};
+
+const cm = (twips: number) => (twips / 567).toLocaleString("de-CH", { maximumFractionDigits: 1 }).replace(".", ",");
+
+function marginsOf(setup: PageSetup) {
+  const all = [setup.marginTop, setup.marginRight, setup.marginBottom, setup.marginLeft].map(cm);
+  return all.every((m) => m === all[0]) ? `${all[0]} cm` : `${all.join(" / ")} cm (oben, rechts, unten, links)`;
+}
+
+function PrintPage({ setup, pages, onPrint }: { setup: PageSetup; pages: number; onPrint: () => void }) {
+  return (
+    <Section title="Drucken" lead="Die Vorschau zeigt die Seiten so, wie sie auf dem Papier landen.">
       <dl className="bs-facts">
+        <Fact label="Seiten" value={String(pages)} />
+        <Fact label="Papier" value={paperName(setup)} />
+        <Fact label="Ausrichtung" value={isLandscape(setup) ? "Quer" : "Hoch"} />
+        <Fact label="Ränder" value={marginsOf(setup)} />
+      </dl>
+      <Button className="bs-action bs-print" onClick={onPrint}>
+        <Printer size={17} strokeWidth={1.8} />
+        Drucken …<kbd className="bs-kbd">Strg+P</kbd>
+      </Button>
+      <p className="bs-hint">Drucker und Anzahl wählst du im Druckdialog deines Systems.</p>
+    </Section>
+  );
+}
+
+/** Unter dem Blatt: was das für ein Dokument ist und wo es liegt */
+function About({ doc, setup, pages, onSave }: { doc: BackstageDocument; setup: PageSetup; pages: number; onSave: () => void }) {
+  const unsaved = doc.dirty;
+  return (
+    <div className="bs-about">
+      <div className="bs-about-head">
+        <div className="bs-about-title">
+          <div className="bs-about-name">{doc.name}</div>
+          <div className={`bs-state${unsaved ? " unsaved" : ""}`}>{unsaved ? "Ungespeicherte Änderungen" : "Alles gespeichert"}</div>
+        </div>
+        {(unsaved || !doc.path) && <SecondaryButton className="sm" onClick={onSave}>Speichern</SecondaryButton>}
+      </div>
+      <dl>
         <Fact label="Speicherort" value={doc.path ?? "Noch nicht gespeichert"} />
         <Fact label="Format" value={!doc.path ? "Noch keines" : isWordPath(doc.path) ? "Word-Dokument (.docx)" : "Schreiber-Dokument (.schreiber)"} />
         {doc.word && doc.word.path !== doc.path && <Fact label="Geöffnet aus" value={doc.word.path} />}
         {doc.word?.backup && <Fact label="Original gesichert unter" value={doc.word.backup} />}
         {!!doc.word?.losses.length && <Fact label="Nicht übernommen" value={doc.word.losses.join(", ")} />}
-        <Fact label="Seiten" value={String(pages)} />
-        <Fact label="Papierformat" value={`${paper ? `${paper.label} (${paper.size})` : "Eigenes"}, ${isLandscape(setup) ? "quer" : "hoch"}`} />
+        <Fact label="Umfang" value={`${pages === 1 ? "1 Seite" : `${pages} Seiten`}, ${paperName(setup)}, ${isLandscape(setup) ? "quer" : "hoch"}`} />
       </dl>
-    </Section>
+    </div>
   );
 }
 
@@ -217,7 +302,7 @@ function OptionsPage() {
   const { theme, setTheme } = useAppTheme();
   return (
     <Section title="Optionen">
-      <Heading>Darstellung</Heading>
+      <Group title="Darstellung">
       <div className="bs-setting">
         <div className="bs-setting-text">
           <div className="bs-setting-title">Farbschema</div>
@@ -238,8 +323,9 @@ function OptionsPage() {
           ))}
         </div>
       </div>
+      </Group>
 
-      <Heading>Schreiben</Heading>
+      <Group title="Schreiben">
       <div className="bs-setting">
         <div className="bs-setting-text">
           <div className="bs-setting-title">Automatisch sichern</div>
@@ -254,6 +340,7 @@ function OptionsPage() {
         </div>
         <span className="bs-setting-value">{isWindows ? "Sprachen aus Windows" : "Deutsch (Schweiz), Englisch"}</span>
       </div>
+      </Group>
 
       <UpdateSettings />
     </Section>
@@ -285,8 +372,7 @@ function UpdateSettings() {
   const message = updateMessage(state);
   const busy = state.kind === "checking" || state.kind === "downloading";
   return (
-    <>
-      <Heading>Updates</Heading>
+      <Group title="Updates">
       <div className="bs-setting">
         <div className="bs-setting-text">
           <div className="bs-setting-title">Version</div>
@@ -324,48 +410,42 @@ function UpdateSettings() {
           </SecondaryButton>
         </div>
       </div>
-      {state.kind === "available" && !canInstall && <Empty>Schreiber ist hier als Paket der Distribution installiert. Das neue Paket steht auf der Download-Seite; installiere es wie beim ersten Mal (apt, dnf oder pacman).</Empty>}
-    </>
+      {state.kind === "available" && !canInstall && <p className="bs-hint">Schreiber ist hier als Paket der Distribution installiert. Das neue Paket steht auf der Download-Seite; installiere es wie beim ersten Mal (apt, dnf oder pacman).</p>}
+      </Group>
   );
 }
 
 // ---------- Bausteine ----------
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, lead, children }: { title: string; lead?: string; children: ReactNode }) {
   return (
-    <section className="bs-section">
+    <section>
       <h1 className="bs-title">{title}</h1>
-      <div className="bs-stack">{children}</div>
+      {lead && <p className="bs-lead">{lead}</p>}
+      {children}
     </section>
   );
 }
 
-function Heading({ children }: { children: ReactNode }) {
-  return <h2 className="bs-heading">{children}</h2>;
-}
-
-function Empty({ children }: { children: ReactNode }) {
-  return <div className="bs-empty">{children}</div>;
-}
-
-interface OptionProps {
-  icon: LucideIcon;
-  title: string;
-  text: string;
-  shortcut?: string;
-  onClick: () => void;
-}
-
-/** Eine anklickbare Zeile mit Symbol, Titel und Erklärung */
-function Option({ icon: Icon, title, text, shortcut, onClick }: OptionProps) {
+function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <button type="button" className="bs-option" onClick={onClick}>
-      <span className="bs-option-icon">
-        <Icon size={20} strokeWidth={1.6} />
+    <div className="bs-options-group">
+      <h2>{title}</h2>
+      <div>{children}</div>
+    </div>
+  );
+}
+
+/** Ein Format zum Speichern oder Exportieren: Blatt mit Endung, Titel und Erklärung */
+function Choice({ format, title, text, shortcut, onClick }: { format: string; title: string; text: string; shortcut?: string; onClick: () => void }) {
+  return (
+    <button type="button" className="bs-choice" onClick={onClick}>
+      <span className="bs-sheet" aria-hidden="true">
+        {format}
       </span>
-      <span className="bs-option-text">
-        <span className="bs-option-title">{title}</span>
-        <span className="bs-option-sub">{text}</span>
+      <span>
+        <span className="bs-choice-title">{title}</span>
+        <span className="bs-choice-text">{text}</span>
       </span>
       {shortcut && <kbd className="bs-kbd">{shortcut}</kbd>}
     </button>

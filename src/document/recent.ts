@@ -38,3 +38,29 @@ export function storeRecent(list: RecentFile[]): void {
     /* nicht speicherbar: gilt nur, solange das Programm läuft */
   }
 }
+
+export interface RecentGroup {
+  label: "Heute" | "Gestern" | "Früher";
+  files: RecentFile[];
+}
+
+/** Nach Kalendertagen: Heute, Gestern, alles davor. Die Reihenfolge der Liste bleibt, leere Gruppen fehlen. */
+export function groupRecent(list: RecentFile[], now: number): RecentGroup[] {
+  const today = new Date(now);
+  // Über das Datum gerechnet, nicht über 24 Stunden: Bei der Zeitumstellung hat ein Tag 23 oder 25
+  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  const startOfYesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).getTime();
+  const groups: RecentGroup[] = [
+    { label: "Heute", files: list.filter((f) => f.usedAt >= startOfToday) },
+    { label: "Gestern", files: list.filter((f) => f.usedAt >= startOfYesterday && f.usedAt < startOfToday) },
+    { label: "Früher", files: list.filter((f) => f.usedAt < startOfYesterday) },
+  ];
+  return groups.filter((g) => g.files.length > 0);
+}
+
+/** Der Ordner einer Datei, kurz: Das eigene Verzeichnis unter Linux steht als "~" */
+export function folderOf(path: string): string {
+  const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  const folder = cut > 0 ? path.slice(0, cut) : path.slice(0, cut + 1);
+  return folder.replace(/^\/home\/[^/]+(?=\/|$)/, "~");
+}

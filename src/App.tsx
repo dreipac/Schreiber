@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { TitleBar } from "./components/layout/TitleBar";
-import { Backstage } from "./components/backstage/Backstage";
+import { Backstage, BACKSTAGE_LEAVE_MS } from "./components/backstage/Backstage";
 import { Ribbon } from "./components/ribbon/Ribbon";
 import { Outline } from "./components/outline/Outline";
 import { StatusBar } from "./components/statusbar/StatusBar";
@@ -150,6 +150,8 @@ export default function App() {
     });
   }, []);
   const [fileOpen, setFileOpen] = useState(false);
+  /** Die Datei-Ansicht wischt noch hinaus: sichtbar, aber schon nicht mehr bedienbar */
+  const [fileLeaving, setFileLeaving] = useState(false);
 
   // Lineal über dem Text (Reiter "Ansicht"); die Wahl bleibt erhalten
   const [showRuler, setShowRulerState] = useState(() => {
@@ -192,12 +194,19 @@ export default function App() {
     surface.addEventListener("wheel", onWheel, { passive: false });
     return () => surface.removeEventListener("wheel", onWheel);
   }, []);
-  /** Mit welcher Seite die Datei-Ansicht beginnt: Optionen, wenn der Hinweis auf ein Update sie öffnet; sonst Informationen */
+  /** Mit welcher Seite die Datei-Ansicht beginnt: Optionen, wenn der Hinweis auf ein Update sie öffnet; sonst Start */
   const [fileStart, setFileStart] = useState<"options" | null>(null);
   const closeFile = useCallback(() => {
     setFileOpen(false);
     setFileStart(null);
+    // Wer weniger Bewegung eingestellt hat, sieht sie ohne Umweg verschwinden
+    setFileLeaving(!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
   }, []);
+  useEffect(() => {
+    if (!fileLeaving) return;
+    const done = window.setTimeout(() => setFileLeaving(false), BACKSTAGE_LEAVE_MS);
+    return () => window.clearTimeout(done);
+  }, [fileLeaving]);
 
   // Solange die Datei-Ansicht offen ist, bleibt der Rest für Tastatur und Maus unerreichbar
   useEffect(() => {
@@ -261,7 +270,10 @@ export default function App() {
         editor={editor}
         setup={setup}
         onSetup={setSetup}
-        onOpenFile={() => setFileOpen(true)}
+        onOpenFile={() => {
+          setFileLeaving(false);
+          setFileOpen(true);
+        }}
         onError={(message) => reportError.current(message)}
         headerFooter={hfActions}
         hfEditor={hfEditor}
@@ -293,9 +305,10 @@ export default function App() {
       </div>
       <StatusBar editor={editor} setup={setup} pages={pages} message={doc.status} outlineOpen={outlineOpen} onToggleOutline={toggleOutline} zoom={zoom} onZoom={setZoom} onUpdate={() => {
         setFileStart("options");
+        setFileLeaving(false);
         setFileOpen(true);
       }} />
-      {fileOpen && <Backstage doc={doc} setup={setup} pages={pages} onClose={closeFile} start={fileStart ?? undefined} />}
+      {(fileOpen || fileLeaving) && <Backstage doc={doc} setup={setup} pages={pages} onClose={closeFile} start={fileStart ?? undefined} leaving={!fileOpen} />}
       {doc.question && <ConfirmDialog title={doc.question.title} message={doc.question.message} choices={doc.question.choices} onChoose={doc.answer} />}
     </div>
   );

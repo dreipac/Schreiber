@@ -22,7 +22,8 @@
 }
 
 /* doppelt genannt, damit es auch die Regeln des hellen und dunklen Schemas übertrumpft */
-:root .print-root.print-root .pages-wrap {
+:root .print-root.print-root .pages-wrap,
+:root .page-preview.page-preview .pages-wrap {
   /* Auch ein Inline-Block ist für WebKit ein Stück, in dem es nicht umbricht */
   display: inline-block;
   position: relative;
@@ -32,12 +33,19 @@
   --canvas: #ffffff;
 }
 
+/* Die Vorschau in der Datei-Ansicht zeigt ein Blatt, ohne zu rollen */
+.page-preview .print-page {
+  overflow: hidden;
+}
+
 /* Gitternetzlinien sind eine Hilfe am Bildschirm */
-.print-root .doc {
+.print-root .doc,
+.page-preview .doc {
   --gridline: 0 none;
 }
 
-.print-root * {
+.print-root *,
+.page-preview * {
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
   caret-color: transparent;
