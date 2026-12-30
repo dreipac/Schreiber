@@ -11,13 +11,15 @@ export interface ViewActions {
   onRuler: (show: boolean) => void;
   outlineOpen: boolean;
   onOutline: () => void;
+  overviewOpen: boolean;
+  onOverview: () => void;
   zoom: number;
   onZoom: (zoom: number) => void;
 }
 
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2].filter((z) => z >= MIN_ZOOM && z <= MAX_ZOOM);
 
-/** Reiter "Ansicht": was am Fenster zu sehen ist und wie groß */
+/** Reiter "Ansicht": was am Fenster zu sehen ist, die Seitenübersicht und wie groß */
 export function ViewTab({ view }: { view: ViewActions }) {
   const { scale, setScale } = useAppScale();
   // Der Zoom kann zwischen den Stufen stehen (Strg+Mausrad): dann ist keine Stufe gewählt
@@ -31,6 +33,12 @@ export function ViewTab({ view }: { view: ViewActions }) {
         </RibbonRow>
         <RibbonRow>
           <Checkbox label="Gliederung" checked={view.outlineOpen} onChange={() => view.onOutline()} />
+        </RibbonRow>
+      </RibbonGroup>
+
+      <RibbonGroup label="Seiten">
+        <RibbonRow>
+          <Checkbox label="Seitenübersicht" checked={view.overviewOpen} onChange={() => view.onOverview()} />
         </RibbonRow>
       </RibbonGroup>
 

@@ -131,12 +131,12 @@ export function useDropdown() {
   }, [open]);
 
   /** Die Fläche selbst; bis ihre Lage gemessen ist, bleibt sie unsichtbar */
-  const render = (content: ReactNode) =>
+  const render = (content: ReactNode, className = "") =>
     open &&
     createPortal(
       <div
         ref={panel}
-        className="rb-pop"
+        className={`rb-pop ${className}`.trim()}
         style={pos ? { left: pos.left, top: pos.top } : { left: 0, top: 0, visibility: "hidden" }}
         // Die Auswahl im Text bleibt; nur Eingabefelder dürfen den Fokus bekommen
         onMouseDown={(e) => {

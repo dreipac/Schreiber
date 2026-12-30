@@ -13,6 +13,9 @@ interface StatusBarProps {
   /** Ist die Gliederung links offen? Der Knopf links in der Leiste schaltet sie */
   outlineOpen: boolean;
   onToggleOutline: () => void;
+  /** Die Seitenübersicht; die Seitenzahl in der Leiste schaltet sie */
+  overviewOpen: boolean;
+  onToggleOverview: () => void;
   /** Zoom der Ansicht (1 = 100 %) */
   zoom: number;
   onZoom: (zoom: number) => void;
@@ -44,7 +47,7 @@ function pageOfCaret(editor: Editor, setup: PageSetup, pages: number): number {
 }
 
 /** Die Leiste unten: Gliederung ein/aus, Seite x von y, Wörter, Zoom */
-export function StatusBar({ editor, setup, pages, message, outlineOpen, onToggleOutline, zoom, onZoom, onUpdate }: StatusBarProps) {
+export function StatusBar({ editor, setup, pages, message, outlineOpen, onToggleOutline, overviewOpen, onToggleOverview, zoom, onZoom, onUpdate }: StatusBarProps) {
   const update = useUpdater();
   const stats = useEditorState({
     editor,
@@ -62,9 +65,9 @@ export function StatusBar({ editor, setup, pages, message, outlineOpen, onToggle
       <button type="button" className={`statusbar-toggle${outlineOpen ? " active" : ""}`} aria-label="Gliederung" aria-pressed={outlineOpen} title={outlineOpen ? "Gliederung ausblenden" : "Gliederung anzeigen"} onClick={onToggleOutline}>
         <PanelLeft size={16} strokeWidth={1.75} />
       </button>
-      <span>
+      <button type="button" className={`statusbar-pages${overviewOpen ? " active" : ""}`} aria-pressed={overviewOpen} title={overviewOpen ? "Seitenübersicht schließen" : "Seitenübersicht öffnen"} onClick={onToggleOverview}>
         Seite {stats.page} von {pages}
-      </span>
+      </button>
       <span>{stats.words === 1 ? "1 Wort" : `${stats.words} Wörter`}</span>
       {message && (
         <span className="statusbar-message" role="status">

@@ -2,6 +2,7 @@ import type { Editor, JSONContent } from "@tiptap/core";
 import { Table, TableCell, TableRow } from "@tiptap/extension-table";
 import { isDarkFill } from "../colors";
 import { borderStyle, type CellBorders } from "../table/borders";
+import { insertRow } from "../table/newRow";
 
 /**
  * Tabellen wie in Word: Zellen mit Rahmen, Spaltenbreiten in Twips (im Editor in px), verbundene Zellen, Schattierung, Rahmen.
@@ -33,6 +34,21 @@ const fromData = <T>(el: HTMLElement, key: string): T | null => {
 };
 
 export const DocTable = Table.extend({
+  // Gilt für die Schaltflächen "Zeile oben/unten" und für Tab in der letzten Zelle
+  addCommands() {
+    return {
+      ...this.parent?.(),
+      addRowBefore:
+        () =>
+        ({ state, dispatch }) =>
+          insertRow(state, dispatch, false),
+      addRowAfter:
+        () =>
+        ({ state, dispatch }) =>
+          insertRow(state, dispatch, true),
+    };
+  },
+
   addAttributes() {
     return {
       ...this.parent?.(),

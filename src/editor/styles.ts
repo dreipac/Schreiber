@@ -9,10 +9,10 @@ import { DEFAULT_FONT, DEFAULT_SIZE_PT, MAX_SIZE_PT, MIN_SIZE_PT, clampSize, fin
  *
  * Im Editor wirken sie über CSS-Variablen an der Fläche (`styleCssVars`, editor.css), im Export als Vorlagen der .docx.
  */
-export type StyleId = "paragraph" | "noSpacing" | "h1" | "h2" | "h3" | "title" | "subtitle" | "quote" | "intenseQuote" | "caption";
+export type StyleId = "paragraph" | "noSpacing" | "h1" | "h2" | "h3" | "title" | "subtitle" | "quote" | "intenseQuote" | "caption" | "footnote" | "endnote";
 
 /** In der Reihenfolge der Galerie (wie in Word: Standard, Kein Leerraum, Überschriften, Titel, ...) */
-export const STYLE_IDS: StyleId[] = ["paragraph", "noSpacing", "h1", "h2", "h3", "title", "subtitle", "quote", "intenseQuote", "caption"];
+export const STYLE_IDS: StyleId[] = ["paragraph", "noSpacing", "h1", "h2", "h3", "title", "subtitle", "quote", "intenseQuote", "caption", "footnote", "endnote"];
 
 export const STYLE_LABELS: Record<StyleId, string> = {
   paragraph: "Standard",
@@ -25,6 +25,8 @@ export const STYLE_LABELS: Record<StyleId, string> = {
   quote: "Zitat",
   intenseQuote: "Intensives Zitat",
   caption: "Beschriftung",
+  footnote: "Fußnotentext",
+  endnote: "Endnotentext",
 };
 
 /** Die Vorlagen für Absätze außer Standard und Überschriften: ein Absatz nennt sie in seinem Attribut `paraStyle` */
@@ -97,6 +99,8 @@ export const DEFAULT_STYLES: DocStyles = {
   quote: { ...base, fontSize: DEFAULT_SIZE_PT, italic: true, color: "404040", indentLeft: 864, indentRight: 864, spaceBefore: 200, spaceAfter: 160 },
   intenseQuote: { ...base, fontSize: DEFAULT_SIZE_PT, italic: true, color: "4472C4", indentLeft: 864, indentRight: 864, spaceBefore: 360, spaceAfter: 360 },
   caption: { ...base, fontSize: 9, italic: true, color: "44546A", spaceBefore: 0, spaceAfter: 200, lineSpacing: 240 },
+  footnote: { ...base, fontSize: 10, color: null, spaceBefore: 0, spaceAfter: 0, lineSpacing: 240 },
+  endnote: { ...base, fontSize: 10, color: null, spaceBefore: 0, spaceAfter: 0, lineSpacing: 240 },
 };
 
 /** Grenzen der Absatzwerte (Twips); Word erlaubt Einzüge bis 22 Zoll und Abstände bis 1584 pt */
@@ -124,6 +128,25 @@ export const sameNumbering = (a: NumberingDef | null, b: NumberingDef | null) =>
   a === b || (!!a && !!b && a.format === b.format && a.text === b.text && a.start === b.start && a.follow === b.follow);
 
 export const sameStyles = (a: DocStyles, b: DocStyles) => STYLE_IDS.every((id) => sameStyle(a[id], b[id]));
+
+/**
+ * Die Vorlagen nach dem Ändern von `id`. Fuß- und Endnotentext beruhen in Word auf Standard: Schrift und Farbe gehen mit,
+ * solange sie keine eigenen haben.
+ */
+export function withStyle(styles: DocStyles, id: StyleId, value: StyleDef): DocStyles {
+  const next = { ...styles, [id]: value };
+  if (id === "paragraph") {
+    for (const note of ["footnote", "endnote"] as const) {
+      const own = styles[note];
+      next[note] = {
+        ...own,
+        fontFamily: own.fontFamily === styles.paragraph.fontFamily ? value.fontFamily : own.fontFamily,
+        color: own.color === styles.paragraph.color ? value.color : own.color,
+      };
+    }
+  }
+  return next;
+}
 
 /** Die Formatvorlage eines Absatzes (Standard oder die, die er nennt) oder einer Überschrift (Ebene 1 bis 3) */
 export function styleIdOf(type: string, level?: number, named?: unknown): StyleId {
@@ -197,7 +220,7 @@ export function checkStyles(raw: unknown): DocStyles {
 }
 
 /** Kurzname der Vorlage in den CSS-Variablen */
-export const SHORT: Record<StyleId, string> = { paragraph: "p", noSpacing: "ns", h1: "h1", h2: "h2", h3: "h3", title: "ti", subtitle: "su", quote: "qu", intenseQuote: "iq", caption: "ca" };
+export const SHORT: Record<StyleId, string> = { paragraph: "p", noSpacing: "ns", h1: "h1", h2: "h2", h3: "h3", title: "ti", subtitle: "su", quote: "qu", intenseQuote: "iq", caption: "ca", footnote: "fn", endnote: "en" };
 
 /** Die Endungen der CSS-Variablen jeder Vorlage (siehe `styleCssVars`) */
 const VAR_NAMES = ["family", "size", "lhf", "shrink", "weight", "italic", "deco", "color", "ind-left", "ind-right", "first", "before", "after", "lm"] as const;
@@ -206,7 +229,7 @@ const VAR_NAMES = ["family", "size", "lhf", "shrink", "weight", "italic", "deco"
  * Ein Absatz mit einer Vorlage übernimmt ihre Werte, indem er die Variablen von Standard (`--st-p-…`) auf die der Vorlage
  * umbiegt: editor.css liest bei jedem Absatz nur diese, und so gilt alles, was dort für Absätze steht, auch für ihn.
  */
-export function namedStyleVars(id: NamedStyle): string {
+export function namedStyleVars(id: NamedStyle | "footnote" | "endnote"): string {
   return VAR_NAMES.map((n) => `--st-p-${n}: var(--st-${SHORT[id]}-${n})`).join("; ");
 }
 

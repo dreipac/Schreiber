@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { EMPTY_DOCUMENT, loadDocument } from "../editor/loadDocument";
 import { EMPTY_HEADER_FOOTER, type HeaderFooter } from "../editor/headerFooter";
 import { DEFAULT_PAGE_SETUP, type PageSetup } from "../editor/page";
+import { sameNotes } from "../editor/notes";
 import { DEFAULT_STYLES, sameStyles, type DocStyles } from "../editor/styles";
 import { askSavePath, backupFile, decodeText, encodeText, inTauri, openFile, readFileAt, startupFile, writeFileBytes, type FileKind, type OpenedFile } from "./files";
 import { DocumentFormatError, documentNameOf, parseDocument, serializeDocument, type DocumentData } from "./format";
@@ -35,7 +36,7 @@ interface Options {
 }
 
 const samePage = (a: PageSetup, b: PageSetup) =>
-  a.width === b.width && a.height === b.height && a.marginTop === b.marginTop && a.marginRight === b.marginRight && a.marginBottom === b.marginBottom && a.marginLeft === b.marginLeft;
+  a.width === b.width && a.height === b.height && a.marginTop === b.marginTop && a.marginRight === b.marginRight && a.marginBottom === b.marginBottom && a.marginLeft === b.marginLeft && sameNotes(a.notes, b.notes);
 
 const fileNameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
 

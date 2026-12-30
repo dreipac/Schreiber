@@ -10,7 +10,7 @@ import { layoutScale, twipsToPx, PAGE_GAP_PX, type PageSetup } from "../editor/p
 import "./print.css";
 
 /** Was von der Oberfläche nicht aufs Papier gehört */
-const UI_ONLY = ".pages-shapes-ui, .img-handle, .img-crop, .column-resize-handle, .rb-pop, .hf-ph";
+const UI_ONLY = "input[type=file], .pages-shapes-ui, .img-handle, .img-crop, .column-resize-handle, .rb-pop, .hf-ph, .fn-measure";
 /** Zustände der Bearbeitung, die man sonst sähe */
 const STATES = ["selected", "selectedCell", "ProseMirror-selectednode", "ProseMirror-selectedcell", "cropping", "open", "active", "hf-editing", "search-hit", "search-current"];
 /** Was die Blätter vom Platz der Seitenfläche in der Oberfläche erben, damit die Zeilen gleich umbrechen */
@@ -88,11 +88,14 @@ function buildSheet(wrap: HTMLElement, setup: PageSetup, index: number, blocks: 
   return page;
 }
 
-/** Eine Seite als Vorschau (Datei-Ansicht): dasselbe Blatt, das auch gedruckt würde */
-export function buildPreviewPage(wrap: HTMLElement, setup: PageSetup, index: number): HTMLElement {
-  const root = sheetRoot(wrap, "page-preview");
-  root.append(buildSheet(wrap, setup, index, measure(wrap)));
-  return root;
+/** Seiten als Vorschau (Datei-Ansicht, Seitenübersicht): dieselben Blätter, die auch gedruckt würden */
+export function pageSheets(wrap: HTMLElement, setup: PageSetup): (index: number) => HTMLElement {
+  const blocks = measure(wrap);
+  return (index) => {
+    const root = sheetRoot(wrap, "page-preview");
+    root.append(buildSheet(wrap, setup, index, blocks));
+    return root;
+  };
 }
 
 /** Die Blätter zum Drucken, fertig gesetzt im Dokument; nach dem Drucken mit `remove()` wieder entfernen */

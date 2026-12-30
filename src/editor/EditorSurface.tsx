@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { EditorContent, type Editor } from "@tiptap/react";
 import { CaptionDialog, type CaptionTarget } from "../components/caption/CaptionDialog";
+import { FootnoteLayer } from "./FootnoteLayer";
 import { HeaderFooterLayer } from "./HeaderFooterLayer";
 import { ImageMenu } from "./ImageMenu";
 import { PageRuler } from "./PageRuler";
@@ -26,6 +27,11 @@ interface EditorSurfaceProps {
   onEditZone: (part: HeaderFooterPart, zone: Zone, page: number) => void;
   onExitEdit: () => void;
   onHeights: (heights: { header: number; footer: number }) => void;
+  /** Der Editor für den Text der geöffneten Fußnote, deren Kennung und wie man sie öffnet und schließt */
+  noteEditor: Editor | null;
+  editingNote: string | null;
+  onEditNote: (fid: string) => void;
+  onExitNote: () => void;
   /** Zoom der Ansicht (1 = 100 %) */
   zoom: number;
   /** Das Lineal über dem Text (Reiter "Ansicht") */
@@ -41,7 +47,7 @@ interface EditorSurfaceProps {
  *  3. die Umbruchzonen (vorn): unterer Rand, Lücke und oberer Rand zwischen zwei Seiten. Sie decken ab, was der Text
  *     dort an Auswahl oder Schreibmarke zeichnet, und lassen Klicks zum Text durch.
  */
-export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, styles, editing, onEditPart, onEditZone, onExitEdit, onHeights, zoom, showRuler, onError }: EditorSurfaceProps) {
+export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, styles, editing, onEditPart, onEditZone, onExitEdit, onHeights, noteEditor, editingNote, onEditNote, onExitNote, zoom, showRuler, onError }: EditorSurfaceProps) {
   const pageH = twipsToPx(setup.height);
   const stride = pageH + PAGE_GAP_PX;
   const indices = Array.from({ length: pages }, (_, i) => i);
@@ -85,6 +91,8 @@ export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, st
    * Doppelklick, der dort die Zeile öffnet und direkt wechselt; ein Ende dazwischen ließe die Ansicht zum Text springen.
    */
   const onMouseDownCapture = (e: React.MouseEvent) => {
+    // Ein Klick neben die geöffnete Fußnote beendet das Schreiben daran (ein Klick auf eine andere öffnet diese)
+    if (editingNote && !(e.target as HTMLElement).closest(".fn-open")) onExitNote();
     if (!editing || e.detail > 1) return;
     if ((e.target as HTMLElement).closest(".hf-part.open")) return;
     const at = marginAt(e);
@@ -116,6 +124,8 @@ export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, st
             </div>
           ))}
         </div>
+
+        <FootnoteLayer editor={editor} noteEditor={noteEditor} setup={setup} editing={editingNote} onEdit={onEditNote} onExit={onExitNote} />
 
         <ShapeLayer editor={editor} wrap={wrap} onCaption={setCaptionTarget} />
         <ImageMenu editor={editor} wrap={wrap} maxWidth={twipsToPx(setup.width - setup.marginLeft - setup.marginRight)} onError={onError} onCaption={setCaptionTarget} />

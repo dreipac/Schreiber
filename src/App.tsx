@@ -4,6 +4,7 @@ import { TitleBar } from "./components/layout/TitleBar";
 import { Backstage, BACKSTAGE_LEAVE_MS } from "./components/backstage/Backstage";
 import { Ribbon } from "./components/ribbon/Ribbon";
 import { Outline } from "./components/outline/Outline";
+import { PageOverview } from "./components/pages/PageOverview";
 import { StatusBar } from "./components/statusbar/StatusBar";
 import { SearchPanel, type SearchRequest } from "./components/search/SearchPanel";
 import { LinkDialog } from "./components/link/LinkDialog";
@@ -14,9 +15,13 @@ import { EditorSurface } from "./editor/EditorSurface";
 import { EMPTY_HEADER_FOOTER, HEADER_DISTANCE_TWIPS, PAGE_NUMBER_PRESETS, ZONES, hasContent, normalizeHeaderFooter, pairOfPage, updatePage, zones, type HeaderFooter, type HeaderFooterPart, type PartContent, type Zone } from "./editor/headerFooter";
 import { DEFAULT_PAGE_SETUP, DEFAULT_ZOOM, MAX_ZOOM, MIN_ZOOM, type PageSetup } from "./editor/page";
 import { useAppScale } from "./lib/appScale";
+import { Selection } from "@tiptap/pm/state";
+import { paginationKey } from "./editor/extensions/Pagination";
 import { DEFAULT_STYLES, type DocStyles } from "./editor/styles";
 import { useDocumentEditor } from "./editor/useDocumentEditor";
 import { useHeaderFooterEditor } from "./editor/useHeaderFooterEditor";
+import { useFootnoteEditor } from "./editor/useFootnoteEditor";
+import { OPEN_FOOTNOTE, findFootnote } from "./editor/extensions/Footnote";
 import type { Editor } from "@tiptap/react";
 import "./App.css";
 
@@ -90,7 +95,34 @@ export default function App() {
     // Ohne Scrollen: Die Schreibmarke steht irgendwo im Text, die Ansicht soll bleiben, wo sie ist
     editor?.commands.focus(null, { scrollIntoView: false });
   }, [editor]);
-  printState.current = { setup: layoutSetup, pages, exit: hfEdit ? exitEdit : () => {} };
+  // Fußnoten: Welche gerade geschrieben wird; eine neue (oder ein Doppelklick auf ihre Nummer) meldet der Editor
+  const [noteEdit, setNoteEdit] = useState<string | null>(null);
+  const exitNote = useCallback(() => {
+    setNoteEdit(null);
+    editor?.commands.focus(null, { scrollIntoView: false });
+  }, [editor]);
+  useEffect(() => {
+    if (!editor) return;
+    const open = ({ transaction }: { transaction: { getMeta: (key: string) => unknown } }) => {
+      const fid = transaction.getMeta(OPEN_FOOTNOTE);
+      if (typeof fid === "string") setNoteEdit(fid);
+    };
+    editor.on("transaction", open);
+    return () => void editor.off("transaction", open);
+  }, [editor]);
+  // Kopf- oder Fußzeile und Fußnote werden nie zugleich bearbeitet
+  useEffect(() => {
+    if (hfEdit) setNoteEdit(null);
+  }, [hfEdit]);
+  const noteEditor = useFootnoteEditor({ main: editor, editing: noteEdit, onExit: exitNote });
+  printState.current = {
+    setup: layoutSetup,
+    pages,
+    exit: () => {
+      if (hfEdit) exitEdit();
+      if (noteEdit) setNoteEdit(null);
+    },
+  };
   const hfEditor = useHeaderFooterEditor({
     editing: hfEdit,
     content: hfEdit ? (pairOfPage(headerFooter, hfEdit.page)[hfEdit.part]?.[hfEdit.zone] ?? null) : null,
@@ -149,8 +181,47 @@ export default function App() {
       return !open;
     });
   }, []);
+  // Seitenübersicht: aus, bis man sie einschaltet (Reiter "Ansicht" oder Seitenzahl unten)
+  const [overviewOpen, setOverviewOpen] = useState(false);
+  const mainRef = useRef<HTMLDivElement>(null);
+  const toggleOverview = useCallback(() => {
+    if (!overviewOpen) {
+      // Die Blätter zeigen die Seiten, wie sie gelten: ohne offene Kopfzeile, Fußnote oder Suche
+      printState.current.exit();
+      setSearch(null);
+    } else editor?.commands.focus(null, { scrollIntoView: false });
+    setOverviewOpen(!overviewOpen);
+  }, [overviewOpen, editor]);
+  const closeOverview = useCallback(() => {
+    setOverviewOpen(false);
+    editor?.commands.focus(null, { scrollIntoView: false });
+  }, [editor]);
+  const openPage = useCallback(
+    (page: number) => {
+      setOverviewOpen(false);
+      const surface = appRef.current?.querySelector<HTMLElement>(".workspace");
+      const sheet = appRef.current?.querySelectorAll<HTMLElement>(".workspace .page-bg")[page];
+      if (!editor || !surface || !sheet) return;
+      const start = paginationKey.getState(editor.state)?.starts[page];
+      if (start !== undefined) editor.view.dispatch(editor.state.tr.setSelection(Selection.near(editor.state.doc.resolve(start))));
+      editor.commands.focus(null, { scrollIntoView: false });
+      surface.scrollTop += sheet.getBoundingClientRect().top - surface.getBoundingClientRect().top - (surface.querySelector<HTMLElement>(".ruler-bar")?.offsetHeight ?? 0);
+    },
+    [editor],
+  );
+  // Wird eine Kopfzeile oder Fußnote geöffnet (etwa aus dem Menüband), macht die Übersicht Platz
+  useEffect(() => {
+    if (hfEdit || noteEdit) setOverviewOpen(false);
+  }, [hfEdit, noteEdit]);
+  // Unter der Übersicht ist nichts bedienbar
+  useEffect(() => {
+    const covered = Array.from(mainRef.current?.children ?? []).filter((el) => !el.matches(".overview"));
+    covered.forEach((el) => el.toggleAttribute("inert", overviewOpen));
+    return () => covered.forEach((el) => el.removeAttribute("inert"));
+  }, [overviewOpen]);
+
   const [fileOpen, setFileOpen] = useState(false);
-  /** Die Datei-Ansicht wischt noch hinaus: sichtbar, aber schon nicht mehr bedienbar */
+  /** Die Datei-Ansicht blendet noch aus: sichtbar, aber schon nicht mehr bedienbar */
   const [fileLeaving, setFileLeaving] = useState(false);
 
   // Lineal über dem Text (Reiter "Ansicht"); die Wahl bleibt erhalten
@@ -208,6 +279,11 @@ export default function App() {
     return () => window.clearTimeout(done);
   }, [fileLeaving]);
 
+  // Die Seitenvorschau zeigt die Fußnoten, wie sie gedruckt werden: nicht eine, an der gerade geschrieben wird
+  useEffect(() => {
+    if (fileOpen) setNoteEdit(null);
+  }, [fileOpen]);
+
   // Solange die Datei-Ansicht offen ist, bleibt der Rest für Tastatur und Maus unerreichbar
   useEffect(() => {
     const rest = Array.from(appRef.current?.children ?? []).filter((el) => !el.matches("header, .backstage"));
@@ -222,6 +298,7 @@ export default function App() {
       // Gesucht wird im Text; eine offene Kopf- oder Fußzeile wird dafür geschlossen
       printState.current.exit();
       setFileOpen(false);
+      setOverviewOpen(false);
       setSearch((old) => ({ replace, serial: (old?.serial ?? 0) + 1 }));
     },
     [],
@@ -230,7 +307,7 @@ export default function App() {
   const asking = doc.question !== null;
   // Link einfügen oder ändern: im Text oder in dem Platzhalter, der gerade bearbeitet wird
   const [linkIn, setLinkIn] = useState<Editor | null>(null);
-  const linkTarget = hfEdit ? hfEditor : editor;
+  const linkTarget = hfEdit ? hfEditor : noteEdit ? noteEditor : editor;
   const openLinkDialog = useCallback(() => setLinkIn(linkTarget), [linkTarget]);
   const closeLinkDialog = useCallback(() => setLinkIn(null), []);
   useEffect(() => {
@@ -277,12 +354,14 @@ export default function App() {
         onError={(message) => reportError.current(message)}
         headerFooter={hfActions}
         hfEditor={hfEditor}
+        noteEditor={noteEdit ? noteEditor : null}
+        noteStyle={noteEdit && editor ? (findFootnote(editor.state.doc, noteEdit)?.node.attrs.end ? "endnote" : "footnote") : null}
         styles={styles}
         onStyles={onStylesChange}
         onLink={openLinkDialog}
-        view={{ showRuler, onRuler: setShowRuler, outlineOpen, onOutline: toggleOutline, zoom, onZoom: setZoom }}
+        view={{ showRuler, onRuler: setShowRuler, outlineOpen, onOutline: toggleOutline, overviewOpen, onOverview: toggleOverview, zoom, onZoom: setZoom }}
       />
-      <div className="main">
+      <div className="main" ref={mainRef}>
       {outlineOpen && <Outline editor={editor} styles={styles} />}
       <EditorSurface
         editor={editor}
@@ -296,14 +375,19 @@ export default function App() {
         onEditZone={(part, zone, page) => setHfEdit({ part, zone, page })}
         onExitEdit={exitEdit}
         onHeights={onHeights}
+        noteEditor={noteEditor}
+        editingNote={noteEdit}
+        onEditNote={setNoteEdit}
+        onExitNote={() => setNoteEdit(null)}
         onError={(message) => reportError.current(message)}
         zoom={zoom / uiFactor}
         showRuler={showRuler}
       />
       {linkIn && <LinkDialog editor={linkIn} onClose={closeLinkDialog} />}
       {search && editor && <SearchPanel editor={editor} request={search} onClose={closeSearch} />}
+      {overviewOpen && editor && <PageOverview editor={editor} setup={layoutSetup} pages={pages} onClose={closeOverview} onOpenPage={openPage} />}
       </div>
-      <StatusBar editor={editor} setup={setup} pages={pages} message={doc.status} outlineOpen={outlineOpen} onToggleOutline={toggleOutline} zoom={zoom} onZoom={setZoom} onUpdate={() => {
+      <StatusBar editor={editor} setup={setup} pages={pages} message={doc.status} outlineOpen={outlineOpen} onToggleOutline={toggleOutline} overviewOpen={overviewOpen} onToggleOverview={toggleOverview} zoom={zoom} onZoom={setZoom} onUpdate={() => {
         setFileStart("options");
         setFileLeaving(false);
         setFileOpen(true);

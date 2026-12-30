@@ -5,7 +5,7 @@ import type { Editor } from "@tiptap/react";
 import { DOC_FONTS, findFont, fontCss } from "../../editor/fonts";
 import { resetParaFormat } from "../../editor/extensions/ParagraphFormat";
 import { sampleLabel } from "../../editor/numbering";
-import { DEFAULT_STYLES, STYLE_ALIGN, STYLE_LABELS, isNamedStyle, sameStyle, type DocStyles, type StyleDef, type StyleId } from "../../editor/styles";
+import { DEFAULT_STYLES, STYLE_ALIGN, STYLE_LABELS, isNamedStyle, sameStyle, withStyle, type DocStyles, type StyleDef, type StyleId } from "../../editor/styles";
 import { StyleDialog } from "./StyleDialog";
 import type { ParagraphStyle } from "./useRibbonState";
 
@@ -32,7 +32,7 @@ function apply(editor: Editor, style: ParagraphStyle) {
 }
 
 /** Größe des Namens in der Galerie (px) bei der Schriftgröße von Word; eine geänderte Größe wirkt im Verhältnis dazu */
-const SAMPLE_PX: Record<StyleId, number> = { paragraph: 15, noSpacing: 15, h1: 21, h2: 18, h3: 16, title: 24, subtitle: 15, quote: 15, intenseQuote: 15, caption: 13 };
+const SAMPLE_PX: Record<StyleId, number> = { paragraph: 15, noSpacing: 15, h1: 21, h2: 18, h3: 16, title: 24, subtitle: 15, quote: 15, intenseQuote: 15, caption: 13, footnote: 13, endnote: 13 };
 
 /** Der Name folgt der Vorlage: Schrift, Größe und Auszeichnung. Die Farbe nicht: sie gilt für weißes Papier und wäre hier schlecht lesbar. */
 function sampleStyle(id: StyleId, s: StyleDef): CSSProperties {
@@ -102,7 +102,7 @@ export function StyleGallery({ editor, current, styles, onStyles }: GalleryProps
   }, [menu]);
 
   const change = (id: StyleId, value: StyleDef) => {
-    onStyles({ ...styles, [id]: value });
+    onStyles(withStyle(styles, id, value));
     setEditing(null);
     editor?.commands.focus();
   };
@@ -181,7 +181,7 @@ export function StyleGallery({ editor, current, styles, onStyles }: GalleryProps
         createPortal(
           <div ref={allPanel} className="rb-pop rb-style-all" style={{ left: Math.max(12, all.x - 460), top: all.y }} onMouseDown={(e) => e.preventDefault()}>
             <div role="listbox" aria-label="Alle Formatvorlagen">
-              {(Object.keys(STYLE_LABELS) as StyleId[]).map(item)}
+              {(Object.keys(STYLE_LABELS) as StyleId[]).filter((id) => id !== "footnote" && id !== "endnote").map(item)}
             </div>
           </div>,
           document.body,

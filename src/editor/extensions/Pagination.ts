@@ -2,7 +2,10 @@ import { Extension } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
-import { paginate, type PageBreak, type PageGeometry } from "../pagination/layout";
+import { paginate, type EndPage, type NoteBox, type PageBreak, type PageGeometry, type PageNote } from "../pagination/layout";
+import { collectFootnotes } from "./Footnote";
+import { DEFAULT_NOTES, noteLabels, type NoteSettings } from "../notes";
+import { noteMeasurer, type NoteCache } from "../footnotes";
 import { createMeasureCache, measureBlocks } from "../pagination/measure";
 import { syncTocPages } from "./TableOfContents";
 import { REVEAL_PAGE } from "./PageBreak";
@@ -29,6 +32,8 @@ import { followCaret, holdHeight, revealPage } from "../scroll";
 export interface PaginationOptions {
   /** Maße der Seite in px; wird bei jeder Rechnung neu gelesen */
   getGeometry: () => PageGeometry;
+  /** Wie Fuß- und Endnoten gezählt werden; wird bei jeder Rechnung neu gelesen */
+  getNoteSettings: () => NoteSettings;
   /** Wird nach jeder Rechnung mit der Seitenzahl aufgerufen */
   onLayout: (info: { pages: number }) => void;
 }
@@ -46,6 +51,24 @@ interface PaginationState {
   deco: DecorationSet;
   /** Zählt hoch, wenn eine neue Rechnung verlangt wird, ohne dass sich der Text ändert */
   tick: number;
+  /** Die Fußnoten am Fuß jeder Seite (FootnoteLayer.tsx) */
+  notes: PageNote[][];
+  /** Höhe ihres Trennstrichs in px */
+  separator: number;
+  /** Die Endnoten hinter dem Text, je Seite */
+  endnotes: (EndPage | undefined)[];
+  /** Wo der Text jeder Seite beginnt (Seitenübersicht) */
+  starts: number[];
+  /** Was bei jeder Fuß- und Endnote steht, nach Kennung */
+  labels: Record<string, string>;
+}
+
+/** Die Nummern im Text bekommen ihre Beschriftung als Verzierung (siehe Footnote.ts) */
+function labelDecorations(doc: PMNode, labels: Record<string, string>): Decoration[] {
+  return collectFootnotes(doc).map(({ node, pos }) => {
+    const label = labels[node.attrs.fid as string] ?? String(node.attrs.n);
+    return Decoration.node(pos, pos + node.nodeSize, {}, { noteLabel: label });
+  });
 }
 
 export const paginationKey = new PluginKey<PaginationState>("pagination");
@@ -90,10 +113,10 @@ function anchorPos(doc: PMNode, b: PageBreak): number {
   return pos;
 }
 
-function toDecorations(doc: PMNode, breaks: PageBreak[]): DecorationSet {
-  return DecorationSet.create(
-    doc,
-    breaks.map((b) => {
+function toDecorations(doc: PMNode, breaks: PageBreak[], labels: Record<string, string>): DecorationSet {
+  return DecorationSet.create(doc, [
+    ...labelDecorations(doc, labels),
+    ...breaks.map((b) => {
       // Mit der Höhe im Schlüssel baut ProseMirror den Platzhalter neu, wenn sich die Höhe ändert
       const key = `pgbrk-${b.mode}-${b.pos}-${Math.round(b.height * 100)}`;
       if (b.mode === "margin") {
@@ -103,13 +126,16 @@ function toDecorations(doc: PMNode, breaks: PageBreak[]): DecorationSet {
       const make = b.mode === "row" ? rowBreakDom : breakDom;
       return Decoration.widget(b.pos, () => make(b.height), { side: b.side, key, height: b.height, mode: b.mode, ignoreSelection: true });
     }),
-  );
+  ]);
 }
 
 function currentBreaks(state: EditorState): { pos: number; height: number }[] {
   const deco = paginationKey.getState(state)?.deco;
   if (!deco) return [];
-  return deco.find().map((d) => ({ pos: d.from, height: (d.spec as { height: number }).height }));
+  // Nur die Platzhalter; die Beschriftungen der Fußnoten haben keine Höhe
+  return deco
+    .find(undefined, undefined, (spec) => (spec as { height?: number }).height !== undefined)
+    .map((d) => ({ pos: d.from, height: (d.spec as { height: number }).height }));
 }
 
 function sameBreaks(a: { pos: number; height: number }[], b: PageBreak[]): boolean {
@@ -122,6 +148,7 @@ export const Pagination = Extension.create<PaginationOptions>({
   addOptions() {
     return {
       getGeometry: () => ({ pageHeight: 1123, gap: 24, marginTop: 96, marginBottom: 96 }),
+      getNoteSettings: () => DEFAULT_NOTES,
       onLayout: () => undefined,
     };
   },
@@ -142,6 +169,7 @@ export const Pagination = Extension.create<PaginationOptions>({
 
     /** Gemessene Zeilen unveränderter Absätze; neu bei anderer Seite, anderen Formatvorlagen oder Schriften */
     let cache = createMeasureCache();
+    let noteCache: NoteCache = new WeakMap();
 
     /** Rechnet die Umbrüche und setzt sie. Gibt zurück, ob sich etwas geändert hat. */
     const layout = (view: EditorView): boolean => {
@@ -157,15 +185,34 @@ export const Pagination = Extension.create<PaginationOptions>({
       const zoomTransform = scaled?.style.transform ?? "";
       if (scaled) scaled.style.transform = "none";
       let blocks;
+      let separator = 0;
+      let textEnd: number | undefined;
+      const ends: NoteBox[] = [];
+      const notes = noteMeasurer(wrap, view.state.schema, noteCache);
+      const found = collectFootnotes(view.state.doc);
+      const settings = options.getNoteSettings();
+      const list = found.map((f) => ({ fid: f.node.attrs.fid as string, end: f.node.attrs.end === true }));
+      // Gemessen wird mit den Beschriftungen der letzten Rechnung; beginnt die Zählung je Seite neu, stehen die Seiten der
+      // Nummern erst nach dem Umbruch fest
+      const known = paginationKey.getState(view.state)?.labels ?? {};
+      const expected = { ...noteLabels(list, settings), ...(settings.foot.restartEachPage ? known : {}) };
       try {
-        blocks = measureBlocks(view, cache);
+        blocks = measureBlocks(view, cache, (node) => notes.lines(node, expected[node.attrs.fid as string] ?? String(node.attrs.n)));
+        for (const { node } of found) {
+          if (node.attrs.end) ends.push({ id: node.attrs.fid as string, lines: notes.lines(node, expected[node.attrs.fid as string] ?? String(node.attrs.n)) });
+        }
+        if (found.length) separator = notes.separator();
+        const last = view.dom.lastElementChild;
+        if (ends.length && last) textEnd = last.getBoundingClientRect().bottom + parseFloat(getComputedStyle(last).marginBottom) - view.dom.getBoundingClientRect().top;
       } finally {
+        notes.done();
         if (scaled) scaled.style.transform = zoomTransform;
         wrap.classList.remove("measuring");
       }
       const t1 = performance.now();
 
-      const result = paginate(blocks, options.getGeometry());
+      const result = paginate(blocks, { ...options.getGeometry(), noteSeparator: separator, textEnd }, ends);
+      const labels = noteLabels(list, settings, result.notePages);
       // Zum Prüfen der Geschwindigkeit im Entwicklungsmodus: window.__layoutMs
       if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__layoutMs = { measure: t1 - t0, paginate: performance.now() - t1 };
       options.onLayout({ pages: result.pages });
@@ -187,9 +234,13 @@ export const Pagination = Extension.create<PaginationOptions>({
       });
 
       const breaks = result.breaks.map((b) => ({ ...b, pos: anchorPos(view.state.doc, b) }));
-      if (sameBreaks(currentBreaks(view.state), breaks)) return false;
-      view.dispatch(view.state.tr.setMeta(paginationKey, { breaks }).setMeta("addToHistory", false));
-      return true;
+      const before = paginationKey.getState(view.state);
+      const same = sameBreaks(currentBreaks(view.state), breaks);
+      const sameLabels = JSON.stringify(before?.labels ?? {}) === JSON.stringify(labels);
+      if (same && sameLabels && before?.separator === separator && JSON.stringify([before.notes, before.endnotes, before.starts]) === JSON.stringify([result.notes, result.endnotes, result.starts])) return false;
+      view.dispatch(view.state.tr.setMeta(paginationKey, { breaks, notes: result.notes, endnotes: result.endnotes, starts: result.starts, separator, labels }).setMeta("addToHistory", false));
+      // Andere Beschriftungen sind anders breit: noch einmal rechnen
+      return !same || !sameLabels;
     };
 
     /** Ein Seitenumbruch wurde eingefügt: nach dem Umbrechen zur neuen Seite rollen */
@@ -204,15 +255,23 @@ export const Pagination = Extension.create<PaginationOptions>({
         key: paginationKey,
 
         state: {
-          init: () => ({ deco: DecorationSet.empty, tick: 0 }),
+          init: () => ({ deco: DecorationSet.empty, tick: 0, notes: [], separator: 0, endnotes: [], starts: [0], labels: {} }),
           apply(tr, value, oldState) {
             if (tr.getMeta(REVEAL_PAGE)) reveal = true;
             if (tr.scrolledIntoView) shrunk = tr.docChanged && tr.doc.content.size < oldState.doc.content.size;
-            const meta = tr.getMeta(paginationKey) as { breaks?: PageBreak[]; refresh?: boolean } | undefined;
-            if (meta?.breaks) return { ...value, deco: toDecorations(tr.doc, meta.breaks) };
+            const meta = tr.getMeta(paginationKey) as ({ breaks?: PageBreak[]; refresh?: boolean } & Partial<Omit<PaginationState, "deco" | "tick">>) | undefined;
+            if (meta?.breaks) {
+              const labels = meta.labels ?? {};
+              return { ...value, deco: toDecorations(tr.doc, meta.breaks, labels), notes: meta.notes ?? [], endnotes: meta.endnotes ?? [], starts: meta.starts ?? [0], separator: meta.separator ?? 0, labels };
+            }
             if (meta?.refresh) return { ...value, tick: value.tick + 1 };
-            // Bis zur nächsten Rechnung wandern die Platzhalter mit dem Text mit
-            if (tr.docChanged) return { ...value, deco: value.deco.map(tr.mapping, tr.doc) };
+            // Bis zur nächsten Rechnung wandern die Platzhalter mit dem Text mit. Die Beschriftungen der Fußnoten werden neu
+            // angehängt: Wird in einer geschrieben, ersetzt das ihren Knoten, und die Verzierung ginge verloren
+            if (tr.docChanged) {
+              const moved = value.deco.map(tr.mapping, tr.doc);
+              const old = moved.find(undefined, undefined, (spec) => (spec as { noteLabel?: string }).noteLabel !== undefined);
+              return { ...value, deco: moved.remove(old).add(tr.doc, labelDecorations(tr.doc, value.labels)), starts: value.starts.map((pos) => tr.mapping.map(pos)) };
+            }
             return value;
           },
         },
@@ -254,6 +313,7 @@ export const Pagination = Extension.create<PaginationOptions>({
           // Neue Schriften ändern die Zeilenbreiten
           const onFonts = () => {
             cache = createMeasureCache();
+            noteCache = new WeakMap();
             schedule();
           };
           document.fonts?.addEventListener("loadingdone", onFonts);
@@ -264,7 +324,10 @@ export const Pagination = Extension.create<PaginationOptions>({
             update(v, prev) {
               const tick = paginationKey.getState(v.state)?.tick;
               const refresh = tick !== paginationKey.getState(prev)?.tick;
-              if (refresh) cache = createMeasureCache();
+              if (refresh) {
+                cache = createMeasureCache();
+                noteCache = new WeakMap();
+              }
               if (v.state.doc !== prev.doc || refresh) {
                 reruns = 0;
                 schedule();

@@ -1,0 +1,108 @@
+/* Liegt über Gliederung und Schreibfläche; diese bleiben darunter gesetzt, weil die kleinen Blätter von ihnen abgenommen werden */
+.overview {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--canvas);
+  user-select: none;
+}
+
+.overview:focus {
+  outline: none;
+}
+
+.overview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 1.5rem;
+  border-bottom: 1px solid var(--border);
+  background-color: var(--bg-app);
+}
+
+.overview-title {
+  margin: 0 0.6rem 0 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.overview-status {
+  flex: 1;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.overview-undo {
+  margin-left: 0.75rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.overview-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 1.5rem 1.75rem;
+  flex: 1;
+  margin: 0;
+  padding: 1.75rem 1.5rem 3rem;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.overview-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+/* Angekreuzt: ein heller Rahmen mit etwas Luft ums Blatt, wie eine Markierung */
+.overview-paper {
+  outline: 2px solid transparent;
+  outline-offset: 4px;
+  box-shadow: var(--paper-shadow);
+  cursor: pointer;
+  transition:
+    outline-color 0.12s,
+    opacity 0.18s;
+}
+
+.overview-paper:hover {
+  outline-color: var(--border-strong-hover);
+}
+
+.overview-page.chosen .overview-paper {
+  outline-color: var(--ink);
+}
+
+/* Die Blätter selbst fangen keine Klicks: Links und Textauswahl darin zählen nicht */
+.overview-paper > * {
+  pointer-events: none;
+}
+
+.overview.aiming .overview-page.chosen .overview-paper {
+  opacity: 0.3;
+}
+
+.overview-hint {
+  margin-top: -0.35rem;
+  color: var(--text-faint);
+  font-size: 0.78rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overview-paper {
+    transition: none;
+  }
+}

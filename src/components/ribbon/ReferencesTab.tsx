@@ -1,9 +1,15 @@
+import { useState } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
-import { Captions, Images, ListPlus, RefreshCw, TableOfContents as TocIcon, Trash2 } from "lucide-react";
+import { Asterisk, Captions, Images, ListOrdered, ListPlus, RefreshCw, Settings2, Superscript, Type, TableOfContents as TocIcon, Trash2 } from "lucide-react";
 import { CAPTION_LABELS, captionListTitle } from "../../editor/extensions/Captions";
 import { hasCaptionList, hasToc } from "../../editor/extensions/TableOfContents";
 import { RibbonBigButton, RibbonBigDropdown, RibbonGroup } from "./RibbonParts";
 import { resetParaFormat } from "../../editor/extensions/ParagraphFormat";
+import { DEFAULT_NOTES, sameNotes, type NoteSettings } from "../../editor/notes";
+import type { PageSetup } from "../../editor/page";
+import { STYLE_LABELS, withStyle, type DocStyles } from "../../editor/styles";
+import { NoteDialog } from "../notes/NoteDialog";
+import { StyleDialog } from "./StyleDialog";
 
 /** Wie "Text hinzufügen" in Word: die Ebene des aktuellen Absatzes im Verzeichnis */
 const LEVELS = [
@@ -14,10 +20,30 @@ const LEVELS = [
 ] as const;
 
 /**
- * Reiter "Referenzen": Inhaltsverzeichnis. Es baut sich aus den Überschriften (Formatvorlagen Überschrift 1 bis 3) und
+ * Reiter "Referenzen": Inhaltsverzeichnis, Fußnoten und Beschriftungen. Das Verzeichnis baut sich aus den Überschriften (Formatvorlagen Überschrift 1 bis 3) und
  * hält sich selbst aktuell, auch die Seitenzahlen.
  */
-export function ReferencesTab({ editor }: { editor: Editor | null }) {
+interface ReferencesTabProps {
+  editor: Editor | null;
+  setup: PageSetup;
+  onSetup: (setup: PageSetup) => void;
+  styles: DocStyles;
+  onStyles: (styles: DocStyles) => void;
+}
+
+export function ReferencesTab({ editor, setup, onSetup, styles, onStyles }: ReferencesTabProps) {
+  /** Der offene Dialog: die Zählweise oder eine der beiden Vorlagen */
+  const [dialog, setDialog] = useState<"numbering" | "footnote" | "endnote" | null>(null);
+  const closeDialog = () => {
+    setDialog(null);
+    editor?.commands.focus(null, { scrollIntoView: false });
+  };
+  const applyNotes = (notes: NoteSettings) => {
+    // Wie bei Word ohne Angabe: dann steht nichts an der Seite
+    const { notes: _old, ...rest } = setup;
+    onSetup(sameNotes(notes, DEFAULT_NOTES) ? rest : { ...rest, notes });
+    closeDialog();
+  };
   const state = useEditorState({
     editor,
     selector: ({ editor }) => ({
@@ -93,6 +119,39 @@ export function ReferencesTab({ editor }: { editor: Editor | null }) {
         </div>
       </RibbonGroup>
 
+      <RibbonGroup label="Fuß- und Endnoten">
+        <div className="rb-row rb-row-big">
+          {/* Ohne focus(): Die Schreibmarke gehört danach in den Text der Fußnote */}
+          <RibbonBigButton icon={Superscript} label="Fußnote einfügen" shortcut="Strg+Alt+F" disabled={!editor} onClick={() => editor?.commands.insertFootnote()} />
+          <RibbonBigButton icon={Asterisk} label="Endnote einfügen" shortcut="Strg+Alt+D" disabled={!editor} onClick={() => editor?.commands.insertEndnote()} />
+          <RibbonBigDropdown icon={Settings2} label="Optionen" disabled={!editor}>
+            {(close) => (
+              <div className="rb-menu">
+                {(
+                  [
+                    ["numbering", ListOrdered, "Zählweise …"],
+                    ["footnote", Type, `Vorlage „${STYLE_LABELS.footnote}“ ändern …`],
+                    ["endnote", Type, `Vorlage „${STYLE_LABELS.endnote}“ ändern …`],
+                  ] as const
+                ).map(([id, Icon, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className="rb-menu-item"
+                    onClick={() => {
+                      close();
+                      setDialog(id);
+                    }}
+                  >
+                    <Icon size={14} /> <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </RibbonBigDropdown>
+        </div>
+      </RibbonGroup>
+
       <RibbonGroup label="Beschriftungen">
         <div className="rb-row rb-row-big">
           <RibbonBigDropdown icon={Captions} label="Beschriftung einfügen" disabled={!editor}>
@@ -158,6 +217,19 @@ export function ReferencesTab({ editor }: { editor: Editor | null }) {
           </RibbonBigDropdown>
         </div>
       </RibbonGroup>
+
+      {dialog === "numbering" && <NoteDialog value={setup.notes ?? DEFAULT_NOTES} onApply={applyNotes} onClose={closeDialog} />}
+      {(dialog === "footnote" || dialog === "endnote") && (
+        <StyleDialog
+          id={dialog}
+          styles={styles}
+          onApply={(value) => {
+            onStyles(withStyle(styles, dialog, value));
+            closeDialog();
+          }}
+          onCancel={closeDialog}
+        />
+      )}
     </>
   );
 }

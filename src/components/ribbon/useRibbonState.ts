@@ -16,6 +16,8 @@ export interface RibbonState {
   subscript: boolean;
   /** Farbe der Hervorhebung an der Schreibmarke (Hex); null: keine */
   highlight: string | null;
+  /** Ob dieser Text Listen und Überschriften kennt (Kopf- und Fußzeile und Fußnoten tun es nicht) */
+  blocks: boolean;
   bulletList: boolean;
   orderedList: boolean;
   align: Align;
@@ -38,6 +40,7 @@ const INITIAL: RibbonState = {
   superscript: false,
   subscript: false,
   highlight: null,
+  blocks: true,
   bulletList: false,
   orderedList: false,
   align: "left",
@@ -93,6 +96,7 @@ export function useRibbonState(editor: Editor | null): RibbonState {
             : editor.isActive("paragraph")
               ? ((s) => (isNamedStyle(s) ? s : "paragraph"))(editor.getAttributes("paragraph").paraStyle)
               : null;
+      const blocks = !!editor.schema.nodes.listItem;
       const align = (["center", "right", "justify"] as const).find((a) => editor.isActive({ textAlign: a })) ?? "left";
       return {
         bold: emphasisState(editor, "bold").on,
@@ -102,6 +106,7 @@ export function useRibbonState(editor: Editor | null): RibbonState {
         superscript: editor.isActive("superscript"),
         subscript: editor.isActive("subscript"),
         highlight: editor.isActive("highlight") ? cleanColor(editor.getAttributes("highlight").color) : null,
+        blocks,
         bulletList: editor.isActive("bulletList"),
         orderedList: editor.isActive("orderedList"),
         align,
@@ -109,8 +114,9 @@ export function useRibbonState(editor: Editor | null): RibbonState {
         ...formatAtSelection(editor),
         canUndo: editor.can().undo(),
         canRedo: editor.can().redo(),
-        canSink: editor.can().sinkListItem("listItem"),
-        canLift: editor.can().liftListItem("listItem"),
+        // Diese Abfragen werfen, wenn es Listen nicht gibt
+        canSink: blocks && editor.can().sinkListItem("listItem"),
+        canLift: blocks && editor.can().liftListItem("listItem"),
       };
     },
   }) ?? INITIAL;

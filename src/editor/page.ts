@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import type { NoteSettings } from "./notes";
 import type { PageGeometry } from "./pagination/layout";
 
 /**
@@ -19,6 +20,8 @@ export interface PageSetup {
   marginRight: number;
   marginBottom: number;
   marginLeft: number;
+  /** Zählweisen der Fuß- und Endnoten; fehlt: wie Word ohne Angabe (notes.ts) */
+  notes?: NoteSettings;
 }
 
 /** DIN A4 hochkant, wie Word es schreibt */

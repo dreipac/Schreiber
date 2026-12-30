@@ -14,6 +14,7 @@ import { cleanCrop } from "../editor/crop";
 import { DEFAULT_TEXT_SIZE, cleanShapes, textColorOf, type ShapeKind } from "../editor/shapes";
 import { EMPTY_HEADER_FOOTER, HEADER_DISTANCE_TWIPS, ZONES, hasContent, type HeaderFooter, type PartContent } from "../editor/headerFooter";
 import type { PageSetup } from "../editor/page";
+import { DEFAULT_NOTES, WORD_NOTE_FORMATS, type NoteNumbering, type NoteSettings } from "../editor/notes";
 import { DEFAULT_STYLES, NAMED_STYLES, STYLE_ALIGN, WORD_STYLE_NAMES, isNamedStyle, type DocStyles, type StyleDef } from "../editor/styles";
 
 /**
@@ -99,6 +100,9 @@ interface Ctx {
   headings: number;
   /** Die Bezeichnungen, für die das Dokument ein Abbildungsverzeichnis hat: ihre Beschriftungen bekommen Lesezeichen */
   captionLists: Set<string>;
+  /** Die Texte der Fuß- und Endnoten in Lesereihenfolge; die Kennung in der Datei ist die Stelle darin ab 1 */
+  footnotes: JSONContent[][];
+  endnotes: JSONContent[][];
 }
 
 /** Name des Lesezeichens der n-ten Beschriftung einer Bezeichnung (Ziel der Einträge im Abbildungsverzeichnis) */
@@ -257,6 +261,13 @@ function inlineContent(ctx: Ctx, node: JSONContent): Docx.ParagraphChild[] {
     else if (child.type === "pageNumber" || child.type === "pageCount") out.push(fieldRun(ctx, child));
     else if (child.type === "captionNumber") out.push(captionField(ctx, child));
     else if (child.type === "inlineImage") out.push(inlineImageRun(ctx, child));
+    else if (child.type === "footnote") {
+      const end = child.attrs?.end === true;
+      const list = end ? ctx.endnotes : ctx.footnotes;
+      list.push((child.attrs?.content as JSONContent[] | null) ?? []);
+      const reference = end ? new ctx.d.EndnoteIdReference(list.length) : new ctx.d.FootnoteReference(list.length);
+      out.push(new ctx.d.TextRun({ ...runOptions(ctx, fmtOf(child)), style: end ? "EndnoteReference" : "FootnoteReference", children: [reference] }));
+    }
     else throw new Error(`Der Inhalt „${child.type}“ kann noch nicht nach Word exportiert werden.`);
   }
   closeLink();
@@ -379,7 +390,9 @@ function shapeRuns(ctx: Ctx, node: JSONContent): Docx.ParagraphChild[] {
 }
 
 function paragraphOptions(ctx: Ctx, node: JSONContent): Docx.IParagraphOptions {
-  const mark = markFormat(node.content ?? []);
+  // Ein leerer Absatz hat die Schrift, die er sich gemerkt hat (neue Tabellenzeile)
+  const saved = node.attrs?.markFormat as JSONContent["marks"] | null | undefined;
+  const mark = markFormat(node.content?.length ? node.content : saved ? [{ type: "text", text: "", marks: saved }] : []);
   const own = paraFormatOf(node.attrs);
   let children = [...shapeRuns(ctx, node), ...inlineContent(ctx, node)];
   // Eine Beschriftung, die im Abbildungsverzeichnis steht, ist ein Lesezeichen, auf das der Eintrag verweist
@@ -793,6 +806,37 @@ function headerFooterParagraphs(ctx: Ctx, part: PartContent, style: "Header" | "
   return out;
 }
 
+/** Die Zählweisen wie Word sie beim Abschnitt nennt (w:footnotePr, w:endnotePr); leer, wenn alles wie ohne Angabe ist */
+function noteProperties(notes: NoteSettings): string {
+  const of = (tag: string, own: NoteNumbering, standard: NoteNumbering) => {
+    const parts = [
+      own.format !== standard.format ? `<w:numFmt w:val="${WORD_NOTE_FORMATS[own.format]}"/>` : "",
+      own.start !== standard.start ? `<w:numStart w:val="${own.start}"/>` : "",
+      own.restartEachPage ? '<w:numRestart w:val="eachPage"/>' : "",
+    ].join("");
+    return parts ? `<${tag}>${parts}</${tag}>` : "";
+  };
+  return of("w:footnotePr", notes.foot, DEFAULT_NOTES.foot) + of("w:endnotePr", notes.end, DEFAULT_NOTES.end);
+}
+
+/**
+ * Zwei Nacharbeiten, die die Bibliothek nicht selbst kann: Sie setzt auch in die Trennstriche der Fuß- und Endnoten ein
+ * Nummernzeichen (Word tut das nicht), und sie kennt die Zählweisen nicht.
+ */
+async function finishNotes(bytes: Uint8Array, numbering: string): Promise<Uint8Array> {
+  const { default: JSZip } = await import("jszip");
+  const zip = await JSZip.loadAsync(bytes);
+  const change = async (path: string, edit: (xml: string) => string) => {
+    const xml = await zip.file(path)?.async("string");
+    if (xml) zip.file(path, edit(xml));
+  };
+  const separatorNumber = /<w:r><w:rPr><w:rStyle w:val="(?:Footnote|Endnote)Reference"\/><\/w:rPr><w:(?:footnote|endnote)Ref\/><\/w:r>(?=<w:r><w:(?:continuationSeparator|separator)\/>)/g;
+  for (const path of ["word/footnotes.xml", "word/endnotes.xml"]) await change(path, (xml) => xml.replace(separatorNumber, ""));
+  // In w:sectPr stehen sie nach den Verweisen auf Kopf- und Fußzeile und vor allem anderen
+  if (numbering) await change("word/document.xml", (xml) => xml.replace(/<w:sectPr\b[^>]*>(?:<w:(?:header|footer)Reference\b[^>]*\/>)*/, (start) => start + numbering));
+  return zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
+}
+
 /** Baut die Word-Datei und gibt ihre Bytes zurück */
 export async function buildDocx(content: JSONContent, page: PageSetup, options: ExportOptions = {}): Promise<Uint8Array> {
   const [d, shapes] = await Promise.all([import("docx"), import("docx/shapes")]);
@@ -806,9 +850,16 @@ export async function buildDocx(content: JSONContent, page: PageSetup, options: 
     contentWidth: page.width - page.marginLeft - page.marginRight,
     toc: tocs.some((n) => tocKind(n.attrs) === "headings"),
     headings: 0,
+    footnotes: [],
+    endnotes: [],
     captionLists: new Set(tocs.filter((n) => tocKind(n.attrs) === "captions").map((n) => tocCaptionLabel(n.attrs))),
   };
   const children = blocks(ctx, content);
+  // Die Fuß- und Endnoten selbst (die Nummer davor setzt die Bibliothek wie Word an den Anfang des ersten Absatzes)
+  const notesOf = (list: JSONContent[][], style: string) =>
+    Object.fromEntries(list.map((paragraphs, i) => [i + 1, { children: (paragraphs.length ? paragraphs : [{ type: "paragraph" }]).map((p) => new d.Paragraph({ ...paragraphOptions(ctx, p), style })) }]));
+  const footnotes = notesOf(ctx.footnotes, "FootnoteText");
+  const endnotes = notesOf(ctx.endnotes, "EndnoteText");
   const hf = options.headerFooter ?? EMPTY_HEADER_FOOTER;
   const headerOf = (part: PartContent | null) => (part && hasContent(part) ? new d.Header({ children: headerFooterParagraphs(ctx, part, "Header") }) : undefined);
   const footerOf = (part: PartContent | null) => (part && hasContent(part) ? new d.Footer({ children: headerFooterParagraphs(ctx, part, "Footer") }) : undefined);
@@ -894,6 +945,8 @@ export async function buildDocx(content: JSONContent, page: PageSetup, options: 
           // Die Absatzwerte der Vorlage Standard stehen in den Dokumentvorgaben; alle Vorlagen erben sie von dort
           paragraph: paraOf(normal),
         },
+        footnoteText: { run: runOf(styles.footnote, true), paragraph: paraOf(styles.footnote) },
+        endnoteText: { run: runOf(styles.endnote, true), paragraph: paraOf(styles.endnote) },
         heading1: heading(1),
         heading2: heading(2),
         heading3: heading(3),
@@ -934,6 +987,8 @@ export async function buildDocx(content: JSONContent, page: PageSetup, options: 
       ],
     },
     numbering: { config: ctx.numbering },
+    footnotes,
+    endnotes,
     sections: [
       {
         properties: {
@@ -954,5 +1009,7 @@ export async function buildDocx(content: JSONContent, page: PageSetup, options: 
     ],
   });
 
-  return d.Packer.pack(doc, "uint8array");
+  const bytes = await d.Packer.pack(doc, "uint8array");
+  const numbering = noteProperties(page.notes ?? DEFAULT_NOTES);
+  return ctx.footnotes.length || ctx.endnotes.length || numbering ? finishNotes(bytes, numbering) : bytes;
 }

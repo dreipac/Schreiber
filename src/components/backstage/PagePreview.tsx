@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { buildPreviewPage } from "../../document/print";
+import { pageSheets } from "../../document/print";
 import { twipsToPx, type PageSetup } from "../../editor/page";
 
 interface PagePreviewProps {
@@ -33,7 +33,7 @@ export function PagePreview({ setup, pages, revision }: PagePreviewProps) {
     const host = hostRef.current;
     const wrap = document.querySelector<HTMLElement>(".workspace .pages-wrap");
     if (!host || !wrap) return;
-    host.replaceChildren(buildPreviewPage(wrap, setup, index));
+    host.replaceChildren(pageSheets(wrap, setup)(index));
     return () => host.replaceChildren();
   }, [setup, index, pages, revision]);
 

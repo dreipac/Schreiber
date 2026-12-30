@@ -20,15 +20,21 @@ export interface MarkFormat {
 
 export function uniformMark(block: PMNode): MarkFormat | null {
   const formats: MarkFormat[] = [];
-  block.forEach((child) => {
-    if (!child.isText) return;
-    const style = child.marks.find((m) => m.type.name === "textStyle");
+  const add = (attrs: Record<string, unknown> | undefined) =>
     formats.push({
-      fontFamily: (style?.attrs.fontFamily as string | null | undefined) ?? null,
-      fontSize: (style?.attrs.fontSize as number | null | undefined) ?? null,
-      color: cleanColor(style?.attrs.color),
+      fontFamily: (attrs?.fontFamily as string | null | undefined) ?? null,
+      fontSize: (attrs?.fontSize as number | null | undefined) ?? null,
+      color: cleanColor(attrs?.color),
     });
+  block.forEach((child) => {
+    if (child.isText) add(child.marks.find((m) => m.type.name === "textStyle")?.attrs);
   });
+  // Ein leerer Absatz hat die Schrift, die er sich gemerkt hat (siehe EmptyMarks.ts)
+  if (block.content.size === 0) {
+    const saved = block.attrs.markFormat as { type: string; attrs?: Record<string, unknown> }[] | null | undefined;
+    const style = saved?.find((m) => m.type === "textStyle");
+    if (style) add(style.attrs);
+  }
   if (formats.length === 0) return null;
   const same = <K extends keyof MarkFormat>(key: K) => (formats.every((f) => f[key] === formats[0][key]) ? formats[0][key] : null);
   // Schrift und Größe gelten nur zusammen (sie bestimmen die Höhe der Zeile), die Farbe für sich

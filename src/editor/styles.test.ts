@@ -3,7 +3,7 @@ import { DEFAULT_STYLES, NAMED_STYLES, STYLE_IDS, STYLE_LABELS, WORD_STYLE_NAMES
 
 describe("Formatvorlagen der Galerie", () => {
   it("hat die Vorlagen von Word in der Reihenfolge der Galerie", () => {
-    expect(STYLE_IDS.map((id) => STYLE_LABELS[id])).toEqual(["Standard", "Kein Leerraum", "Überschrift 1", "Überschrift 2", "Überschrift 3", "Titel", "Untertitel", "Zitat", "Intensives Zitat", "Beschriftung"]);
+    expect(STYLE_IDS.map((id) => STYLE_LABELS[id])).toEqual(["Standard", "Kein Leerraum", "Überschrift 1", "Überschrift 2", "Überschrift 3", "Titel", "Untertitel", "Zitat", "Intensives Zitat", "Beschriftung", "Fußnotentext", "Endnotentext"]);
     expect(NAMED_STYLES).toHaveLength(6);
     // Jede hat einen Namen und eine Kennung für Word
     for (const n of NAMED_STYLES) expect(WORD_STYLE_NAMES[n].id && WORD_STYLE_NAMES[n].name).toBeTruthy();

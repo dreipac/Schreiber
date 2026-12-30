@@ -33,7 +33,7 @@ export interface BackstageDocument {
   print: () => void;
 }
 
-/** So lange wischt die Ansicht beim Schließen hinaus; dieselbe Dauer steht in Backstage.css */
+/** So lange blendet die Ansicht beim Schließen aus; dieselbe Dauer steht in Backstage.css */
 export const BACKSTAGE_LEAVE_MS = 200;
 
 interface BackstageProps {
@@ -43,7 +43,7 @@ interface BackstageProps {
   onClose: () => void;
   /** Die Seite, mit der die Ansicht beginnt (Standard: Start) */
   start?: PageId;
-  /** Schon geschlossen und wischt nur noch hinaus */
+  /** Schon geschlossen und blendet nur noch aus */
   leaving?: boolean;
 }
 
@@ -67,13 +67,13 @@ const NAV: NavEntry[] = [
 const OPTIONS: NavEntry = { id: "options", label: "Optionen", icon: Settings };
 
 /**
- * Die Datei-Ansicht: Sie wischt über Menüband und Seite. Links die Navigation, in der Mitte die Befehle, rechts liegt das
- * Dokument als Blatt, so dass man sieht, was man gerade speichert, exportiert oder druckt. */
+ * Die Datei-Ansicht: Sie blendet über Menüband und Seite ein. Links die Navigation, daneben die Befehle; beim Drucken liegt
+ * rechts das Dokument als Blatt. */
 export function Backstage({ doc, setup, pages, onClose, start, leaving = false }: BackstageProps) {
   const [page, setPage] = useState<PageId>(start ?? "start");
   const rootRef = useRef<HTMLDivElement>(null);
 
-  // Die Tastatur startet in der Navigation. Ohne Rollen: Die Ansicht kommt gerade erst hereingewischt.
+  // Die Tastatur startet in der Navigation. Ohne Rollen: Ihr Inhalt fliegt gerade erst ein.
   useEffect(() => {
     if (!leaving) rootRef.current?.querySelector<HTMLButtonElement>(".bs-item.active")?.focus({ preventScroll: true });
   }, [leaving]);
@@ -123,7 +123,7 @@ export function Backstage({ doc, setup, pages, onClose, start, leaving = false }
         <div className="bs-nav-end">{renderItem(OPTIONS)}</div>
       </nav>
 
-      <main className={`bs-work${page === "options" ? " wide" : ""}`}>
+      <main className={`bs-work${page === "print" ? " with-desk" : ""}`}>
         <div className="bs-page" key={page}>
           {page === "start" && <StartPage doc={doc} run={run} />}
 
@@ -150,10 +150,9 @@ export function Backstage({ doc, setup, pages, onClose, start, leaving = false }
         </div>
       </main>
 
-      {page !== "options" && (
-        <aside className="bs-desk" aria-label="Das aktuelle Dokument">
+      {page === "print" && (
+        <aside className="bs-desk" aria-label="Seitenvorschau">
           <PagePreview setup={setup} pages={pages} revision={doc.path ?? doc.name} />
-          {page !== "print" && <About doc={doc} setup={setup} pages={pages} onSave={run(doc.save)} />}
         </aside>
       )}
     </div>
@@ -184,6 +183,8 @@ function StartPage({ doc, run }: { doc: BackstageDocument; run: (action: () => v
           <kbd className="bs-kbd">Strg+O</kbd>
         </SecondaryButton>
       </div>
+
+      {doc.word && (doc.word.losses.length > 0 || doc.word.backup) && <ImportNotes word={doc.word} />}
 
       <div className="bs-list-head">
         <h2>Zuletzt verwendet</h2>
@@ -274,25 +275,14 @@ function PrintPage({ setup, pages, onPrint }: { setup: PageSetup; pages: number;
   );
 }
 
-/** Unter dem Blatt: was das für ein Dokument ist und wo es liegt */
-function About({ doc, setup, pages, onSave }: { doc: BackstageDocument; setup: PageSetup; pages: number; onSave: () => void }) {
-  const unsaved = doc.dirty;
+/** Was beim Öffnen aus Word nicht mitkam und wo das Original liegt; sonst zeigt Start dazu nichts */
+function ImportNotes({ word }: { word: WordOrigin }) {
   return (
-    <div className="bs-about">
-      <div className="bs-about-head">
-        <div className="bs-about-title">
-          <div className="bs-about-name">{doc.name}</div>
-          <div className={`bs-state${unsaved ? " unsaved" : ""}`}>{unsaved ? "Ungespeicherte Änderungen" : "Alles gespeichert"}</div>
-        </div>
-        {(unsaved || !doc.path) && <SecondaryButton className="sm" onClick={onSave}>Speichern</SecondaryButton>}
-      </div>
+    <div className="bs-import">
+      <h2>Beim Öffnen aus Word</h2>
       <dl>
-        <Fact label="Speicherort" value={doc.path ?? "Noch nicht gespeichert"} />
-        <Fact label="Format" value={!doc.path ? "Noch keines" : isWordPath(doc.path) ? "Word-Dokument (.docx)" : "Schreiber-Dokument (.schreiber)"} />
-        {doc.word && doc.word.path !== doc.path && <Fact label="Geöffnet aus" value={doc.word.path} />}
-        {doc.word?.backup && <Fact label="Original gesichert unter" value={doc.word.backup} />}
-        {!!doc.word?.losses.length && <Fact label="Nicht übernommen" value={doc.word.losses.join(", ")} />}
-        <Fact label="Umfang" value={`${pages === 1 ? "1 Seite" : `${pages} Seiten`}, ${paperName(setup)}, ${isLandscape(setup) ? "quer" : "hoch"}`} />
+        {word.losses.length > 0 && <Fact label="Nicht übernommen" value={word.losses.join(", ")} />}
+        {word.backup && <Fact label="Original gesichert unter" value={word.backup} />}
       </dl>
     </div>
   );

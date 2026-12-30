@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Bold, IndentIncrease, Italic, ListOrdered, Type, Underline, UnfoldVertical, X } from "lucide-react";
-import { TEXT_COLORS } from "../../editor/colors";
+import { Bold, ChevronDown, Italic, Underline, X } from "lucide-react";
+import { STANDARD_COLORS, TEXT_COLORS, THEME_COLORS } from "../../editor/colors";
 import { DOC_FONTS, MAX_SIZE_PT, MIN_SIZE_PT, clampSize, findFont, fontCss } from "../../editor/fonts";
 import {
   DEFAULT_NUMBER_HANGING,
@@ -18,13 +18,16 @@ import {
   type NumFormat,
   type NumberingDef,
 } from "../../editor/numbering";
-import { DEFAULT_STYLES, MAX_INDENT_TWIPS, MAX_SPACE_TWIPS, STYLE_LABELS, sameStyle, type DocStyles, type StyleDef, type StyleId } from "../../editor/styles";
+import { MAX_INDENT_TWIPS, MAX_SPACE_TWIPS, STYLE_LABELS, sameStyle, type DocStyles, type StyleDef, type StyleId } from "../../editor/styles";
 import { Button } from "../ui/Button";
 import { Ruler } from "../ui/Ruler";
 import { SecondaryButton } from "../ui/SecondaryButton";
 import { Segment } from "../ui/Segment";
 import { Select } from "../ui/Select";
 import { UnitBox } from "./UnitBox";
+import { ColorPalette } from "./ColorPalette";
+import { useDropdown } from "./RibbonParts";
+import { useNativeColor } from "./useNativeColor";
 import "./StyleDialog.css";
 
 const FONT_OPTIONS = DOC_FONTS.map((f) => ({ value: f.name, label: f.name }));
@@ -50,25 +53,25 @@ const lineText = (v: number) => String(+(v / 240).toFixed(2)).replace(".", ",");
 /** Wie die erste Zeile steht (Word: "(ohne)", "Erste Zeile" und "Hängend") */
 type Special = "none" | "first" | "hanging";
 const SPECIAL_OPTIONS: { value: Special; label: string }[] = [
-  { value: "none", label: "Gerade" },
-  { value: "first", label: "Eingerückt" },
-  { value: "hanging", label: "Hängend" },
+  { value: "none", label: "Erste Zeile gerade" },
+  { value: "first", label: "Erste Zeile eingerückt" },
+  { value: "hanging", label: "Erste Zeile hängend" },
 ];
 const specialOf = (firstLine: number): Special => (firstLine > 0 ? "first" : firstLine < 0 ? "hanging" : "none");
 
 const FORMAT_OPTIONS: { value: NumFormat | null; label: string }[] = [{ value: null, label: "Ohne Nummer" }, ...NUM_FORMATS.map((f) => ({ value: f, label: NUM_FORMAT_LABELS[f] }))];
-const FOLLOW_OPTIONS = NUM_FOLLOWS.map((f) => ({ value: f, label: f === "none" ? "Nichts danach" : NUM_FOLLOW_LABELS[f] }));
+const FOLLOW_OPTIONS = NUM_FOLLOWS.map((f) => ({ value: f, label: f === "none" ? "Nichts danach" : `Danach ${NUM_FOLLOW_LABELS[f]}` }));
 
 /** Die üblichen Schreibweisen der Nummer: "1", "1.", "1)" und ab der zweiten Ebene "1.1", "1.1." und nur die eigene Zahl */
 const patternsFor = (level: number) => (level === 1 ? ["%1", "%1.", "%1)"] : [defaultNumberText(level), `${defaultNumberText(level)}.`, `%${level}.`, `%${level})`]);
 
-/** Eine Zeile des Dialogs: ein Symbol sagt, worum es geht, daneben die Felder */
-function Line({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+/** Eine Gruppe von Einstellungen in der rechten Spalte */
+function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="sd-line" role="group" aria-label={label}>
-      {icon}
-      <div className="sd-fields">{children}</div>
-    </div>
+    <section className="sd-group" aria-label={title}>
+      <h3>{title}</h3>
+      {children}
+    </section>
   );
 }
 
@@ -81,19 +84,23 @@ interface StyleDialogProps {
 }
 
 /**
- * Eine Formatvorlage ändern: oben ein Stück Papier mit Lineal, auf dem der Absatz in echter Größe steht, darunter die Einstellungen
- * für Schrift, Einzug, Abstand und Nummer. Die Einzüge lassen sich am Lineal ziehen. Erst "Vorlage ändern" übernimmt; das gilt
+ * Eine Formatvorlage ändern: links ein Blatt mit Lineal, auf dem der Absatz in echter Größe steht, rechts die Einstellungen
+ * für Schrift, Absatz und Nummer. Die Einzüge lassen sich am Lineal ziehen. Erst "Vorlage ändern" übernimmt; das gilt
  * dann für alle Absätze dieser Vorlage, die nicht selbst anders formatiert sind.
  */
 export function StyleDialog({ id, styles, onApply, onCancel }: StyleDialogProps) {
   const value = styles[id];
-  const standard = DEFAULT_STYLES[id];
   const level = levelOfStyle(id);
   const [draft, setDraft] = useState<StyleDef>(value);
   const set = useCallback((patch: Partial<StyleDef>) => setDraft((d) => ({ ...d, ...patch })), []);
   const card = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
-  const custom = useRef<HTMLInputElement>(null);
+  const colors = useDropdown();
+  const pickColor = (color: string | null) => {
+    colors.close();
+    set({ color });
+  };
+  const custom = useNativeColor(pickColor);
 
   /** Maß der ersten Zeile: bleibt erhalten, wenn man zwischen gerade, eingerückt und hängend wechselt (Standard von Word: 1,25 cm) */
   const lastFirst = useRef(Math.abs(value.firstLine) || 709);
@@ -120,7 +127,7 @@ export function StyleDialog({ id, styles, onApply, onCancel }: StyleDialogProps)
 
   const lines = [...new Set([...LINE_PRESETS, value.lineSpacing, draft.lineSpacing])].sort((a, b) => a - b).map((v) => ({ value: v, label: lineText(v) }));
   const font = findFont(draft.fontFamily) ?? DOC_FONTS[0];
-  const inList = TEXT_COLORS.some((c) => c.hex === draft.color);
+  const colorName = [...TEXT_COLORS, ...THEME_COLORS.flat(), ...STANDARD_COLORS].find((c) => c.hex === draft.color)?.label ?? `#${draft.color}`;
 
   // Das Lineal ist so breit wie das Papier darunter
   const [width, setWidth] = useState(0);
@@ -135,16 +142,21 @@ export function StyleDialog({ id, styles, onApply, onCancel }: StyleDialogProps)
   }, []);
 
   useEffect(() => card.current?.focus(), []);
+  // Esc schließt zuerst die Farbauswahl, dann den Dialog. Einmal angemeldet, läuft diese Prüfung vor der der Farbauswahl.
+  const escape = useRef(() => {});
+  escape.current = () => {
+    if (!colors.open) onCancel();
+  };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        onCancel();
+        escape.current();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onCancel]);
+  }, []);
 
   return createPortal(
     <div className="confirm-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
@@ -156,122 +168,151 @@ export function StyleDialog({ id, styles, onApply, onCancel }: StyleDialogProps)
           </button>
         </header>
 
-        <div className="sd-body">
-          <Ruler width={width} textLeft={SHEET_PAD} textWidth={Math.max(0, width - 2 * SHEET_PAD)} pxPerCm={PX_PER_CM} indents={draft} onChange={(i) => set({ indentLeft: i.indentLeft, indentRight: i.indentRight, firstLine: i.firstLine })} />
-          <div className="sd-sheet" ref={sheet} aria-label="Vorschau">
-            <p className="sd-other">Der Absatz davor, zum Vergleich.</p>
-            <p
-              className="sd-sample"
-              style={{
-                fontFamily: fontCss(font),
-                fontSize: `${Math.min(draft.fontSize, MAX_PREVIEW_SIZE)}pt`,
-                fontWeight: draft.bold ? 700 : 400,
-                fontStyle: draft.italic ? "italic" : "normal",
-                textDecoration: draft.underline ? "underline" : "none",
-                color: draft.color ? `#${draft.color}` : "#000000",
-                marginLeft: `${draft.indentLeft / 20}pt`,
-                marginRight: `${draft.indentRight / 20}pt`,
-                textIndent: `${draft.firstLine / 20}pt`,
-                paddingTop: `${Math.min(draft.spaceBefore, MAX_PREVIEW_SPACE) / 20}pt`,
-                paddingBottom: `${Math.min(draft.spaceAfter, MAX_PREVIEW_SPACE) / 20}pt`,
-                lineHeight: font.lineFactor * (draft.lineSpacing / 240),
-              }}
-            >
-              {label !== null && (
-                <span className="sd-num" style={{ minWidth: numbering?.follow === "tab" ? `${draft.firstLine < 0 ? -draft.firstLine / 20 : 36}pt` : undefined }}>
-                  {label}
-                  {numbering?.follow === "space" ? " " : ""}
-                </span>
-              )}
-              So sieht {STYLE_LABELS[id]} aus. Der Text ist lang genug für eine zweite Zeile, damit man den Einzug erkennt.
-            </p>
-            <p className="sd-other">Der Absatz danach. An ihm sieht man, wie viel Abstand die Vorlage lässt.</p>
+        <div className="sd-two">
+          <div className="sd-desk">
+            <Ruler width={width} textLeft={SHEET_PAD} textWidth={Math.max(0, width - 2 * SHEET_PAD)} pxPerCm={PX_PER_CM} indents={draft} onChange={(i) => set({ indentLeft: i.indentLeft, indentRight: i.indentRight, firstLine: i.firstLine })} />
+            <div className="sd-sheet" ref={sheet} aria-label="Vorschau">
+              <p className="sd-other">Der Absatz davor, zum Vergleich. An ihm sieht man, wie weit die Vorlage vom Text darüber wegrückt und ob die Schriften zueinander passen.</p>
+              <p
+                className="sd-sample"
+                style={{
+                  fontFamily: fontCss(font),
+                  fontSize: `${Math.min(draft.fontSize, MAX_PREVIEW_SIZE)}pt`,
+                  fontWeight: draft.bold ? 700 : 400,
+                  fontStyle: draft.italic ? "italic" : "normal",
+                  textDecoration: draft.underline ? "underline" : "none",
+                  color: draft.color ? `#${draft.color}` : "#000000",
+                  marginLeft: `${draft.indentLeft / 20}pt`,
+                  marginRight: `${draft.indentRight / 20}pt`,
+                  textIndent: `${draft.firstLine / 20}pt`,
+                  paddingTop: `${Math.min(draft.spaceBefore, MAX_PREVIEW_SPACE) / 20}pt`,
+                  paddingBottom: `${Math.min(draft.spaceAfter, MAX_PREVIEW_SPACE) / 20}pt`,
+                  lineHeight: font.lineFactor * (draft.lineSpacing / 240),
+                }}
+              >
+                {label !== null && (
+                  <span className="sd-num" style={{ minWidth: numbering?.follow === "tab" ? `${draft.firstLine < 0 ? -draft.firstLine / 20 : 36}pt` : undefined }}>
+                    {label}
+                    {numbering?.follow === "space" ? " " : ""}
+                  </span>
+                )}
+                So sieht {STYLE_LABELS[id]} aus. Der Text ist lang genug für eine zweite Zeile, damit man den Einzug erkennt.
+              </p>
+              <p className="sd-other">Der Absatz danach. An ihm sieht man, wie viel Abstand die Vorlage lässt und wo der Text darunter beginnt. Er läuft über mehrere Zeilen, so wie es im Dokument auch wäre.</p>
+              <p className="sd-other">Noch ein Absatz, damit das Blatt wie eine Seite wirkt und nicht wie ein schmaler Streifen. So lässt sich die Vorlage im Zusammenhang beurteilen.</p>
+            </div>
           </div>
 
-          <Line icon={<Type size={19} strokeWidth={1.75} />} label="Schrift">
-            <Select className="sd-font" size="sm" ariaLabel="Schriftart" value={draft.fontFamily} options={FONT_OPTIONS} menuWidth={200} optionStyle={(name) => ({ fontFamily: fontCss(findFont(name) ?? DOC_FONTS[0]), fontSize: "1rem" })} onChange={(name) => set({ fontFamily: name })} />
-            <UnitBox ariaLabel="Schriftgröße in Punkt" unit="pt" value={draft.fontSize} min={MIN_SIZE_PT} max={MAX_SIZE_PT} digits={1} onCommit={(v) => set({ fontSize: clampSize(v) })} />
-            <div className="seg" role="group" aria-label="Auszeichnung">
-              <button type="button" className={draft.bold ? "active" : undefined} aria-label="Fett" aria-pressed={draft.bold} title="Fett" onClick={() => set({ bold: !draft.bold })}>
-                <Bold size={16} />
-              </button>
-              <button type="button" className={draft.italic ? "active" : undefined} aria-label="Kursiv" aria-pressed={draft.italic} title="Kursiv" onClick={() => set({ italic: !draft.italic })}>
-                <Italic size={16} />
-              </button>
-              <button type="button" className={draft.underline ? "active" : undefined} aria-label="Unterstrichen" aria-pressed={draft.underline} title="Unterstrichen" onClick={() => set({ underline: !draft.underline })}>
-                <Underline size={16} />
-              </button>
-            </div>
-            <div className="sd-colors" role="group" aria-label="Textfarbe">
-              {TEXT_COLORS.map((c) => (
-                <button
-                  key={c.label}
-                  type="button"
-                  className={`rb-swatch${c.hex === null ? " auto" : ""}${draft.color === c.hex ? " on" : ""}`}
-                  style={c.hex ? { backgroundColor: `#${c.hex}` } : undefined}
-                  aria-label={c.label}
-                  aria-pressed={draft.color === c.hex}
-                  title={c.label}
-                  onClick={() => set({ color: c.hex })}
-                />
-              ))}
-              {!inList && draft.color && <button type="button" className="rb-swatch on" style={{ backgroundColor: `#${draft.color}` }} aria-label={`Eigene Farbe #${draft.color}`} aria-pressed title={`Eigene Farbe #${draft.color}`} />}
-              <button type="button" className="link-btn" onClick={() => custom.current?.click()}>
-                Andere Farbe
-              </button>
-              <input ref={custom} className="sd-native" type="color" tabIndex={-1} aria-hidden="true" value={`#${draft.color ?? "000000"}`} onChange={(e) => set({ color: e.target.value.slice(1).toUpperCase() })} />
-            </div>
-          </Line>
-
-          <Line icon={<IndentIncrease size={19} strokeWidth={1.75} />} label="Einzug">
-            <UnitBox label="Links" ariaLabel="Einzug links in cm" unit="cm" step={0.25} value={cm(draft.indentLeft)} min={-MAX_CM} max={MAX_CM} onCommit={(v) => set({ indentLeft: toTwipsCm(v) })} />
-            <UnitBox label="Rechts" ariaLabel="Einzug rechts in cm" unit="cm" step={0.25} value={cm(draft.indentRight)} min={-MAX_CM} max={MAX_CM} onCommit={(v) => set({ indentRight: toTwipsCm(v) })} />
-            <span className="sd-break" />
-            <Segment ariaLabel="Erste Zeile" label="Erste Zeile" options={SPECIAL_OPTIONS} value={special} onChange={(k) => set({ firstLine: k === "none" ? 0 : k === "first" ? lastFirst.current : -lastFirst.current })} />
-            {special !== "none" && <UnitBox label="um" ariaLabel="Einzug der ersten Zeile in cm" unit="cm" step={0.25} value={cm(Math.abs(draft.firstLine))} min={0.01} max={MAX_CM} onCommit={(v) => set({ firstLine: special === "hanging" ? -toTwipsCm(v) : toTwipsCm(v) })} />}
-          </Line>
-
-          <Line icon={<UnfoldVertical size={19} strokeWidth={1.75} />} label="Abstand">
-            <UnitBox label="Davor" ariaLabel="Abstand vor dem Absatz in Punkt" unit="pt" value={pt(draft.spaceBefore)} min={0} max={pt(MAX_SPACE_TWIPS)} digits={1} onCommit={(v) => set({ spaceBefore: toTwipsPt(v) })} />
-            <UnitBox label="Danach" ariaLabel="Abstand nach dem Absatz in Punkt" unit="pt" value={pt(draft.spaceAfter)} min={0} max={pt(MAX_SPACE_TWIPS)} digits={1} onCommit={(v) => set({ spaceAfter: toTwipsPt(v) })} />
-            <Segment ariaLabel="Zeilenabstand" label="Zeilen" options={lines} value={draft.lineSpacing} onChange={(v) => set({ lineSpacing: v })} />
-          </Line>
-
-          {level !== null && (
-            <Line icon={<ListOrdered size={19} strokeWidth={1.75} />} label="Nummerierung">
-              <Segment ariaLabel="Zahlenart" options={FORMAT_OPTIONS} value={numbering?.format ?? null} onChange={setFormat} />
-              {numbering && (
-                <>
-                  <span className="sd-break" />
-                  <Segment ariaLabel="Schreibweise der Nummer" options={patterns.map((p) => ({ value: p, label: patternLabel(p) }))} value={numbering.text} onChange={(text) => setNumbering({ text })} />
-                  <button type="button" className="link-btn" aria-expanded={more} onClick={() => setMore((m) => !m)}>
-                    {more ? "Weniger" : "Mehr"}
+          <div className="sd-panel">
+            <Group title="Schrift">
+              <div className="sd-row">
+                <Select size="sm" ariaLabel="Schriftart" value={draft.fontFamily} options={FONT_OPTIONS} menuWidth={200} optionStyle={(name) => ({ fontFamily: fontCss(findFont(name) ?? DOC_FONTS[0]), fontSize: "1rem" })} onChange={(name) => set({ fontFamily: name })} />
+                <div className="sd-size">
+                  <UnitBox ariaLabel="Schriftgröße in Punkt" unit="pt" value={draft.fontSize} min={MIN_SIZE_PT} max={MAX_SIZE_PT} digits={1} onCommit={(v) => set({ fontSize: clampSize(v) })} />
+                </div>
+              </div>
+              <div className="sd-row">
+                <div className="seg" role="group" aria-label="Auszeichnung">
+                  <button type="button" className={draft.bold ? "active" : undefined} aria-label="Fett" aria-pressed={draft.bold} title="Fett" onClick={() => set({ bold: !draft.bold })}>
+                    <Bold size={16} />
                   </button>
-                </>
-              )}
-              {numbering && more && (
-                <>
-                  <span className="sd-break" />
-                  <UnitBox label="Beginnt bei" ariaLabel="Die Nummerierung beginnt bei" value={numbering.start} min={0} max={MAX_NUM_START} digits={0} onCommit={(v) => setNumbering({ start: v })} />
-                  <Segment ariaLabel="Was auf die Nummer folgt" options={FOLLOW_OPTIONS} value={numbering.follow} onChange={(follow) => setNumbering({ follow })} />
-                  <span className="sd-break" />
-                  <label className="unit-box">
-                    <span className="unit-label">Eigener Text</span>
-                    <input className="unit-input sd-pattern" type="text" spellCheck={false} aria-label="Eigener Text der Nummer" aria-describedby="sd-pattern-hint" maxLength={MAX_NUM_TEXT} value={numbering.text} onChange={(e) => setNumbering({ text: e.target.value })} />
-                  </label>
-                  <p className="sd-hint" id="sd-pattern-hint">
-                    %{level} ist die Zahl dieser Überschrift. „Kapitel %{level}“ ergibt „{patternLabel(`Kapitel %${level}`)}“.
-                  </p>
-                </>
-              )}
-            </Line>
-          )}
+                  <button type="button" className={draft.italic ? "active" : undefined} aria-label="Kursiv" aria-pressed={draft.italic} title="Kursiv" onClick={() => set({ italic: !draft.italic })}>
+                    <Italic size={16} />
+                  </button>
+                  <button type="button" className={draft.underline ? "active" : undefined} aria-label="Unterstrichen" aria-pressed={draft.underline} title="Unterstrichen" onClick={() => set({ underline: !draft.underline })}>
+                    <Underline size={16} />
+                  </button>
+                </div>
+                <button ref={colors.trigger} type="button" className="sd-colorbtn" aria-haspopup="true" aria-expanded={colors.open} title={`Textfarbe: ${draft.color ? colorName : "Automatisch"}`} onClick={colors.toggle}>
+                  <i className={draft.color ? undefined : "auto"} style={draft.color ? { backgroundColor: `#${draft.color}` } : undefined} />
+                  Farbe
+                  <ChevronDown size={15} />
+                </button>
+                <input ref={custom.input} className="sd-native" type="color" tabIndex={-1} aria-hidden="true" defaultValue={`#${value.color ?? "000000"}`} />
+                {colors.render(
+                  <div className="rb-palette">
+                    <ColorPalette current={draft.color} onPick={pickColor} />
+                    <div className="sd-pop-foot">
+                      <button type="button" className="link-btn" onClick={() => pickColor(null)}>
+                        Automatisch
+                      </button>
+                      <button
+                        type="button"
+                        className="link-btn"
+                        onClick={() => {
+                          colors.close();
+                          custom.openPicker();
+                        }}
+                      >
+                        Andere Farbe
+                      </button>
+                    </div>
+                  </div>,
+                  "sd-pop",
+                )}
+              </div>
+            </Group>
+
+            <Group title="Absatz">
+              <div className="sd-row">
+                <UnitBox label="Links" ariaLabel="Einzug links in cm" unit="cm" step={0.25} value={cm(draft.indentLeft)} min={-MAX_CM} max={MAX_CM} onCommit={(v) => set({ indentLeft: toTwipsCm(v) })} />
+                <UnitBox label="Rechts" ariaLabel="Einzug rechts in cm" unit="cm" step={0.25} value={cm(draft.indentRight)} min={-MAX_CM} max={MAX_CM} onCommit={(v) => set({ indentRight: toTwipsCm(v) })} />
+              </div>
+              <div className="sd-row">
+                <Select size="sm" ariaLabel="Erste Zeile" options={SPECIAL_OPTIONS} value={special} onChange={(k) => set({ firstLine: k === "none" ? 0 : k === "first" ? lastFirst.current : -lastFirst.current })} />
+                {special !== "none" && (
+                  <div className="sd-size">
+                    <UnitBox ariaLabel="Einzug der ersten Zeile in cm" unit="cm" step={0.25} value={cm(Math.abs(draft.firstLine))} min={0.01} max={MAX_CM} onCommit={(v) => set({ firstLine: special === "hanging" ? -toTwipsCm(v) : toTwipsCm(v) })} />
+                  </div>
+                )}
+              </div>
+              <div className="sd-row">
+                <UnitBox label="Davor" ariaLabel="Abstand vor dem Absatz in Punkt" unit="pt" value={pt(draft.spaceBefore)} min={0} max={pt(MAX_SPACE_TWIPS)} digits={1} onCommit={(v) => set({ spaceBefore: toTwipsPt(v) })} />
+                <UnitBox label="Danach" ariaLabel="Abstand nach dem Absatz in Punkt" unit="pt" value={pt(draft.spaceAfter)} min={0} max={pt(MAX_SPACE_TWIPS)} digits={1} onCommit={(v) => set({ spaceAfter: toTwipsPt(v) })} />
+              </div>
+              <div className="sd-row sd-lines">
+                <Segment ariaLabel="Zeilenabstand" label="Zeilen" options={lines} value={draft.lineSpacing} onChange={(v) => set({ lineSpacing: v })} />
+              </div>
+            </Group>
+
+            {level !== null && (
+              <Group title="Nummer">
+                <div className="sd-row">
+                  <Select size="sm" ariaLabel="Zahlenart" options={FORMAT_OPTIONS} value={numbering?.format ?? null} onChange={setFormat} />
+                </div>
+                {numbering && (
+                  <div className="sd-row">
+                    <Segment ariaLabel="Schreibweise der Nummer" options={patterns.map((p) => ({ value: p, label: patternLabel(p) }))} value={numbering.text} onChange={(text) => setNumbering({ text })} />
+                    <button type="button" className="link-btn" aria-expanded={more} onClick={() => setMore((m) => !m)}>
+                      {more ? "Weniger" : "Mehr"}
+                    </button>
+                  </div>
+                )}
+                {numbering && more && (
+                  <>
+                    <div className="sd-row">
+                      <div className="sd-start">
+                        <UnitBox label="Beginnt bei" ariaLabel="Die Nummerierung beginnt bei" value={numbering.start} min={0} max={MAX_NUM_START} digits={0} onCommit={(v) => setNumbering({ start: v })} />
+                      </div>
+                      <Select size="sm" ariaLabel="Was auf die Nummer folgt" options={FOLLOW_OPTIONS} value={numbering.follow} onChange={(follow) => setNumbering({ follow })} />
+                    </div>
+                    <div className="sd-row">
+                      <label className="unit-box">
+                        <span className="unit-label">Eigener Text</span>
+                        <input className="unit-input sd-pattern" type="text" spellCheck={false} aria-label="Eigener Text der Nummer" aria-describedby="sd-pattern-hint" maxLength={MAX_NUM_TEXT} value={numbering.text} onChange={(e) => setNumbering({ text: e.target.value })} />
+                      </label>
+                    </div>
+                    <p className="sd-hint" id="sd-pattern-hint">
+                      %{level} ist die Zahl dieser Überschrift.
+                    </p>
+                  </>
+                )}
+              </Group>
+            )}
+          </div>
         </div>
 
         <footer className="sd-foot">
-          <button type="button" className="link-btn" onClick={() => setDraft(standard)} disabled={sameStyle(draft, standard)}>
-            Wie in Word
-          </button>
           <SecondaryButton onClick={onCancel}>Abbrechen</SecondaryButton>
           <Button onClick={() => onApply(draft)} disabled={sameStyle(draft, value)}>
             Vorlage ändern

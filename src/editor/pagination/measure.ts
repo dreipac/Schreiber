@@ -195,7 +195,8 @@ function measureLines(view: EditorView, el: HTMLElement, blockPos: number, block
 
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
     // Der Platzhalter für den Seitenumbruch enthält keinen Text; was dort steht, gehört nicht zum Dokument
-    acceptNode: (n) => (n.parentElement?.closest(".pgbrk") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    // Hoch- und Tiefgestelltes und Fußnotenzeichen machen die Zeile nicht höher; mitgezählt ergäben sie eigene "Zeilen"
+    acceptNode: (n) => (n.parentElement?.closest(".pgbrk, sup, sub, .fn-ref") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
   });
 
   const range = document.createRange();
@@ -285,11 +286,29 @@ function wholeBox(el: HTMLElement, rootTop: number, pos: number): LineBox {
  * Der Aufrufer muss vorher die Platzhalter der Seitenumbrüche auf Höhe 0 gesetzt haben, damit die Koordinaten die des
  * Textes ohne Umbrüche sind ("natürliche" Koordinaten).
  */
-export function measureBlocks(view: EditorView, cache: MeasureCache = createMeasureCache()): BlockBox[] {
+export function measureBlocks(view: EditorView, cache: MeasureCache = createMeasureCache(), noteLines?: (footnote: PMNode) => number[]): BlockBox[] {
   metricsByKey.clear();
   keyByElement.clear();
   const rootTop = view.dom.getBoundingClientRect().top;
   const blocks: BlockBox[] = [];
+
+  /** Hängt die Fußnoten aus `node` an die Zeilen, in denen ihre Nummern stehen */
+  const withNotes = (lines: LineBox[], node: PMNode, pos: number): LineBox[] => {
+    if (!noteLines) return lines;
+    let out = lines;
+    node.descendants((child, offset) => {
+      // Endnoten stehen nicht auf der Seite ihrer Nummer
+      if (child.type.name !== "footnote" || child.attrs.end) return true;
+      const at = pos + 1 + offset;
+      let i = out.length - 1;
+      while (i > 0 && out[i].pos > at) i--;
+      // Die Zeilen aus dem Zwischenspeicher bleiben, wie sie sind
+      out = out.slice();
+      out[i] = { ...out[i], notes: [...(out[i].notes ?? []), { id: child.attrs.fid as string, lines: noteLines(child) }] };
+      return false;
+    });
+    return out;
+  };
 
   view.state.doc.descendants((node, pos) => {
     const name = node.type.name;
@@ -298,7 +317,7 @@ export function measureBlocks(view: EditorView, cache: MeasureCache = createMeas
         const rowPos = pos + 1 + offset;
         const el = view.nodeDOM(rowPos);
         if (el instanceof HTMLElement) {
-          blocks.push({ kind: "row", start: rowPos, table: pos, end: rowPos + row.nodeSize - 1, lines: [wholeBox(el, rootTop, rowPos + 1)] });
+          blocks.push({ kind: "row", start: rowPos, table: pos, end: rowPos + row.nodeSize - 1, lines: withNotes([wholeBox(el, rootTop, rowPos + 1)], row, rowPos) });
         }
       });
       return false;
@@ -324,7 +343,7 @@ export function measureBlocks(view: EditorView, cache: MeasureCache = createMeas
       const end = pos + node.nodeSize - 1;
       // Ein leerer Absatz unmittelbar vor einem Seitenumbruch trägt in Word nur den Umbruch
       const mayOverflow = node.content.size === 0 && view.state.doc.nodeAt(pos + node.nodeSize)?.attrs.pageBreakBefore === true;
-      blocks.push({ kind: "text", start: pos, end, lines: cachedLines(view, node, el, pos, end, rootTop, cache), ...blockRules(node), ...(mayOverflow ? { mayOverflow } : {}) });
+      blocks.push({ kind: "text", start: pos, end, lines: withNotes(cachedLines(view, node, el, pos, end, rootTop, cache), node, pos), ...blockRules(node), ...(mayOverflow ? { mayOverflow } : {}) });
     }
     return false;
   });

@@ -13,6 +13,7 @@ import { clampSize, findFont } from "../editor/fonts";
 import { MAX_NUM_START, MAX_NUM_TEXT, type NumFollow, type NumFormat, type NumberingDef } from "../editor/numbering";
 import { EMPTY_HEADER_FOOTER, ZONES, normalizePart, zones, type HeaderFooter, type PartContent, type Zone } from "../editor/headerFooter";
 import { A4, DEFAULT_PAGE_SETUP, type PageSetup } from "../editor/page";
+import { DEFAULT_NOTES, MAX_NOTE_START, NOTE_FORMATS, WORD_NOTE_FORMATS, sameNotes, type NoteNumbering, type NoteSettings } from "../editor/notes";
 import { DEFAULT_STYLES, NAMED_STYLES, STYLE_IDS, WORD_STYLE_NAMES, type DocStyles, type NamedStyle, type StyleDef } from "../editor/styles";
 import { el, els, findDesc, isEl, parseXml, textOf, type XmlChild, type XmlElement } from "./xml";
 
@@ -21,7 +22,7 @@ import { el, els, findDesc, isEl, parseXml, textOf, type XmlChild, type XmlEleme
  *
  * Der Editor kennt nur, was dieses Programm braucht: Absätze und Überschriften 1 bis 3, fett, kursiv, unterstrichen,
  * Schriftart und -größe, Ausrichtung, Listen, Tabellen, Bilder, Kopf- und Fußzeile, Inhaltsverzeichnis. Alles, was Word
- * darüber hinaus kann (Farben, Fußnoten, Formen, ...), wird nicht übernommen, und `warnings` sagt dem Anwender, was fehlt.
+ * darüber hinaus kann (Kommentare, ...), wird nicht übernommen, und `warnings` sagt dem Anwender, was fehlt.
  *
  * Wie sieht ein Text in Word aus? Die Schrift eines Laufs ergibt sich aus Standardwerten des Dokuments, der Formatvorlage
  * des Absatzes, der Zeichenvorlage und der Formatierung am Lauf selbst. Der Editor legt die Formatvorlagen darunter
@@ -38,7 +39,8 @@ export interface ImportedDocument {
   warnings: string[];
 }
 
-type Mode = "body" | "cell" | "part";
+/** "note": der Text einer Fuß- oder Endnote */
+type Mode = "body" | "cell" | "part" | "note";
 
 /** Eine Auszeichnung am Text (fett, kursiv, ...) */
 interface Mark {
@@ -538,7 +540,9 @@ const FLAGS: [string, string][] = [
   ["internalLinks", "Verweise auf Stellen im Dokument (der Text bleibt erhalten)"],
   ["badLinks", "Links auf Dateien oder Programme (der Text bleibt erhalten)"],
   ["tracked", "Änderungsverfolgung (Löschungen sind entfernt, Einfügungen übernommen)"],
-  ["footnotes", "Fußnoten und Endnoten"],
+  ["footnotes", "Fußnoten oder Endnoten ohne Text"],
+  ["noteContent", "Listen, Tabellen und Bilder in Fuß- und Endnoten (der Text bleibt)"],
+  ["noteFormat", "Besondere Einstellungen der Fuß- und Endnoten (unbekannte Zählart, eigene Zeichen, Fußnoten direkt unter dem Text)"],
   ["comments", "Kommentare"],
   ["shapes", "Formen, Diagramme, Textfelder und Gleichungen"],
   ["wrap", "Text, der um ein Textfeld oder Bild herumfließt (es liegt jetzt über dem Text)"],
@@ -573,6 +577,11 @@ class Importer {
   /** Ein Seitenumbruch steht aus: der nächste Absatz beginnt oben auf einer Seite */
   private breakPending = false;
   private media = new Map<string, Media>();
+  /** Die Texte der Fuß- und Endnoten aus word/footnotes.xml und word/endnotes.xml, je Art und Kennung */
+  private readonly notes = new Map<string, JSONContent[]>();
+  private readonly noteCount = { footnote: 0, endnote: 0 };
+  /** Welche Art gerade gelesen wird (Modus "note"): sie bestimmt die Vorlage */
+  private noteKind: "footnote" | "endnote" = "footnote";
   /** Ziele der Hyperlinks, je Beziehung des gerade gelesenen Teils */
   private links = new Map<string, string>();
   readonly styles: DocStyles = Object.fromEntries(STYLE_IDS.map((id) => [id, { ...DEFAULT_STYLES[id] }])) as DocStyles;
@@ -707,12 +716,57 @@ class Importer {
       }
       this.styles[`h${level}`] = def;
     }
+    this.deriveNoteStyle("footnote");
+    this.deriveNoteStyle("endnote");
     // Die Vorlagen der Galerie (Titel, Untertitel, Zitat, ...), soweit die Datei sie enthält; sonst gelten die von Word
     for (const id of NAMED_STYLES) {
       const info = [...this.styleMap.values()].find((s) => s.type === "paragraph" && (s.name.toLowerCase() === WORD_STYLE_NAMES[id].name.toLowerCase() || s.id === WORD_STYLE_NAMES[id].id));
       if (!info) continue;
       this.styles[id] = this.styleDef(merge(this.docRun, this.chainRun(info.id)), DEFAULT_STYLES[id], merge(this.docPara, this.chainPara(info.id)));
     }
+  }
+
+  /** Die Vorlagen "Fußnotentext" und "Endnotentext"; fehlt eine, gilt wie in Word Standard in 10 pt ohne Abstand */
+  private deriveNoteStyle(kind: "footnote" | "endnote") {
+    const name = `${kind} text`;
+    const id = kind === "footnote" ? "FootnoteText" : "EndnoteText";
+    const info = [...this.styleMap.values()].find((s) => s.type === "paragraph" && (s.name.toLowerCase() === name || s.id === id));
+    this.styles[kind] = info
+      ? this.styleDef(merge(this.docRun, this.chainRun(info.id)), DEFAULT_STYLES[kind], merge(this.docPara, this.chainPara(info.id)))
+      : { ...this.styles.paragraph, fontSize: DEFAULT_STYLES[kind].fontSize, spaceBefore: 0, spaceAfter: 0, lineSpacing: 240, numbering: null };
+  }
+
+  /** Liest die Texte der Fuß- oder Endnoten (vor dem Text, der auf sie verweist) */
+  readNotes(root: XmlElement | undefined, kind: "footnote" | "endnote") {
+    this.noteKind = kind;
+    for (const note of els(root, `w:${kind}`)) {
+      // Die Trennstriche stehen auch in dieser Datei
+      if ((note.attrs["w:type"] ?? "normal") !== "normal") continue;
+      const paragraphs = this.blocks(note.children, "note").filter((b) => b.type === "paragraph");
+      this.notes.set(`${kind}:${note.attrs["w:id"] ?? ""}`, paragraphs.length ? paragraphs : [{ type: "paragraph" }]);
+    }
+  }
+
+  /** Womit gezählt wird: die Angaben des Dokuments (settings.xml), darüber die des Abschnitts */
+  noteSettings(settings: XmlElement | undefined, sectPr: XmlElement | undefined): NoteSettings {
+    const read = (tag: "w:footnotePr" | "w:endnotePr", fallback: NoteNumbering): NoteNumbering => {
+      const out = { ...fallback };
+      for (const properties of [el(settings, tag), el(sectPr, tag)]) {
+        const value = (name: string) => el(properties, name)?.attrs["w:val"];
+        const fmt = value("w:numFmt");
+        const format = NOTE_FORMATS.find((f) => WORD_NOTE_FORMATS[f] === fmt);
+        if (format) out.format = format;
+        else if (fmt !== undefined) this.flags.add("noteFormat");
+        const start = Number(value("w:numStart"));
+        if (Number.isInteger(start) && start >= 1 && start <= MAX_NOTE_START) out.start = start;
+        const restart = value("w:numRestart");
+        // "Je Abschnitt" ist bei nur einem Abschnitt dasselbe wie fortlaufend
+        if (restart !== undefined) out.restartEachPage = tag === "w:footnotePr" && restart === "eachPage";
+        if (value("w:pos") === "beneathText") this.flags.add("noteFormat");
+      }
+      return out;
+    };
+    return { foot: read("w:footnotePr", DEFAULT_NOTES.foot), end: read("w:endnotePr", DEFAULT_NOTES.end) };
   }
 
   /** Welche Vorlage der Galerie ein Absatz trägt (seine Vorlage oder eine, auf der sie beruht); null: keine */
@@ -870,7 +924,7 @@ class Importer {
         switch (c.name) {
           case "w:p": {
             // Ein Textfeld, das nur eine Beschriftung ist (ohne Rahmen und Farbe), wird ein Absatz im Text
-            const box = mode === "part" ? null : this.textBoxBlocks(c, mode);
+            const box = mode === "part" || mode === "note" ? null : this.textBoxBlocks(c, mode);
             if (box) {
               if (pending) {
                 flushList();
@@ -950,7 +1004,8 @@ class Importer {
               break;
             }
             flushHeld();
-            if (res.list && res.blocks.length === 1 && res.blocks[0].type === "paragraph" && mode !== "part") {
+            if (res.list && mode === "note") this.flags.add("noteContent");
+            if (res.list && res.blocks.length === 1 && res.blocks[0].type === "paragraph" && mode !== "part" && mode !== "note") {
               if (this.breakPending && mode === "body") {
                 flushList();
                 this.breakParagraph(out);
@@ -972,7 +1027,8 @@ class Importer {
             } else {
               // Der Editor hat Tabellen nur im Text, nicht in Zellen oder Kopfzeilen: der Text bleibt. Eine Tabelle aus einer
               // Zelle ohne Rahmen und Farbe (Word nimmt sie oft für ein Bild mit Beschriftung) ist nur ein Behälter: nichts geht verloren.
-              if (!this.isWrapper(c)) this.flags.add("nestedTable");
+              if (mode === "note") this.flags.add("noteContent");
+              else if (!this.isWrapper(c)) this.flags.add("nestedTable");
               for (const row of els(c, "w:tr")) for (const tc of els(row, "w:tc")) out.push(...this.blocks(tc.children, mode));
             }
             break;
@@ -1236,8 +1292,8 @@ class Importer {
     else if (level && level > 3 && mode === "body") this.flags.add("heading4");
 
     // Titel, Untertitel, Zitat, ... bleiben, was sie sind: der Absatz nennt die Vorlage, Abweichungen davon stehen am Text
-    const named = kind === "paragraph" && mode !== "part" ? this.namedStyleOf(styleId) : null;
-    const base = kind === "heading" ? this.styles[`h${level}` as "h1"] : named ? this.styles[named] : this.styles.paragraph;
+    const named = kind === "paragraph" && mode !== "part" && mode !== "note" ? this.namedStyleOf(styleId) : null;
+    const base = mode === "note" ? this.styles[this.noteKind] : kind === "heading" ? this.styles[`h${level}` as "h1"] : named ? this.styles[named] : this.styles.paragraph;
     const paraRun = merge(merge(this.docRun, this.cellRun), this.chainRun(styleId));
     const insideToc = this.fields.some((f) => f.kind === "toc");
     this.tocStarted = false;
@@ -1316,7 +1372,7 @@ class Importer {
   private paraOverrides(para: ParaProps, base: StyleDef, mode: Mode, listItem: boolean): ParaFormat {
     const exact = (para.lineRule ?? "auto") !== "auto";
     if (exact) this.flags.add("layout");
-    const tight = mode !== "body";
+    const tight = mode === "cell" || mode === "part";
     const have = {
       spaceBefore: para.before ?? 0,
       spaceAfter: para.after ?? 0,
@@ -1448,7 +1504,7 @@ class Importer {
             // Ein Verweis auf eine Stelle im Dokument; die Stelle ist das Lesezeichen im Absatz. Die Ziele von Verzeichnissen
             // (_Toc…) gibt es im Editor nicht: dort baut der Editor die Einträge selbst auf.
             const name = c.attrs["w:anchor"];
-            if (isBookmarkName(name) && !name.startsWith("_Toc") && this.existing.has(name) && w.mode !== "part") w.link = `#${name}`;
+            if (isBookmarkName(name) && !name.startsWith("_Toc") && this.existing.has(name) && w.mode !== "part" && w.mode !== "note") w.link = `#${name}`;
             else this.flags.add("internalLinks");
           }
           this.inlineChildren(c.children, w, attrs);
@@ -1457,7 +1513,7 @@ class Importer {
         }
         case "w:bookmarkStart": {
           const name = c.attrs["w:name"];
-          if (w.mode !== "part" && this.targets.has(name ?? "") && isBookmarkName(name) && !w.bookmarks.includes(name)) w.bookmarks.push(name);
+          if (w.mode !== "part" && w.mode !== "note" && this.targets.has(name ?? "") && isBookmarkName(name) && !w.bookmarks.includes(name)) w.bookmarks.push(name);
           break;
         }
         case "w:ins":
@@ -1512,13 +1568,14 @@ class Importer {
 
   private classify(instr: string, mode: Mode = "body"): FieldState["kind"] {
     const word = instr.trim().split(/\s+/)[0]?.toUpperCase();
-    if (word === "PAGE") return "page";
-    if (word === "NUMPAGES") return "pages";
+    // Seitenzahlen gibt es nur im Text und in Kopf- und Fußzeile
+    if (word === "PAGE" && mode !== "note") return "page";
+    if (word === "NUMPAGES" && mode !== "note") return "pages";
     // Das Inhaltsverzeichnis und das Abbildungsverzeichnis (\c) werden neu aufgebaut; Verzeichnisse nach Formatvorlagen (\t),
     // Beschriftungen ohne Nummer (\a) und Lesezeichen (\b) bleiben, wie sie sind
     if (word === "TOC" && !/\\[tab]\b/.test(instr)) return "toc";
     // Die Zahl einer Beschriftung (Abbildung 1) zählt der Editor selbst
-    if (word === "SEQ" && mode !== "part" && seqLabel(instr)) return "seq";
+    if (word === "SEQ" && mode !== "part" && mode !== "note" && seqLabel(instr)) return "seq";
     return "other";
   }
 
@@ -1643,7 +1700,8 @@ class Importer {
               w.shapes.push(image.attrs!.shape as Shape);
               break;
             }
-            if (image && w.mode === "part") w.inline.push(image);
+            if (image && w.mode === "note") this.flags.add("noteContent");
+            else if (image && w.mode === "part") w.inline.push(image);
             else if (image) {
               w.flush();
               w.blocks.push({ ...image, attrs: { ...image.attrs, ...attrs() } });
@@ -1651,9 +1709,22 @@ class Importer {
           }
           break;
         case "w:footnoteReference":
-        case "w:endnoteReference":
-          this.flags.add("footnotes");
+        case "w:endnoteReference": {
+          if (!this.visible || (w.mode !== "body" && w.mode !== "cell")) break;
+          const kind = c.name === "w:endnoteReference" ? "endnote" : "footnote";
+          const content = this.notes.get(`${kind}:${c.attrs["w:id"] ?? ""}`);
+          if (!content) {
+            this.flags.add("footnotes");
+            break;
+          }
+          if (c.attrs["w:customMarkFollows"]) this.flags.add("noteFormat");
+          // Hochgestellt ist die Nummer immer; was darüber hinaus am Zeichen steht (Schrift, Größe), bleibt
+          const own = markList().filter((m) => m.type !== "superscript" && m.type !== "subscript" && m.type !== "link");
+          const n = ++this.noteCount[kind];
+          const fid = `fn-w${this.noteCount.footnote + this.noteCount.endnote}`;
+          w.inline.push({ type: "footnote", attrs: { fid, n, content, ...(kind === "endnote" ? { end: true } : {}) }, ...(own.length ? { marks: own } : {}) });
           break;
+        }
         case "w:commentReference":
           this.flags.add("comments");
           break;
@@ -2232,6 +2303,18 @@ export async function importDocx(input: Uint8Array): Promise<ImportedDocument> {
   if (Number(el(sectPr, "w:cols")?.attrs["w:num"]) > 1) imp.flags.add("columns");
   const sections = els(body, "w:p").filter((p) => el(el(p, "w:pPr"), "w:sectPr")).length;
   if (sections > 0) imp.flags.add("sections");
+
+  // Fuß- und Endnoten haben eigene Beziehungen (Links); danach gelten wieder die des Textes
+  for (const kind of ["footnote", "endnote"] as const) {
+    const notes = await parse(`word/${kind}s.xml`);
+    if (!notes) continue;
+    const own = await relations(`${kind}s.xml`);
+    imp.setRelations(own.media, own.links);
+    imp.readNotes(notes, kind);
+    imp.setRelations(main.media, main.links);
+  }
+  const numbering = imp.noteSettings(await parse("word/settings.xml"), sectPr);
+  if (!sameNotes(numbering, DEFAULT_NOTES)) page = { ...page, notes: numbering };
 
   imp.findTargets(body);
   const content = imp.blocks(body.children, "body");

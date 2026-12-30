@@ -36,7 +36,7 @@ describe("paginate", () => {
   });
 
   it("ein leeres Dokument hat eine Seite", () => {
-    expect(paginate([], G)).toEqual({ breaks: [], pages: 1, blockPages: [] });
+    expect(paginate([], G)).toEqual({ breaks: [], pages: 1, starts: [0], blockPages: [], notes: [[]], notePages: {}, endnotes: [] });
   });
 
   it("bricht einen langen Absatz mitten im Absatz um, nicht erst am Absatzende", () => {
@@ -243,5 +243,75 @@ describe("paginate", () => {
       const r = paginate([block(20, 1), block(40, 1, { breakBefore: true }), block(60, 1, { breakBefore: true })], G);
       expect(r.blockPages).toEqual([0, 1, 2]);
     });
+  });
+});
+
+describe("Fußnoten", () => {
+  // Seite 200 px, Ränder 20: 160 px für Text, Trennstrich 10 px; Zeilen je 20 px
+  const g = { pageHeight: 200, gap: 0, marginTop: 20, marginBottom: 20, noteSeparator: 10 };
+  const note = (id: string, count: number) => ({ id, lines: Array.from({ length: count }, (_, i) => (i + 1) * 10) });
+  /** Ein Absatz mit `count` Zeilen ab `top`; `notes` je Zeile */
+  const para = (count: number, notes: Record<number, ReturnType<typeof note>[]> = {}, top = 20) => ({
+    end: count * 10,
+    widowControl: false,
+    lines: Array.from({ length: count }, (_, i) => ({ top: top + i * 20, bottom: top + i * 20 + 20, pos: i * 10, ...(notes[i] ? { notes: notes[i] } : {}) })),
+  });
+
+  it("zieht die Höhe der Fußnoten von der Seite ab", () => {
+    expect(paginate([para(8)], g).pages).toBe(1);
+    const result = paginate([para(8, { 0: [note("a", 2)] })], g);
+    expect(result.pages).toBe(2);
+    // 160 - 10 - 20 = 130 px: sechs Zeilen bleiben
+    expect(result.breaks[0].pos).toBe(60);
+    expect(result.notes[0]).toEqual([{ id: "a", top: 0, height: 20 }]);
+    expect(result.notes[1]).toEqual([]);
+  });
+
+  it("nimmt eine Zeile, die samt Fußnote nicht mehr passt, auf die nächste Seite", () => {
+    const result = paginate([para(8, { 6: [note("a", 3)] })], g);
+    // Sieben Zeilen (140 px) und die Fußnote (30 px) passen nicht zusammen auf die Seite
+    expect(result.breaks[0].pos).toBe(60);
+    expect(result.notes[0]).toEqual([]);
+    expect(result.notes[1]).toEqual([{ id: "a", top: 0, height: 30 }]);
+  });
+
+  it("lässt eine lange Fußnote auf der nächsten Seite weiterlaufen", () => {
+    const result = paginate([para(8, { 4: [note("a", 8)] })], g);
+    // Zeile 5 endet bei 100 px: 160 - 100 - 10 = 50 px für die Fußnote
+    expect(result.breaks[0].pos).toBe(50);
+    expect(result.notes[0]).toEqual([{ id: "a", top: 0, height: 50 }]);
+    expect(result.notes[1]).toEqual([{ id: "a", top: 50, height: 30 }]);
+  });
+
+  it("legt für den Rest am Ende eine Seite an", () => {
+    const result = paginate([para(2, { 1: [note("a", 20)] })], g);
+    expect(result.pages).toBe(2);
+    expect(result.breaks).toEqual([]);
+    expect(result.notes[0]).toEqual([{ id: "a", top: 0, height: 110 }]);
+    expect(result.notes[1]).toEqual([{ id: "a", top: 110, height: 90 }]);
+  });
+
+  it("setzt Endnoten unter den letzten Absatz und weiter auf neue Seiten", () => {
+    const short = paginate([para(2)], g, [note("e", 3)]);
+    expect(short.pages).toBe(1);
+    expect(short.endnotes[0]).toEqual({ top: 40, continued: false, notes: [{ id: "e", top: 0, height: 30 }] });
+
+    // Die Seite ist voll: die Endnote steht oben auf der nächsten, mit kurzem Strich
+    const full = paginate([para(8)], g, [note("e", 2)]);
+    expect(full.pages).toBe(2);
+    expect(full.endnotes[0]).toBeUndefined();
+    expect(full.endnotes[1]).toEqual({ top: 0, continued: false, notes: [{ id: "e", top: 0, height: 20 }] });
+
+    const long = paginate([para(2)], g, [note("e", 20)]);
+    expect(long.endnotes[0]?.notes).toEqual([{ id: "e", top: 0, height: 110 }]);
+    expect(long.endnotes[1]).toEqual({ top: 0, continued: true, notes: [{ id: "e", top: 110, height: 90 }] });
+  });
+
+  it("lässt über den Fußnoten derselben Seite Platz für die Endnoten", () => {
+    // Text 40 px, Fußnote samt Strich 40 px: für die Endnoten bleiben unter ihrem Strich 70 px
+    const result = paginate([para(2, { 0: [note("a", 3)] })], g, [note("e", 12)]);
+    expect(result.endnotes[0]?.notes).toEqual([{ id: "e", top: 0, height: 70 }]);
+    expect(result.endnotes[1]?.notes).toEqual([{ id: "e", top: 70, height: 50 }]);
+    expect(result.notePages).toEqual({ a: 0 });
   });
 });

@@ -24,6 +24,7 @@ import { buildDocx } from "../export/docx";
 import { CaptionNumber } from "../editor/extensions/Captions";
 import { Bookmarks } from "../editor/extensions/Bookmarks";
 import { importDocx } from "./docx";
+import { Footnote } from "../editor/extensions/Footnote";
 
 /** Das Schema des Editors (dieselben Erweiterungen wie in useDocumentEditor.ts): damit prüfen wir, dass der Import gültige Dokumente liefert */
 const schema = getSchema([
@@ -37,6 +38,7 @@ const schema = getSchema([
   PageNumber,
   PageCount,
   CaptionNumber,
+  Footnote,
   InlineImage,
   DocImage,
   TextStyle,

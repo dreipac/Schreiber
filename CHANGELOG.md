@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.3.0 (30.12.2026)
+
+- Fußnoten und Endnoten: über Referenzen einfügen (Strg+Alt+F und Strg+Alt+D), die Nummern zählen sich selbst. Zählweise (1, a, i …), Startwert und Neubeginn sind einstellbar, die Vorlagen „Fußnotentext“ und „Endnotentext“ lassen sich ändern. Fußnoten und Endnoten bleiben beim Öffnen und Speichern von Word-Dateien erhalten. Listen, Tabellen und Bilder innerhalb einer Note werden nicht übernommen.
+- Seitenübersicht: Unter Ansicht (oder mit einem Klick auf die Seitenzahl unten) stehen alle Seiten als kleine Vorschauen. Ausgewählte Seiten lassen sich löschen.
+- Formatvorlage ändern: neu aufgebaut, links ein großes Blatt mit Lineal, rechts die Einstellungen. Textfarbe mit denselben Farben wie im Menüband.
+- Datei-Ansicht: Start mit den zuletzt verwendeten Dateien, Seitenvorschau beim Drucken und eine Wisch-Animation.
+- Tabellen: Eine neue Zeile (auch mit Tab in der letzten Zelle) übernimmt die Eigenschaften der Zeile davor, samt Schrift.
+
 ## 0.2.1 (28.12.2026)
 
 - Neues Logo: im Startmenü, in der Taskleiste und in der Titelleiste, in mehr Grössen für ein scharfes Bild.

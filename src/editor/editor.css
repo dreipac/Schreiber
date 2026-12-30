@@ -224,7 +224,7 @@
   background-color: rgba(0, 0, 0, 0.18);
 }
 
-.pages-wrap > div:not(.pages-bg):not(.pages-fg):not(.pages-hf):not(.pages-shapes):not(.pages-shapes-ui) {
+.pages-wrap > div:not(.pages-bg):not(.pages-fg):not(.pages-hf):not(.pages-fn):not(.fn-measure):not(.pages-shapes):not(.pages-shapes-ui) {
   position: relative;
   z-index: 1;
 }
@@ -1292,4 +1292,129 @@ body.table-moving * {
   font-size: 0.78rem;
   line-height: 22px;
   white-space: nowrap;
+}
+
+/* ---------- Fußnoten ----------
+ * Nummer im Text und am Anfang der Fußnote: hochgestellt wie in Word, ohne die Zeile höher zu machen */
+.doc .fn-ref,
+.doc .fn-num {
+  position: relative;
+  top: -0.5em;
+  font-size: 0.65em;
+  line-height: 0;
+}
+
+.doc .fn-ref {
+  cursor: default;
+}
+
+.doc .fn-ref.ProseMirror-selectednode {
+  background-color: color-mix(in srgb, var(--paper-mark) 18%, transparent);
+}
+
+.doc .fn-num {
+  user-select: none;
+}
+
+/* Am Fuß jeder Seite, über dem unteren Rand */
+.pages-fn {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.fn-page {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.fn-sep,
+.fn-item {
+  flex: none;
+}
+
+/* Der Strich ist in Word 2 Zoll lang und steht in der Mitte seiner Zeile */
+.fn-sep {
+  background: linear-gradient(var(--paper-text), var(--paper-text)) left center / 192px 1px no-repeat;
+  pointer-events: auto;
+}
+
+.fn-sep.continued {
+  background-size: 100% 1px;
+}
+
+.fn-item {
+  overflow: hidden;
+  cursor: text;
+  pointer-events: auto;
+}
+
+.fn-item.fn-open {
+  overflow: visible;
+  background-color: var(--paper);
+}
+
+/* Die Absätze einer Fußnote folgen der Vorlage "Fußnotentext" */
+.doc.fn-text {
+  --st-p-family: var(--st-fn-family);
+  --st-p-size: var(--st-fn-size);
+  --st-p-lhf: var(--st-fn-lhf);
+  --st-p-shrink: var(--st-fn-shrink);
+  --st-p-weight: var(--st-fn-weight);
+  --st-p-italic: var(--st-fn-italic);
+  --st-p-deco: var(--st-fn-deco);
+  --st-p-color: var(--st-fn-color);
+  --st-p-ind-left: var(--st-fn-ind-left);
+  --st-p-ind-right: var(--st-fn-ind-right);
+  --st-p-first: var(--st-fn-first);
+  --st-p-before: var(--st-fn-before);
+  --st-p-after: var(--st-fn-after);
+  --st-p-lm: var(--st-fn-lm);
+  min-height: 0;
+  padding: 0;
+  white-space: pre-wrap;
+  white-space: break-spaces;
+}
+
+.doc.fn-text.fn-end {
+  --st-p-family: var(--st-en-family);
+  --st-p-size: var(--st-en-size);
+  --st-p-lhf: var(--st-en-lhf);
+  --st-p-shrink: var(--st-en-shrink);
+  --st-p-weight: var(--st-en-weight);
+  --st-p-italic: var(--st-en-italic);
+  --st-p-deco: var(--st-en-deco);
+  --st-p-color: var(--st-en-color);
+  --st-p-ind-left: var(--st-en-ind-left);
+  --st-p-ind-right: var(--st-en-ind-right);
+  --st-p-first: var(--st-en-first);
+  --st-p-before: var(--st-en-before);
+  --st-p-after: var(--st-en-after);
+  --st-p-lm: var(--st-en-lm);
+}
+
+/* Die Zeile, in der in Word der Trennstrich steht */
+.doc.fn-sep-measure {
+  min-height: 0;
+  padding: 0;
+  --lm: 1;
+  line-height: calc(var(--lhf) * var(--lm));
+}
+
+.doc.fn-sep-measure p {
+  padding: 0;
+  --lm: 1;
+}
+
+/* Unsichtbar zum Messen, so breit wie der Text der Seite */
+.fn-measure {
+  position: absolute;
+  top: 0;
+  left: var(--m-left);
+  width: calc(var(--page-w) - var(--m-left) - var(--m-right));
+  visibility: hidden;
+  pointer-events: none;
 }

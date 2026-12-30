@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/react";
 import { ZONES, partFromLegacy, zones, type HeaderFooter, type PartContent } from "../editor/headerFooter";
+import { DEFAULT_NOTES, checkNotes, sameNotes } from "../editor/notes";
 import type { PageSetup } from "../editor/page";
 import { checkStyles, type DocStyles } from "../editor/styles";
 
@@ -82,7 +83,9 @@ function checkPage(page: unknown): PageSetup {
   if (setup.width - setup.marginLeft - setup.marginRight < 720 || setup.height - setup.marginTop - setup.marginBottom < 720) {
     throw new DocumentFormatError("Die Seitenränder in der Datei lassen keinen Platz für Text.");
   }
-  return Object.fromEntries(PAGE_KEYS.map((k) => [k, setup[k]])) as unknown as PageSetup;
+  const checked = Object.fromEntries(PAGE_KEYS.map((k) => [k, setup[k]])) as unknown as PageSetup;
+  const notes = checkNotes(p.notes);
+  return sameNotes(notes, DEFAULT_NOTES) ? checked : { ...checked, notes };
 }
 
 export function parseDocument(text: string): DocumentData {

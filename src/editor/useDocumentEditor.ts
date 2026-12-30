@@ -11,6 +11,8 @@ import { CHAR_MARKS } from "./extensions/CharFormat";
 import { DocLink } from "./extensions/DocLink";
 import { InlineImage } from "./extensions/InlineImage";
 import { ParagraphMark } from "./extensions/ParagraphMark";
+import { EmptyMarks } from "./extensions/EmptyMarks";
+import { Footnote } from "./extensions/Footnote";
 import { ParagraphFormat } from "./extensions/ParagraphFormat";
 import { Shapes } from "./extensions/Shapes";
 import { DocImage } from "./extensions/Images";
@@ -21,6 +23,7 @@ import { DocTable, DocTableCell, DocTableRow } from "./extensions/Tables";
 import { TableTools } from "./table/TableTools";
 import { TableOfContents, TocEntry, TocTitle } from "./extensions/TableOfContents";
 import { CARET_SCROLL, pageGeometry, twipsToPx, type PageSetup } from "./page";
+import { DEFAULT_NOTES } from "./notes";
 import { DEFAULT_STYLES, type DocStyles } from "./styles";
 import "./fonts.css";
 import "./editor.css";
@@ -80,6 +83,7 @@ export function useDocumentEditor({ setup, onPages, onError, getStyles }: Option
       PageNumber,
       PageCount,
       CaptionNumber,
+      Footnote,
       InlineImage,
       DocImage.configure({
         getMaxWidth: () => twipsToPx(setupRef.current.width - setupRef.current.marginLeft - setupRef.current.marginRight),
@@ -90,6 +94,7 @@ export function useDocumentEditor({ setup, onPages, onError, getStyles }: Option
       ...CHAR_MARKS,
       DocLink,
       ParagraphMark,
+      EmptyMarks,
       ParagraphFormat,
       Bookmarks,
       Shapes,
@@ -98,6 +103,7 @@ export function useDocumentEditor({ setup, onPages, onError, getStyles }: Option
       TextAlign.configure({ types: ["paragraph", "heading", "image"], alignments: ["left", "center", "right", "justify"] }),
       Pagination.configure({
         getGeometry: () => pageGeometry(setupRef.current),
+        getNoteSettings: () => setupRef.current.notes ?? DEFAULT_NOTES,
         onLayout: ({ pages }) => onPagesRef.current(pages),
       }),
     ],

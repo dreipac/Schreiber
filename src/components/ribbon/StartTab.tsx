@@ -39,7 +39,7 @@ const ALIGNMENTS: { id: Align; label: string; shortcut: string; icon: typeof Ali
 ];
 
 /** Die Gruppen des Reiters "Start": Verlauf, Schriftart, Absatz, Formatvorlagen */
-export function StartTab({ editor, styles, onStyles }: { editor: Editor | null; styles: DocStyles; onStyles: (styles: DocStyles) => void }) {
+export function StartTab({ editor, styles, onStyles, noteStyle }: { editor: Editor | null; styles: DocStyles; onStyles: (styles: DocStyles) => void; noteStyle: "footnote" | "endnote" | null }) {
   const s = useRibbonState(editor);
   const run = (fn: (chain: ReturnType<Editor["chain"]>) => ReturnType<Editor["chain"]>) => {
     if (editor) fn(editor.chain().focus()).run();
@@ -90,8 +90,8 @@ export function StartTab({ editor, styles, onStyles }: { editor: Editor | null; 
 
       <RibbonGroup label="Absatz">
         <RibbonRow>
-          <RibbonButton icon={List} label="Aufzählung" shortcut="Strg+Umschalt+8" active={s.bulletList} onClick={() => run((c) => c.toggleBulletList())} />
-          <RibbonButton icon={ListOrdered} label="Nummerierung" shortcut="Strg+Umschalt+7" active={s.orderedList} onClick={() => run((c) => c.toggleOrderedList())} />
+          <RibbonButton icon={List} label="Aufzählung" shortcut="Strg+Umschalt+8" active={s.bulletList} disabled={!s.blocks} onClick={() => run((c) => c.toggleBulletList())} />
+          <RibbonButton icon={ListOrdered} label="Nummerierung" shortcut="Strg+Umschalt+7" active={s.orderedList} disabled={!s.blocks} onClick={() => run((c) => c.toggleOrderedList())} />
           <RibbonButton icon={IndentDecrease} label="Einzug verkleinern" shortcut="Umschalt+Tab" disabled={!s.canLift} onClick={() => run((c) => c.liftListItem("listItem"))} />
           <RibbonButton icon={IndentIncrease} label="Einzug vergrößern" shortcut="Tab" disabled={!s.canSink} onClick={() => run((c) => c.sinkListItem("listItem"))} />
         </RibbonRow>
@@ -103,7 +103,7 @@ export function StartTab({ editor, styles, onStyles }: { editor: Editor | null; 
       </RibbonGroup>
 
       <RibbonGroup label="Formatvorlagen">
-        <StyleGallery editor={editor} current={s.style} styles={styles} onStyles={onStyles} />
+        <StyleGallery editor={editor} current={noteStyle ?? s.style} styles={styles} onStyles={onStyles} />
       </RibbonGroup>
     </>
   );

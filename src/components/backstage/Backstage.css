@@ -12,60 +12,105 @@
   display: flex;
   background-color: var(--bg-app);
   user-select: none;
-  animation: bs-wipe-in 0.3s cubic-bezier(0.22, 0.9, 0.24, 1) both;
+  animation: bs-fade-in 0.22s ease-out both;
 }
 
-/* Schließen: derselbe Weg zurück, etwas schneller. Die Dauer steht auch in Backstage.tsx (BACKSTAGE_LEAVE_MS). */
+/* Schließen: weich ausblenden. Die Dauer steht auch in Backstage.tsx (BACKSTAGE_LEAVE_MS). */
 .backstage.leaving {
   pointer-events: none;
-  animation: bs-wipe-out 0.2s cubic-bezier(0.55, 0, 0.8, 0.45) forwards;
+  animation: bs-fade-out 0.2s ease-in forwards;
 }
 
-@keyframes bs-wipe-in {
+@keyframes bs-fade-in {
   from {
-    transform: translateX(-100%);
+    opacity: 0;
   }
 }
 
-@keyframes bs-wipe-out {
+@keyframes bs-fade-out {
   to {
-    transform: translateX(-100%);
+    opacity: 0;
   }
 }
 
-/* Inhalt und Blatt wischen der Fläche kurz nach */
-@keyframes bs-follow {
+/*
+ * Wie in Word: Die Fläche blendet ein, ihr Inhalt fliegt von links nach, Stück für Stück. Beim Wechsel zwischen den
+ * Punkten fliegt nur der neue Inhalt ein. `backwards`: Danach gehört `transform` wieder den Knöpfen selbst.
+ */
+@keyframes bs-fly-in {
   from {
     opacity: 0;
-    transform: translateX(-44px);
+    transform: translateX(-56px);
   }
 }
 
-.bs-work {
-  animation: bs-follow 0.34s cubic-bezier(0.22, 0.9, 0.24, 1) 0.06s both;
+.bs-nav > *,
+.bs-page > section > *,
+.bs-files > *,
+.bs-desk > * {
+  animation: bs-fly-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation-delay: calc(var(--step, 0) * 40ms);
 }
 
-.bs-desk {
-  animation: bs-follow 0.38s cubic-bezier(0.22, 0.9, 0.24, 1) 0.11s both;
+/* Die Reihenfolge: von oben nach unten, das Blatt rechts kurz danach */
+.bs-nav > :nth-child(2),
+.bs-page > section > :nth-child(2),
+.bs-files > :nth-child(2) {
+  --step: 1;
 }
 
-/* Beim Wechsel zwischen den Seiten ein kurzer Wisch in dieselbe Richtung */
-@keyframes bs-page-in {
-  from {
-    opacity: 0;
-    transform: translateX(-14px);
-  }
+.bs-nav > :nth-child(3),
+.bs-page > section > :nth-child(3),
+.bs-files > :nth-child(3),
+.bs-desk > :nth-child(1) {
+  --step: 2;
 }
 
-.bs-page {
-  animation: bs-page-in 0.2s cubic-bezier(0.22, 0.9, 0.24, 1) both;
+.bs-nav > :nth-child(4),
+.bs-page > section > :nth-child(4),
+.bs-files > :nth-child(4),
+.bs-desk > :nth-child(2) {
+  --step: 3;
+}
+
+.bs-nav > :nth-child(5),
+.bs-page > section > :nth-child(n + 5),
+.bs-files > :nth-child(n + 5),
+.bs-desk > :nth-child(3) {
+  --step: 4;
+}
+
+.bs-nav > :nth-child(6) {
+  --step: 5;
+}
+
+.bs-nav > :nth-child(7) {
+  --step: 6;
+}
+
+/* Die Liste kommt nach Titel, Knöpfen und Überschrift; ihre Gruppen zählen von dort weiter */
+.bs-files {
+  --base: 3;
+}
+
+.bs-page > section > .bs-files {
+  animation: none;
+}
+
+.bs-files > * {
+  animation-delay: calc((var(--base) + var(--step, 0)) * 40ms);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .backstage,
-  .bs-work,
-  .bs-desk,
-  .bs-page {
+  .bs-nav > *,
+  .bs-page > section > *,
+  .bs-files > *,
+  .bs-desk > * {
+    animation: none;
+  }
+
+  .backstage.leaving {
     animation: none;
   }
 }
@@ -155,15 +200,21 @@
 
 /* ---------- Befehle ---------- */
 .bs-work {
-  flex-shrink: 0;
-  width: clamp(500px, 46%, 720px);
+  flex: 1;
+  min-width: 0;
   overflow-y: auto;
   padding: 22px 44px 40px 30px;
 }
 
-.bs-work.wide {
-  flex: 1;
-  width: auto;
+/* Auch in großen Fenstern bleiben Zeilen und Listen überschaubar */
+.bs-page {
+  max-width: 872px;
+}
+
+/* Beim Drucken teilt sich die Spalte den Platz mit dem Blatt */
+.bs-work.with-desk {
+  flex: none;
+  width: clamp(500px, 46%, 720px);
 }
 
 .bs-title {
@@ -432,64 +483,37 @@
   opacity: 0.3;
 }
 
-.bs-about {
-  flex-shrink: 0;
-  width: 100%;
-  max-width: 440px;
-  margin-top: 20px;
-}
-
-.bs-about-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding-bottom: 12px;
+/* ---------- Hinweise zum Öffnen aus Word (Start) ---------- */
+.bs-import {
+  margin-top: 28px;
+  padding: 14px 12px;
+  border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
 }
 
-.bs-about-title {
-  min-width: 0;
-}
-
-.bs-about-name {
-  overflow-wrap: anywhere;
-  font-size: 1.05rem;
+.bs-import h2 {
+  margin: 0 0 6px;
+  font-size: 0.95rem;
   font-weight: 600;
 }
 
-.bs-state {
-  color: var(--text-muted);
-  font-size: 0.82rem;
+.bs-import dl {
+  margin: 0;
 }
 
-.bs-state.unsaved::before {
-  content: "";
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-right: 8px;
-  border-radius: 50%;
-  background-color: var(--warning);
-}
-
-.bs-about dl {
-  margin: 10px 0 0;
-}
-
-.bs-about .bs-fact {
+.bs-import .bs-fact {
   display: grid;
-  grid-template-columns: 116px minmax(0, 1fr);
+  grid-template-columns: 170px minmax(0, 1fr);
   gap: 12px;
   padding: 3px 0;
   font-size: 0.82rem;
 }
 
-.bs-about dt {
+.bs-import dt {
   color: var(--text-faint);
 }
 
-.bs-about dd {
+.bs-import dd {
   margin: 0;
   overflow-wrap: anywhere;
   user-select: text;
@@ -501,7 +525,7 @@
     display: none;
   }
 
-  .bs-work {
+  .bs-work.with-desk {
     flex: 1;
     width: auto;
   }

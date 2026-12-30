@@ -74,7 +74,8 @@ export function LayoutTab({ setup, onSetup }: LayoutTabProps) {
             returnFocus={false}
             onChange={(id) => {
               const preset = MARGIN_PRESETS.find((p) => p.id === id);
-              if (preset) onSetup(pageSetupFromPreset(preset, setup));
+              // Nur Papier und Ränder; alles andere an der Seite bleibt
+              if (preset) onSetup({ ...setup, ...pageSetupFromPreset(preset, setup) });
             }}
           />
         </RibbonRow>
