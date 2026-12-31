@@ -560,5 +560,5 @@ export function useDocumentFile({ editor, setup, setSetup, headerFooter, setHead
     return () => void unlisten.then((off) => off());
   }, []);
 
-  return { name, path, word, dirty, status, recent, question, answer, newDocument, openDocument, openRecent, save, saveAs, exportWord, exportPdf, print, fail };
+  return { name, path, word, dirty, status, recent, question, answer, newDocument, openDocument, openRecent, confirmLeave, save, saveAs, exportWord, exportPdf, print, fail };
 }

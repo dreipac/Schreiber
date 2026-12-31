@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.3.1 (31.12.2026)
+
+- Update-Meldung: Gibt es eine neue Version, erscheint unten ein Hinweis mit „Jetzt aktualisieren“ (Windows-Setup und AppImage) oder „Download-Seite öffnen“ (Pakete). „Später“ blendet ihn aus.
+- Vor dem Aktualisieren fragt Schreiber nach ungespeicherten Änderungen, weil es danach neu startet.
+
 ## 0.3.0 (30.12.2026)
 
 - Fußnoten und Endnoten: über Referenzen einfügen (Strg+Alt+F und Strg+Alt+D), die Nummern zählen sich selbst. Zählweise (1, a, i …), Startwert und Neubeginn sind einstellbar, die Vorlagen „Fußnotentext“ und „Endnotentext“ lassen sich ändern. Fußnoten und Endnoten bleiben beim Öffnen und Speichern von Word-Dateien erhalten. Listen, Tabellen und Bilder innerhalb einer Note werden nicht übernommen.

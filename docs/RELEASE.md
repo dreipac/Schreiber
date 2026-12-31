@@ -43,7 +43,7 @@ Wer Schreiber selbst baut, braucht den Schlüssel nicht: `npm run tauri build` e
 
 ## Wie sich Schreiber aktualisiert
 
-- **Windows (Setup) und AppImage:** Unter *Datei → Optionen → Updates* sucht Schreiber nach einer neuen Version (nach dem Start und danach alle paar Stunden; abschaltbar), lädt sie, prüft die Signatur und installiert sie. Ein Hinweis „Version … verfügbar“ steht in der Statusleiste.
+- **Windows (Setup) und AppImage:** Unter *Datei → Optionen → Updates* sucht Schreiber nach einer neuen Version (nach dem Start und danach alle paar Stunden; abschaltbar), lädt sie, prüft die Signatur und installiert sie. Ein Hinweis „Version … verfügbar“ erscheint als Meldung über der Statusleiste (mit „Jetzt aktualisieren“) und in der Statusleiste selbst.
 - **Pakete (deb, rpm, Arch):** Schreiber findet die neue Version und verweist auf die Download-Seite. Installiert wird sie über den Paketmanager (`apt`, `dnf`, `pacman`), wie beim ersten Mal. Ein Paket von der Distribution aktualisiert Schreiber nicht selbst.
 
 ## Ein Release mit einem Befehl

@@ -6,6 +6,8 @@ import { Ribbon } from "./components/ribbon/Ribbon";
 import { Outline } from "./components/outline/Outline";
 import { PageOverview } from "./components/pages/PageOverview";
 import { StatusBar } from "./components/statusbar/StatusBar";
+import { UpdateBanner } from "./components/update/UpdateBanner";
+import { useUpdater } from "./lib/updater";
 import { SearchPanel, type SearchRequest } from "./components/search/SearchPanel";
 import { LinkDialog } from "./components/link/LinkDialog";
 import { ConfirmDialog } from "./components/ui/ConfirmDialog";
@@ -73,6 +75,10 @@ export default function App() {
   }, []);
   const doc = useDocumentFile({ editor, setup, setSetup, headerFooter, setHeaderFooter, styles, setStyles, preparePrint });
   reportError.current = (message) => void doc.fail("Das hat nicht geklappt", message);
+
+  // Vor einem Update (Neustart) wird nach ungespeicherten Änderungen gefragt
+  const { setGuard } = useUpdater();
+  useEffect(() => setGuard(doc.confirmLeave), [setGuard, doc.confirmLeave]);
 
   // Neue Formatvorlagen ändern Größen und Zeilenhöhen: die Seiten werden danach neu gerechnet
   const onStylesChange = useCallback(
@@ -392,6 +398,7 @@ export default function App() {
         setFileLeaving(false);
         setFileOpen(true);
       }} />
+      <UpdateBanner />
       {(fileOpen || fileLeaving) && <Backstage doc={doc} setup={setup} pages={pages} onClose={closeFile} start={fileStart ?? undefined} leaving={!fileOpen} />}
       {doc.question && <ConfirmDialog title={doc.question.title} message={doc.question.message} choices={doc.question.choices} onChoose={doc.answer} />}
     </div>
