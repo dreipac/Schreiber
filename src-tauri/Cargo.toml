@@ -1,6 +1,6 @@
 [package]
 name = "schreiber"
-version = "0.3.0"
+version = "0.3.1"
 description = "Schreiber – Textverarbeitung im Design des Wissenszentrums"
 authors = ["Armin"]
 edition = "2021"
