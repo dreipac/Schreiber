@@ -1,0 +1,101 @@
+/* ---------- Feld für eine Fuß- oder Endnote bei ihrer Zahl (NoteCard.tsx) ---------- */
+.note-pop {
+  position: fixed;
+  z-index: 30;
+  box-sizing: border-box;
+  width: 380px;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-card);
+  box-shadow: var(--shadow-pop);
+  color: var(--text);
+  font-size: 0.9rem;
+}
+
+.note-arrow {
+  position: absolute;
+  top: -7px;
+  width: 12px;
+  height: 12px;
+  margin-left: -7px;
+  border-top: 1px solid var(--border-strong);
+  border-left: 1px solid var(--border-strong);
+  background-color: var(--bg-card);
+  transform: rotate(45deg);
+}
+
+.note-pop.above .note-arrow {
+  top: auto;
+  bottom: -7px;
+  transform: rotate(225deg);
+}
+
+.note-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 8px;
+  user-select: none;
+}
+
+.note-head strong {
+  flex: 1;
+  padding-left: 2px;
+  font-weight: 600;
+}
+
+.note-head button {
+  padding: 4px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.note-head .note-delete:hover {
+  background-color: var(--bg-hover);
+  color: var(--text);
+}
+
+.note-head .note-done {
+  background-color: var(--ink);
+  color: var(--bg-app);
+  font-weight: 600;
+}
+
+/* Geschrieben wird auf Weiß, wie es auf dem Blatt steht */
+.note-field {
+  --paper: #ffffff;
+  --paper-text: #000000;
+  --paper-mark: #1d1d1d;
+  max-height: 240px;
+  min-height: 54px;
+  padding: 10px 12px;
+  overflow-y: auto;
+  border-radius: 7px;
+  background-color: var(--paper);
+  color: var(--paper-text);
+  cursor: text;
+}
+
+/* Etwas größer als auf dem Blatt bei 100 %, damit man bequem liest und schreibt */
+.note-field > div {
+  zoom: 1.15;
+}
+
+/* Die Nummer steht schon in der Überschrift */
+.note-field .fn-num {
+  display: none;
+}
+
+/* Die Zahl im Text, an der gerade geschrieben wird */
+.note-mark {
+  position: fixed;
+  z-index: 29;
+  border-radius: 3px;
+  background-color: rgba(56, 148, 220, 0.28);
+  pointer-events: none;
+}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 /** Eingabefeld mit Zahl; übernimmt den Wert beim Verlassen oder mit Enter, aber nur, wenn er geändert wurde */
-export function NumberField({ value, label, onCommit }: { value: string; label: string; onCommit: (text: string) => void }) {
+export function NumberField({ value, label, onCommit, className = "rb-input" }: { value: string; label: string; onCommit: (text: string) => void; className?: string }) {
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
   const commit = () => {
@@ -9,7 +9,7 @@ export function NumberField({ value, label, onCommit }: { value: string; label: 
   };
   return (
     <input
-      className="rb-input"
+      className={className}
       aria-label={label}
       value={text}
       inputMode="decimal"

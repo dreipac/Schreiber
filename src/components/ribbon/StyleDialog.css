@@ -77,6 +77,44 @@
   overflow-wrap: break-word;
 }
 
+/* Fuß- und Endnoten: Satz mit Zahl, Trennstrich, Note. Bei der Fußnote rückt der Strich ans Seitenende */
+.sd-sheet:has(.sd-sep) {
+  display: flex;
+  flex-direction: column;
+}
+
+.sd-body {
+  margin: 0 0 8pt;
+  color: #000000;
+}
+
+.sd-body sup,
+.sd-sample sup {
+  line-height: 0;
+}
+
+.sd-spacer {
+  flex: 1;
+  min-height: 12px;
+}
+
+.sd-sep {
+  width: 45%;
+  height: 1px;
+  flex: none;
+  margin: 4px 0 6px;
+  background-color: #000000;
+}
+
+/* Umschalter Fußnote/Endnote in der Kopfzeile des Dialogs */
+.sd-kind {
+  margin: 0 0.75rem 0 auto;
+}
+
+.sd-kind .seg button {
+  padding: 0 1rem;
+}
+
 .sd-num {
   display: inline-block;
   text-indent: 0;

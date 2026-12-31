@@ -675,6 +675,15 @@ describe("Word-Import: Dateien, wie Word sie schreibt", () => {
     expect(back.content.content![0].attrs?.pageBreakBefore).toBeFalsy();
   });
 
+  it("behält einen Seitenumbruch in einer Aufzählung, ohne leeren Absatz", async () => {
+    const item = (text: string, pageBreakBefore?: boolean) => ({ type: "listItem", content: [{ type: "paragraph", ...(pageBreakBefore ? { attrs: { pageBreakBefore } } : {}), content: [{ type: "text", text }] }] });
+    const content = { type: "doc", content: [{ type: "bulletList", content: [item("a"), item("b", true)] }] };
+    const back = await importDocx(await buildDocx(content, { width: 11906, height: 16838, marginTop: 1440, marginRight: 1440, marginBottom: 1440, marginLeft: 1440 }));
+    expect(back.content.content!.map((n) => n.type)).toEqual(["bulletList"]);
+    const items = back.content.content![0].content!.map((li) => li.content![0].attrs?.pageBreakBefore === true);
+    expect(items).toEqual([false, true]);
+  });
+
   it("macht aus der Nummerierung von Überschriften Text", async () => {
     const numbering =
       `<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1"/></w:lvl>` +

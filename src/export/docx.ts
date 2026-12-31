@@ -11,11 +11,24 @@ import { findFont } from "../editor/fonts";
 import { tocCaptionLabel, tocKind, tocOptions } from "../editor/extensions/TableOfContents";
 import { captionListTitle } from "../editor/extensions/Captions";
 import { cleanCrop } from "../editor/crop";
-import { DEFAULT_TEXT_SIZE, cleanShapes, textColorOf, type ShapeKind } from "../editor/shapes";
+import { cleanShapes, runsOf, textColorOf, type ShapeKind } from "../editor/shapes";
 import { EMPTY_HEADER_FOOTER, HEADER_DISTANCE_TWIPS, ZONES, hasContent, type HeaderFooter, type PartContent } from "../editor/headerFooter";
 import type { PageSetup } from "../editor/page";
 import { DEFAULT_NOTES, WORD_NOTE_FORMATS, type NoteNumbering, type NoteSettings } from "../editor/notes";
 import { DEFAULT_STYLES, NAMED_STYLES, STYLE_ALIGN, WORD_STYLE_NAMES, isNamedStyle, type DocStyles, type StyleDef } from "../editor/styles";
+
+/** Die Zeilen des Textes einer Form, jede in ihren Stücken */
+function textLines(shape: Parameters<typeof runsOf>[0]) {
+  const lines: ReturnType<typeof runsOf>[] = [[]];
+  for (const run of runsOf(shape)) {
+    run.text.split("\n").forEach((text, i) => {
+      if (i) lines.push([]);
+      // Auch eine leere Zeile behält ihre Schrift, sonst wäre sie in Word anders hoch
+      if (text || !lines[lines.length - 1].length) lines[lines.length - 1].push({ ...run, text });
+    });
+  }
+  return lines.map((line) => (line.length > 1 ? line.filter((run) => run.text) : line));
+}
 
 /**
  * Export als Word-Datei (.docx), direkt aus dem Dokument des Editors (TipTap-JSON, nicht aus HTML).
@@ -365,12 +378,12 @@ function shapeRuns(ctx: Ctx, node: JSONContent): Docx.ParagraphChild[] {
         // Text in der Form: ein Absatz je Zeile, mit den Abständen von Words Textfeldern (7,2 pt links und rechts, 3,6 pt oben und unten)
         ...(s.text
           ? {
-              children: s.text.split("\n").map(
+              children: textLines(s).map(
                 (line) =>
                   new d.Paragraph({
                     alignment: s.textAlign === "center" ? d.AlignmentType.CENTER : s.textAlign === "right" ? d.AlignmentType.RIGHT : undefined,
                     spacing: { before: 0, after: 0, line: 240, lineRule: d.LineRuleType.AUTO },
-                    children: [new d.TextRun({ text: clean(line), size: half(s.textSize ?? DEFAULT_TEXT_SIZE), bold: s.textBold || undefined, italics: s.textItalic || undefined, color: textColorOf(s) })],
+                    children: line.map((run) => new d.TextRun({ text: clean(run.text), size: half(run.size), bold: run.bold || undefined, italics: run.italic || undefined, color: textColorOf({ fill: s.fill, textColor: run.color === "auto" ? undefined : run.color }) })),
                   }),
               ),
               textOptions: { verticalAlignment: s.textTop ? ("top" as const) : ("center" as const), margins: { top: 3.6, bottom: 3.6, left: 7.2, right: 7.2 } },

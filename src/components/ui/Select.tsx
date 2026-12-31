@@ -26,6 +26,7 @@ interface SelectProps<T extends string | number | null> {
   optionStyle?: (value: T) => CSSProperties;
   /** Fokus nach der Wahl wieder auf das Feld legen (Standard); aus, wenn der Aufrufer den Fokus selbst setzt */
   returnFocus?: boolean;
+  disabled?: boolean;
 }
 
 const MARGIN = 12;
@@ -48,6 +49,7 @@ export function Select<T extends string | number | null>({
   menuWidth = 180,
   optionStyle,
   returnFocus = true,
+  disabled,
 }: SelectProps<T>) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -169,6 +171,7 @@ export function Select<T extends string | number | null>({
     <div className={`sel${size ? ` ${size}` : ""} ${className}`.trim()}>
       <button
         ref={trigger}
+        disabled={disabled}
         type="button"
         className={`sel-trigger${open ? " open" : ""}`}
         aria-label={ariaLabel}

@@ -154,9 +154,11 @@ export const Footnote = Node.create({
           return tr.docChanged ? tr : null;
         },
         props: {
-          handleDoubleClickOn(view, _pos, node, _nodePos, _event, direct) {
-            if (!direct || node.type.name !== "footnote") return false;
-            view.dispatch(view.state.tr.setMeta(OPEN_FOOTNOTE, node.attrs.fid));
+          // Ein Klick auf die Zahl öffnet das Feld. Die Schreibmarke steht dahinter, nicht die Zahl markiert: sonst
+          // ersetzte das nächste Zeichen im Text die Fußnote
+          handleClickOn(view, _pos, node, nodePos, event, direct) {
+            if (!direct || node.type.name !== "footnote" || event.shiftKey || event.ctrlKey || event.metaKey) return false;
+            view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, nodePos + 1)).setMeta(OPEN_FOOTNOTE, node.attrs.fid));
             return true;
           },
         },

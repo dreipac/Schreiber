@@ -17,7 +17,7 @@ import { EditorSurface } from "./editor/EditorSurface";
 import { EMPTY_HEADER_FOOTER, HEADER_DISTANCE_TWIPS, PAGE_NUMBER_PRESETS, ZONES, hasContent, normalizeHeaderFooter, pairOfPage, updatePage, zones, type HeaderFooter, type HeaderFooterPart, type PartContent, type Zone } from "./editor/headerFooter";
 import { DEFAULT_PAGE_SETUP, DEFAULT_ZOOM, MAX_ZOOM, MIN_ZOOM, type PageSetup } from "./editor/page";
 import { useAppScale } from "./lib/appScale";
-import { Selection } from "@tiptap/pm/state";
+import { Selection, TextSelection } from "@tiptap/pm/state";
 import { paginationKey } from "./editor/extensions/Pagination";
 import { DEFAULT_STYLES, type DocStyles } from "./editor/styles";
 import { useDocumentEditor } from "./editor/useDocumentEditor";
@@ -101,7 +101,7 @@ export default function App() {
     // Ohne Scrollen: Die Schreibmarke steht irgendwo im Text, die Ansicht soll bleiben, wo sie ist
     editor?.commands.focus(null, { scrollIntoView: false });
   }, [editor]);
-  // Fußnoten: Welche gerade geschrieben wird; eine neue (oder ein Doppelklick auf ihre Nummer) meldet der Editor
+  // Fußnoten: Welche gerade geschrieben wird; eine neue (oder ein Klick auf ihre Nummer) meldet der Editor
   const [noteEdit, setNoteEdit] = useState<string | null>(null);
   const exitNote = useCallback(() => {
     setNoteEdit(null);
@@ -113,9 +113,35 @@ export default function App() {
       const fid = transaction.getMeta(OPEN_FOOTNOTE);
       if (typeof fid === "string") setNoteEdit(fid);
     };
+    // Geht es im Text weiter (etwa nach einem Befehl aus dem Menüband), ist das Feld zu
+    const close = () => setNoteEdit(null);
     editor.on("transaction", open);
-    return () => void editor.off("transaction", open);
+    editor.on("focus", close);
+    return () => {
+      editor.off("transaction", open);
+      editor.off("focus", close);
+    };
   }, [editor]);
+  /** Aus der Fußnote unten auf der Seite: die Schreibmarke kommt hinter ihre Zahl, dorthin führt "Fertig" zurück */
+  const openNote = useCallback(
+    (fid: string) => {
+      const found = editor && findFootnote(editor.state.doc, fid);
+      if (!editor || !found) return;
+      editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, found.pos + 1)));
+      setNoteEdit(fid);
+    },
+    [editor],
+  );
+  const deleteNote = useCallback(
+    (fid: string) => {
+      const found = editor && findFootnote(editor.state.doc, fid);
+      setNoteEdit(null);
+      if (!editor || !found) return;
+      editor.view.dispatch(editor.state.tr.delete(found.pos, found.pos + found.node.nodeSize));
+      editor.commands.focus(null, { scrollIntoView: false });
+    },
+    [editor],
+  );
   // Kopf- oder Fußzeile und Fußnote werden nie zugleich bearbeitet
   useEffect(() => {
     if (hfEdit) setNoteEdit(null);
@@ -353,7 +379,9 @@ export default function App() {
         editor={editor}
         setup={setup}
         onSetup={setSetup}
+        onSave={() => void doc.save()}
         onOpenFile={() => {
+          setNoteEdit(null);
           setFileLeaving(false);
           setFileOpen(true);
         }}
@@ -383,8 +411,10 @@ export default function App() {
         onHeights={onHeights}
         noteEditor={noteEditor}
         editingNote={noteEdit}
-        onEditNote={setNoteEdit}
+        onEditNote={openNote}
         onExitNote={() => setNoteEdit(null)}
+        onDoneNote={exitNote}
+        onDeleteNote={deleteNote}
         onError={(message) => reportError.current(message)}
         zoom={zoom / uiFactor}
         showRuler={showRuler}

@@ -7,6 +7,7 @@ import { TextFormat } from "./extensions/TextFormat";
 import { Search } from "./extensions/Search";
 import { Pagination } from "./extensions/Pagination";
 import { PageBreak } from "./extensions/PageBreak";
+import { PageCaret } from "./extensions/PageCaret";
 import { CHAR_MARKS } from "./extensions/CharFormat";
 import { DocLink } from "./extensions/DocLink";
 import { InlineImage } from "./extensions/InlineImage";
@@ -99,6 +100,7 @@ export function useDocumentEditor({ setup, onPages, onError, getStyles }: Option
       Bookmarks,
       Shapes,
       PageBreak,
+      PageCaret,
       Search,
       TextAlign.configure({ types: ["paragraph", "heading", "image"], alignments: ["left", "center", "right", "justify"] }),
       Pagination.configure({

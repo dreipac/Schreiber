@@ -2,13 +2,28 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { createPortal } from "react-dom";
 import type { LucideIcon } from "lucide-react";
 
-/** Eine Gruppe des Menübands. Ihr Name ist nicht zu sehen, er steht nur für Screenreader da. */
-export function RibbonGroup({ label, children }: { label: string; children: ReactNode }) {
+/**
+ * Eine Gruppe des Menübands: die Werkzeuge, darunter ihr Name; zwischen zwei Gruppen steht ein Strich. `unnamed` lässt
+ * den Namen weg, wo er nur den Knopf wiederholte ("Löschen"): er steht dann nur für Screenreader da. `plain` lässt Strich und
+ * Namenszeile ganz weg (Reiter "Start"); `line` setzt dort
+ * trotzdem den Strich davor.
+ */
+export function RibbonGroup({ label, unnamed, plain, line, children }: { label: string; unnamed?: boolean; plain?: boolean; line?: boolean; children: ReactNode }) {
   return (
-    <div className="rb-group" role="group" aria-label={label}>
-      {children}
+    <div className={`rb-group${plain ? " rb-plain" : ""}${line ? " rb-line" : ""}`} role="group" aria-label={label}>
+      <div className="rb-group-body">{children}</div>
+      {!plain && (
+        <span className="rb-group-name" aria-hidden="true">
+          {unnamed ? "\u00a0" : label}
+        </span>
+      )}
     </div>
   );
+}
+
+/** Zwei kleine Knöpfe übereinander, meist neben einem großen */
+export function RibbonStack({ children }: { children: ReactNode }) {
+  return <div className="rb-stack">{children}</div>;
 }
 
 export function RibbonRow({ children }: { children: ReactNode }) {
@@ -43,19 +58,24 @@ export function RibbonButton({ icon: Icon, label, shortcut, active, disabled, on
   );
 }
 
+/** Ein Symbol von lucide oder ein eigenes mit denselben Eigenschaften */
+type RibbonIcon = LucideIcon | ((props: { size?: number; strokeWidth?: number }) => ReactNode);
+
 interface TextButtonProps {
-  icon: LucideIcon;
+  icon: RibbonIcon;
   label: string;
   disabled?: boolean;
   onClick: () => void;
   /** Gedrückt, wenn die Einstellung gilt */
   active?: boolean;
+  /** Erklärung beim Darüberfahren */
+  title?: string;
 }
 
 /** Kleiner Knopf mit Symbol und Beschriftung nebeneinander, für Befehle in zwei Zeilen übereinander */
-export function RibbonTextButton({ icon: Icon, label, disabled, active, onClick }: TextButtonProps) {
+export function RibbonTextButton({ icon: Icon, label, disabled, active, title, onClick }: TextButtonProps) {
   return (
-    <button type="button" className={`rb-btn rb-wide${active ? " active" : ""}`} aria-pressed={active} disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>
+    <button type="button" className={`rb-btn rb-wide${active ? " active" : ""}`} title={title} aria-pressed={active} disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>
       <Icon size={16} strokeWidth={1.75} />
       <span>{label}</span>
     </button>
@@ -63,21 +83,25 @@ export function RibbonTextButton({ icon: Icon, label, disabled, active, onClick 
 }
 
 interface BigButtonProps {
-  /** Ein Symbol von lucide oder ein eigenes mit denselben Eigenschaften */
-  icon: LucideIcon | ((props: { size?: number; strokeWidth?: number }) => ReactNode);
+  icon: RibbonIcon;
   label: string;
+  /** Gedrückt, wenn die Einstellung gilt */
+  active?: boolean;
   shortcut?: string;
+  /** Erklärung beim Darüberfahren statt der Beschriftung */
+  title?: string;
   disabled?: boolean;
   onClick: () => void;
 }
 
 /** Großer Knopf mit Beschriftung unter dem Symbol, für Befehle wie Öffnen und Speichern */
-export function RibbonBigButton({ icon: Icon, label, shortcut, disabled, onClick }: BigButtonProps) {
+export function RibbonBigButton({ icon: Icon, label, active, shortcut, title = label, disabled, onClick }: BigButtonProps) {
   return (
     <button
       type="button"
-      className="rb-big"
-      title={shortcut ? `${label} (${shortcut})` : label}
+      className={`rb-big${active ? " active" : ""}`}
+      aria-pressed={active}
+      title={shortcut ? `${title} (${shortcut})` : title}
       disabled={disabled}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
@@ -168,6 +192,30 @@ export function RibbonBigDropdown({ icon: Icon, label, disabled, children }: Dro
         onClick={toggle}
       >
         <Icon size={22} strokeWidth={1.6} />
+        <span>{label}</span>
+      </button>
+      {open && render(children(close))}
+    </>
+  );
+}
+
+/** Kleiner Knopf mit Symbol und Beschriftung, der eine schwebende Fläche öffnet */
+export function RibbonTextDropdown({ icon: Icon, label, disabled, children }: DropdownProps) {
+  const { open, trigger, toggle, close, render } = useDropdown();
+
+  return (
+    <>
+      <button
+        ref={trigger}
+        type="button"
+        className={`rb-btn rb-wide${open ? " active" : ""}`}
+        aria-haspopup="true"
+        aria-expanded={open}
+        disabled={disabled}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={toggle}
+      >
+        <Icon size={16} strokeWidth={1.75} />
         <span>{label}</span>
       </button>
       {open && render(children(close))}

@@ -7,11 +7,11 @@ import { insertTable } from "../../editor/extensions/Tables";
 import { twipsToPx, type PageSetup } from "../../editor/page";
 import { PAGE_NUMBER_PRESETS } from "../../editor/headerFooter";
 import type { HeaderFooterActions } from "./HeaderFooterTab";
-import { RibbonBigButton, RibbonBigDropdown, RibbonGroup } from "./RibbonParts";
+import { RibbonBigButton, RibbonBigDropdown, RibbonGroup, RibbonStack, RibbonTextButton } from "./RibbonParts";
 import { ShapeGallery } from "./ShapeGallery";
 import { SizePicker } from "./SizePicker";
 
-/** Reiter "Einfügen": Tabelle, Bild, Formen, Kopf- und Fußzeile, Seitenzahl */
+/** Reiter "Einfügen": Seitenumbruch, Tabelle, Bild, Formen, Link, Kopf- und Fußzeile, Seitenzahl */
 export function InsertTab({ editor, setup, onError, hf, onLink }: { editor: Editor | null; setup: PageSetup; onError: (message: string) => void; hf: HeaderFooterActions; onLink: () => void }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const inTable = useEditorState({ editor, selector: ({ editor }) => editor?.isActive("table") ?? false }) ?? false;
@@ -28,6 +28,11 @@ export function InsertTab({ editor, setup, onError, hf, onLink }: { editor: Edit
 
   return (
     <>
+    <RibbonGroup label="Seiten">
+      <div className="rb-row rb-row-big">
+        <RibbonBigButton icon={SeparatorHorizontal} label="Seitenumbruch" shortcut="Strg+Eingabe" disabled={!editor || inTable} onClick={() => editor?.chain().focus().insertPageBreak().run()} />
+      </div>
+    </RibbonGroup>
     <RibbonGroup label="Tabellen">
       <div className="rb-row rb-row-big">
         {/* Tabellen lassen sich nicht ineinander schachteln (wie in den Zellen von Word-Dateien, die wir schreiben) */}
@@ -76,20 +81,13 @@ export function InsertTab({ editor, setup, onError, hf, onLink }: { editor: Edit
         />
       </div>
     </RibbonGroup>
-    <RibbonGroup label="Links">
+    <RibbonGroup label="Verknüpfungen">
       <div className="rb-row rb-row-big">
         <RibbonBigButton icon={Link2} label="Link" shortcut="Strg+K" disabled={!editor} onClick={onLink} />
       </div>
     </RibbonGroup>
-    <RibbonGroup label="Seiten">
-      <div className="rb-row rb-row-big">
-        <RibbonBigButton icon={SeparatorHorizontal} label="Seitenumbruch" shortcut="Strg+Eingabe" disabled={!editor || inTable} onClick={() => editor?.chain().focus().insertPageBreak().run()} />
-      </div>
-    </RibbonGroup>
     <RibbonGroup label="Kopf- und Fußzeile">
       <div className="rb-row rb-row-big">
-        <RibbonBigButton icon={PanelTop} label="Kopfzeile" disabled={!editor && !hf.editing} onClick={() => hf.edit("header")} />
-        <RibbonBigButton icon={PanelBottom} label="Fußzeile" disabled={!editor && !hf.editing} onClick={() => hf.edit("footer")} />
         <RibbonBigDropdown icon={Hash} label="Seitenzahl" disabled={!editor && !hf.editing}>
           {(close) => (
             <div className="rb-menu">
@@ -117,6 +115,10 @@ export function InsertTab({ editor, setup, onError, hf, onLink }: { editor: Edit
             </div>
           )}
         </RibbonBigDropdown>
+        <RibbonStack>
+          <RibbonTextButton icon={PanelTop} label="Kopfzeile" disabled={!editor && !hf.editing} onClick={() => hf.edit("header")} />
+          <RibbonTextButton icon={PanelBottom} label="Fußzeile" disabled={!editor && !hf.editing} onClick={() => hf.edit("footer")} />
+        </RibbonStack>
       </div>
     </RibbonGroup>
     </>

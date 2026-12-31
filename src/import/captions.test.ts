@@ -2,7 +2,7 @@ import { getSchema, type JSONContent } from "@tiptap/core";
 import { EditorState, NodeSelection, type Plugin } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { floatImage, inlineImage } from "../editor/extensions/Shapes";
-import { cleanShapes } from "../editor/shapes";
+import { cleanShapes, runsOf, type Shape } from "../editor/shapes";
 import { TextStyle } from "@tiptap/extension-text-style";
 import TextAlign from "@tiptap/extension-text-align";
 import StarterKit from "@tiptap/starter-kit";
@@ -202,7 +202,7 @@ describe("Beschriftungen aus Word", () => {
     const shape = (r.content.content![0].attrs?.shapes as Record<string, unknown>[])[0];
     expect(shape).toMatchObject({ kind: "rect", fill: "FFC000", stroke: "000000", width: 200, height: 66.67, x: 106, y: 20, text: "Hinweis\nZweite Zeile", textSize: 14, textColor: "C00000", textBold: true, textItalic: true, textAlign: "center", textTop: true });
     // Die Schrift der zweiten Zeile ist dieselbe; die Ausrichtung weicht ab (Absatz ohne jc), das meldet der Import
-    expect(r.warnings.join()).toMatch(/Verschiedene Schrift/);
+    expect(r.warnings.join()).toMatch(/Verschiedene Ausrichtung/);
     expect(r.warnings.join()).not.toMatch(/herumfließt/);
     schema.nodeFromJSON(r.content).check();
   });
@@ -226,6 +226,22 @@ describe("Beschriftungen aus Word", () => {
 });
 
 describe("Text in Formen: Rundlauf mit dem Export", () => {
+  it("behält die Schrift einzelner Wörter: fett, kursiv, Größe und Farbe, auch Schwarz auf dunkler Füllung", async () => {
+    const textRuns = [{ text: "Ein " }, { text: "fettes", bold: true }, { text: " Wort\nund " }, { text: "großes", size: 20, italic: true }, { text: " " }, { text: "schwarzes", color: "000000" }];
+    const shape = { kind: "rect", x: 100, y: 10, width: 300, height: 90, fill: "0E2841", stroke: null, strokeWidth: 1.33, behind: false, text: textRuns.map((r) => r.text).join(""), textRuns, textAlign: "center" };
+    const content: JSONContent = { type: "doc", content: [{ type: "paragraph", attrs: { shapes: [shape] }, content: [{ type: "text", text: "Absatz" }] }] };
+    const back = await importDocx(await buildDocx(content, DEFAULT_PAGE_SETUP));
+    const read = (back.content.content![0].attrs?.shapes as Shape[])[0];
+    expect(read.text).toBe(shape.text);
+    expect(runsOf(read).filter((r) => r.text.trim()).map((r) => [r.text.trim(), r.bold, r.italic, r.size, r.color])).toEqual([
+      ["Ein", false, false, 11, "FFFFFF"],
+      ["fettes", true, false, 11, "FFFFFF"],
+      ["Wort\nund", false, false, 11, "FFFFFF"],
+      ["großes", false, true, 20, "FFFFFF"],
+      ["schwarzes", false, false, 11, "000000"],
+    ]);
+  });
+
   it("schreibt den Text einer Form als Textfeld und liest ihn mit seiner Schrift zurück", async () => {
     const shape = { kind: "roundRect", x: 100, y: 10, width: 200, height: 80, fill: "156082", stroke: null, strokeWidth: 1.33, behind: false, text: "Erste Zeile\nZweite", textSize: 16, textBold: true, textItalic: true, textAlign: "center", textColor: "FF0000", textTop: true };
     const content: JSONContent = { type: "doc", content: [{ type: "paragraph", attrs: { shapes: [shape] }, content: [{ type: "text", text: "Absatz" }] }] };
@@ -236,7 +252,7 @@ describe("Text in Formen: Rundlauf mit dem Export", () => {
     const back = await importDocx(bytes);
     const read = (back.content.content![0].attrs?.shapes as Record<string, unknown>[])[0];
     expect(read).toMatchObject({ kind: "roundRect", fill: "156082", text: "Erste Zeile\nZweite", textSize: 16, textBold: true, textItalic: true, textAlign: "center", textColor: "FF0000", textTop: true });
-    expect(back.warnings.join()).not.toMatch(/Verschiedene Schrift/);
+    expect(back.warnings.join()).not.toMatch(/Verschiedene Ausrichtung/);
   });
 });
 

@@ -5,7 +5,7 @@ import { DEFAULT_MARGINS, type CellMargins } from "../../editor/extensions/Table
 import { gridlinesShown, setGridlines } from "../../editor/table/gridlines";
 import { cellSize } from "../../editor/table/TableTools";
 import { NumberField } from "./NumberField";
-import { RibbonGroup, RibbonRow, useDropdown } from "./RibbonParts";
+import { RibbonGroup, RibbonRow, RibbonStack, useDropdown } from "./RibbonParts";
 import { UnitBox } from "./UnitBox";
 
 const PX_PER_CM = 96 / 2.54;
@@ -162,29 +162,26 @@ export function CellLayout({ editor }: { editor: Editor | null }) {
       </RibbonGroup>
 
       <RibbonGroup label="Ausrichtung">
-        <AlignmentGrid editor={editor} current={state?.alignment ?? ""} />
-      </RibbonGroup>
-
-      <RibbonGroup label="Abstände und Gitternetz">
-        <RibbonRow>
-          <MarginsButton editor={editor} margins={state?.margins ?? DEFAULT_MARGINS} />
-        </RibbonRow>
-        <RibbonRow>
-          <button
-            type="button"
-            className={`rb-btn rb-wide${grid ? " active" : ""}`}
-            aria-pressed={grid}
-            title="Gitternetzlinien anzeigen: Zellen ohne Rahmen gestrichelt darstellen"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => {
-              setGridlines(!grid);
-              setGrid(!grid);
-            }}
-          >
-            <Grid3x3 size={16} strokeWidth={1.75} />
-            <span>Gitternetz</span>
-          </button>
-        </RibbonRow>
+        <div className="rb-row">
+          <AlignmentGrid editor={editor} current={state?.alignment ?? ""} />
+          <RibbonStack>
+            <MarginsButton editor={editor} margins={state?.margins ?? DEFAULT_MARGINS} />
+            <button
+              type="button"
+              className={`rb-btn rb-wide${grid ? " active" : ""}`}
+              aria-pressed={grid}
+              title="Gitternetzlinien anzeigen: Zellen ohne Rahmen gestrichelt darstellen"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setGridlines(!grid);
+                setGrid(!grid);
+              }}
+            >
+              <Grid3x3 size={16} strokeWidth={1.75} />
+              <span>Gitternetz</span>
+            </button>
+          </RibbonStack>
+        </div>
       </RibbonGroup>
     </>
   );

@@ -50,7 +50,17 @@
   width: var(--page-w);
   height: var(--page-h);
   background-color: var(--paper);
-  box-shadow: 0 0 0 1px var(--page-edge);
+}
+
+/* Die Seitenkante: ein Rahmen je Seite, über den Randzonen. Nur er zeichnet sie; Kanten an den einzelnen Flächen
+ * darunter trafen beim Zoom nicht dieselben Bildpunkte. Er liegt innerhalb der Seite, so schneidet ihn nichts ab. */
+.page-frame {
+  position: absolute;
+  box-sizing: border-box;
+  left: 0;
+  width: var(--page-w);
+  height: var(--page-h);
+  border: 1px solid var(--page-edge);
 }
 
 .page-zone {
@@ -59,19 +69,13 @@
   width: var(--page-w);
 }
 
-.page-zone > div {
-  box-sizing: border-box;
-}
-
 .zone-end,
 .zone-start {
   background-color: var(--paper);
-  box-shadow: -1px 0 0 var(--page-edge), 1px 0 0 var(--page-edge);
 }
 
 .zone-end {
   height: var(--m-bottom);
-  border-bottom: 1px solid var(--page-edge);
 }
 
 .zone-gap {
@@ -81,7 +85,6 @@
 
 .zone-start {
   height: var(--m-top);
-  border-top: 1px solid var(--page-edge);
 }
 
 /* ---------- Verankerte Formen (ShapeLayer.tsx) ----------
@@ -144,19 +147,27 @@
 
 .shape-text.editing {
   pointer-events: auto;
+  cursor: text;
+}
+
+.shape-text-host {
+  width: 100%;
 }
 
 .shape-text-input {
-  flex: 1;
-  width: 100%;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  outline: 1px dashed var(--paper-mark);
-  background: transparent;
-  font: inherit;
-  line-height: inherit;
-  resize: none;
+  outline: none;
+  font-variant-ligatures: normal;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.shape-text-input p {
+  margin: 0;
+}
+
+/* Auch auf dunkler Füllung zu sehen */
+.pages-wrap .shape-text-input ::selection {
+  background-color: rgba(150, 150, 150, 0.55);
 }
 
 /* Markierung, Griffe und die Fläche zum Aufziehen liegen über allem auf dem Blatt */
@@ -183,6 +194,11 @@
 
 /* hinter dem Text: ein Klick auf die Schrift soll in den Text gehen (verschoben wird sie dort, wo keine steht) */
 .shape-selection.behind {
+  pointer-events: none;
+}
+
+/* beim Bearbeiten gehören die Klicks dem Text (die Griffe bleiben bedienbar) */
+.shape-selection.editing {
   pointer-events: none;
 }
 
@@ -701,6 +717,46 @@
   vertical-align: top;
 }
 
+/* In einem Absatz mit Seitenwechsel zeichnet PageCaret.ts die Schreibmarke: die der Engine wäre so hoch wie die Seite */
+.doc :is(p, h1, h2, h3):has(.pgbrk) {
+  caret-color: transparent;
+}
+
+/* Die graue Fläche der Engine wäre dort fast doppelt so hoch wie sonst: PageCaret.ts zeichnet sie zeilenhoch */
+.doc :is(p, h1, h2, h3):has(.pgbrk)::selection,
+.doc :is(p, h1, h2, h3):has(.pgbrk) ::selection {
+  background-color: transparent;
+}
+
+/* Dieselbe Farbe wie "::selection" auf dem Papier */
+.page-selection > i {
+  position: absolute;
+  background-color: rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+}
+
+.page-caret {
+  position: absolute;
+  width: 1px;
+  background-color: var(--paper-text);
+  pointer-events: none;
+  animation: 1.2s steps(1) infinite;
+}
+
+/* Zwei gleiche Abläufe: der Wechsel zwischen ihnen lässt das Blinken von vorn beginnen. Geblinkt wird mit der Farbe, nicht
+ * mit der Deckkraft: die bekäme eine eigene Grafikebene, und WebKit zeichnete darunter die vergrößerte Seite unscharf */
+@keyframes page-caret-a {
+  50% {
+    background-color: transparent;
+  }
+}
+
+@keyframes page-caret-b {
+  50% {
+    background-color: transparent;
+  }
+}
+
 /* Beim Messen liegt der Text ohne Umbrüche */
 .measuring .pgbrk > i {
   height: 0 !important;
@@ -764,9 +820,28 @@ body.hide-gridlines .doc {
   border-right: var(--br, 1px solid #000000);
 }
 
-.doc td.tc-bottom::before {
+/* Auch die letzte Zeile vor einem Seitenwechsel schließt die Tabelle unten ab, wie in Word */
+.doc td.tc-bottom::before,
+.doc tr:has(+ tr.pgbrk-row) > td::before {
   bottom: calc(-1 * var(--wb, 1px));
   border-bottom: var(--bb, 1px solid #000000);
+}
+
+/* Am Bildschirm zeichnet TableLines.tsx dieselben Linien scharf darüber; die CSS-Rahmen geben nur noch Lage, Farbe und Art
+ * vor. Gedruckt wird ohne "sharp-lines" (document/print.ts). */
+.pages-wrap.sharp-lines > div > .doc td::before {
+  opacity: 0;
+}
+
+.table-lines {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
 }
 
 .doc td > p,
@@ -1305,7 +1380,7 @@ body.table-moving * {
 }
 
 .doc .fn-ref {
-  cursor: default;
+  cursor: pointer;
 }
 
 .doc .fn-ref.ProseMirror-selectednode {
@@ -1350,11 +1425,6 @@ body.table-moving * {
   overflow: hidden;
   cursor: text;
   pointer-events: auto;
-}
-
-.fn-item.fn-open {
-  overflow: visible;
-  background-color: var(--paper);
 }
 
 /* Die Absätze einer Fußnote folgen der Vorlage "Fußnotentext" */

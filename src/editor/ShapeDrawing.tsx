@@ -1,5 +1,7 @@
-import { useEffect, useRef, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
-import { DEFAULT_TEXT_SIZE, TEXT_PAD_X, TEXT_PAD_Y, flipTransform, isLine, linePaths, shapePath, textColorOf, type Shape } from "./shapes";
+import type { CSSProperties, MouseEvent, PointerEvent } from "react";
+import type { JSONContent } from "@tiptap/react";
+import { ShapeTextEditor } from "./ShapeTextEditor";
+import { DEFAULT_TEXT_SIZE, TEXT_PAD_X, TEXT_PAD_Y, flipTransform, isLine, linePaths, runsOf, shapePath, textAlignOf, textColorOf, type Shape } from "./shapes";
 
 interface ShapeDrawingProps {
   shape: Shape;
@@ -16,44 +18,47 @@ function textStyle(shape: Shape): CSSProperties {
     color: `#${textColorOf(shape)}`,
     fontWeight: shape.textBold ? 700 : 400,
     fontStyle: shape.textItalic ? "italic" : "normal",
-    textAlign: shape.textAlign ?? "left",
+    textAlign: textAlignOf(shape),
     justifyContent: shape.textTop ? "flex-start" : "center",
   };
 }
 
-/** Der Text in einer Form; im Bearbeiten ein Eingabefeld an derselben Stelle (Enter: neue Zeile, Esc oder Klicken daneben: fertig) */
-export function ShapeText({ shape, editing, onCommit }: { shape: Shape; editing?: boolean; onCommit?: (text: string) => void }) {
-  const box = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    if (!editing) return;
-    box.current?.focus();
-    box.current?.setSelectionRange(box.current.value.length, box.current.value.length);
-  }, [editing]);
+/** Der Text in einer Form; im Bearbeiten ein kleiner Editor an derselben Stelle (Esc oder Klicken daneben: fertig) */
+export function ShapeText({ shape, editing, onChange, onExit }: { shape: Shape; editing?: boolean; onChange?: (doc: JSONContent) => void; onExit?: () => void }) {
   if (isLine(shape.kind) || (!shape.text && !editing)) return null;
-  const style = textStyle(shape);
+  // "Automatisch" heißt in einer Form: weiß auf dunkler, schwarz auf heller Füllung
+  const auto = `#${textColorOf({ fill: shape.fill })}`;
+  const style = { ...textStyle(shape), "--auto-ink": auto } as CSSProperties;
   if (editing) {
     return (
-      <div className="shape-text editing" style={style}>
-        <textarea
-          ref={box}
-          className="shape-text-input"
-          defaultValue={shape.text ?? ""}
-          aria-label="Text in der Form"
-          style={{ fontSize: style.fontSize, color: style.color, fontWeight: style.fontWeight, fontStyle: style.fontStyle, textAlign: style.textAlign }}
-          onBlur={(e) => onCommit?.(e.currentTarget.value)}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === "Escape") e.currentTarget.blur();
-          }}
-          // Mausklicks und Tasten gehören dem Eingabefeld, nicht dem Dokument darunter
-          onPointerDown={(e) => e.stopPropagation()}
-        />
+      <div
+        className="shape-text editing"
+        style={style}
+        // Ein Klick neben die Zeilen, aber in der Form, beendet das Bearbeiten nicht
+        onMouseDown={(e) => {
+          e.stopPropagation();
+          if (e.target !== e.currentTarget) return;
+          e.preventDefault();
+          e.currentTarget.querySelector<HTMLElement>(".shape-text-input")?.focus();
+        }}
+        // Mausklicks gehören dem Text, nicht dem Dokument darunter
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        <ShapeTextEditor shape={shape} onChange={(doc) => onChange?.(doc)} onExit={() => onExit?.()} />
       </div>
     );
   }
   return (
     <div className="shape-text" style={style}>
-      <span>{shape.text}</span>
+      <span>
+        {shape.textRuns
+          ? runsOf(shape).map((run, i) => (
+              <span key={i} style={{ fontSize: `${run.size}pt`, color: run.color === "auto" ? auto : `#${run.color}`, fontWeight: run.bold ? 700 : 400, fontStyle: run.italic ? "italic" : "normal" }}>
+                {run.text}
+              </span>
+            ))
+          : shape.text}
+      </span>
     </div>
   );
 }

@@ -61,8 +61,8 @@ export function LayoutTab({ setup, onSetup }: LayoutTabProps) {
         </RibbonRow>
       </RibbonGroup>
 
-      <RibbonGroup label="Seitenränder">
-        <RibbonRow>
+      <RibbonGroup label="Seitenränder in cm">
+        <div className="rb-row">
           <span className="rb-field-label rb-narrow">Ränder</span>
           <Select
             size="sm"
@@ -78,20 +78,19 @@ export function LayoutTab({ setup, onSetup }: LayoutTabProps) {
               if (preset) onSetup({ ...setup, ...pageSetupFromPreset(preset, setup) });
             }}
           />
-        </RibbonRow>
-      </RibbonGroup>
-
-      <RibbonGroup label="Eigene Ränder in cm">
-        {SIDES.map((row) => (
-          <RibbonRow key={row[0].key}>
-            {row.map((side) => (
-              <label key={side.key} className="rb-margin">
-                <span>{side.label}</span>
-                <NumberField label={`Rand ${side.label.toLowerCase()} in Zentimetern`} value={cm(setup[side.key])} onCommit={(text) => setMargin(side.key, text)} />
-              </label>
+          <div className="rb-sides">
+            {SIDES.map((row) => (
+              <RibbonRow key={row[0].key}>
+                {row.map((side) => (
+                  <label key={side.key} className="rb-margin">
+                    <span>{side.label}</span>
+                    <NumberField label={`Rand ${side.label.toLowerCase()} in Zentimetern`} value={cm(setup[side.key])} onCommit={(text) => setMargin(side.key, text)} />
+                  </label>
+                ))}
+              </RibbonRow>
             ))}
-          </RibbonRow>
-        ))}
+          </div>
+        </div>
       </RibbonGroup>
     </>
   );

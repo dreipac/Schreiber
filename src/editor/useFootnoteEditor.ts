@@ -91,7 +91,13 @@ export function useFootnoteEditor({ main, editing, onExit }: Options): Editor | 
       ...CARET_SCROLL,
       // Eine Funktion: Endnoten haben ihre eigene Vorlage
       attributes: () => ({ class: current()?.node.attrs.end ? "doc fn-text fn-end" : "doc fn-text", lang: "de-CH", spellcheck: "true" }),
+      // Enter ist "fertig"; einen neuen Absatz (in Word: Enter) macht Umschalt+Enter
       handleKeyDown: (_view, event) => {
+        if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing) {
+          if (event.shiftKey) editor?.commands.splitBlock();
+          else live.current.onExit();
+          return true;
+        }
         if (event.key !== "Escape") return false;
         live.current.onExit();
         return true;

@@ -1,11 +1,11 @@
 import { useEditorState, type Editor } from "@tiptap/react";
-import { AlignCenter, AlignLeft, AlignRight, Bold, BringToFront, ChevronDown, Copy, Image as ImageIcon, Italic, PaintBucket, PenLine, SendToBack, Trash2, Type } from "lucide-react";
-import { duplicateShape, inlineImage, removeShape, selectedShape, updateShape } from "../../editor/extensions/Shapes";
+import { AlignVerticalJustifyCenter, AlignVerticalJustifyStart, BringToFront, ChevronDown, Image as ImageIcon, PaintBucket, PenLine, SendToBack, Trash2 } from "lucide-react";
+import { inlineImage, removeShape, selectedShape, updateShape } from "../../editor/extensions/Shapes";
 import { twipsToPx, type PageSetup } from "../../editor/page";
-import { DEFAULT_TEXT_SIZE, isLine, isPicture, type Shape } from "../../editor/shapes";
+import { isLine, isPicture, type Shape } from "../../editor/shapes";
 import { ColorPalette } from "./ColorPalette";
-import { NumberField } from "./NumberField";
-import { RibbonGroup, RibbonRow, RibbonTextButton, useDropdown } from "./RibbonParts";
+import { RibbonBigButton, RibbonGroup, RibbonRow, RibbonStack, RibbonTextButton, useDropdown } from "./RibbonParts";
+import { UnitBox } from "./UnitBox";
 import { useNativeColor } from "./useNativeColor";
 
 const PX_PER_CM = 96 / 2.54;
@@ -88,15 +88,9 @@ export function ShapeTab({ editor, setup }: { editor: Editor | null; setup: Page
     updateShape(editor.view, selected, patch);
     editor.view.focus();
   };
-  const size = (key: "width" | "height", text: string) => {
-    const v = parseFloat(text.replace(",", "."));
-    // Eine Linie darf in einer Richtung 0 sein (waagrecht oder senkrecht)
-    if (Number.isFinite(v) && (v > 0 || (v === 0 && isLine(shape.kind)))) change({ [key]: Math.min(v * PX_PER_CM, 2000) });
-  };
-
   return (
     <>
-      <RibbonGroup label="Formarten">
+      <RibbonGroup label={picture ? "Rahmen" : isLine(shape.kind) ? "Linie" : "Füllung und Kontur"}>
         {!isLine(shape.kind) && !picture && (
           <RibbonRow>
             <ShapeColorButton label="Füllung" icon={PaintBucket} current={shape.fill} none="Keine Füllung" onPick={(fill) => change({ fill })} />
@@ -107,61 +101,46 @@ export function ShapeTab({ editor, setup }: { editor: Editor | null; setup: Page
         </RibbonRow>
       </RibbonGroup>
 
+      {/* Schrift und Ausrichtung des Textes stehen unter "Start"; die Lage in der Form gibt es dort nicht */}
       {!isLine(shape.kind) && !picture && (
-        <RibbonGroup label="Text">
-          <RibbonRow>
-            <span className="rb-field-label">Größe</span>
-            <NumberField
-              label="Schriftgröße in Punkt"
-              value={comma(shape.textSize ?? DEFAULT_TEXT_SIZE)}
-              onCommit={(t) => {
-                const v = parseFloat(t.replace(",", "."));
-                if (Number.isFinite(v) && v >= 1 && v <= 400) change({ textSize: v });
-              }}
-            />
-            <span className="rb-static">pt</span>
-            <RibbonTextButton icon={Bold} label="Fett" active={!!shape.textBold} onClick={() => change({ textBold: !shape.textBold })} />
-            <RibbonTextButton icon={Italic} label="Kursiv" active={!!shape.textItalic} onClick={() => change({ textItalic: !shape.textItalic })} />
-          </RibbonRow>
-          <RibbonRow>
-            <RibbonTextButton icon={AlignLeft} label="Links" active={!shape.textAlign || shape.textAlign === "left"} onClick={() => change({ textAlign: undefined })} />
-            <RibbonTextButton icon={AlignCenter} label="Mitte" active={shape.textAlign === "center"} onClick={() => change({ textAlign: "center" })} />
-            <RibbonTextButton icon={AlignRight} label="Rechts" active={shape.textAlign === "right"} onClick={() => change({ textAlign: "right" })} />
-          </RibbonRow>
-          <RibbonRow>
-            <ShapeColorButton label="Textfarbe" icon={Type} current={shape.textColor ?? null} none="Automatisch" onPick={(textColor) => change({ textColor: textColor ?? undefined })} />
-            <RibbonTextButton icon={Type} label={shape.textTop ? "Oben" : "Mitte"} active={!!shape.textTop} onClick={() => change({ textTop: shape.textTop ? undefined : true })} />
-          </RibbonRow>
+        <RibbonGroup label="Text in der Form">
+          <RibbonStack>
+            <RibbonTextButton icon={AlignVerticalJustifyStart} label="Oben" title="Text oben in der Form" active={!!shape.textTop} onClick={() => change({ textTop: true })} />
+            <RibbonTextButton icon={AlignVerticalJustifyCenter} label="Mitte" title="Text in der Mitte der Form" active={!shape.textTop} onClick={() => change({ textTop: undefined })} />
+          </RibbonStack>
         </RibbonGroup>
       )}
 
       <RibbonGroup label="Größe">
-        <RibbonRow>
-          <span className="rb-field-label">Breite</span>
-          <NumberField label="Breite in Zentimetern" value={comma(shape.width / PX_PER_CM)} onCommit={(t) => size("width", t)} />
-          <span className="rb-static">cm</span>
-        </RibbonRow>
-        <RibbonRow>
-          <span className="rb-field-label">Höhe</span>
-          <NumberField label="Höhe in Zentimetern" value={comma(shape.height / PX_PER_CM)} onCommit={(t) => size("height", t)} />
-          <span className="rb-static">cm</span>
-        </RibbonRow>
+        {(["width", "height"] as const).map((key) => (
+          <RibbonRow key={key}>
+            <UnitBox
+              label={key === "width" ? "Breite" : "Höhe"}
+              ariaLabel={`${key === "width" ? "Breite" : "Höhe"} in Zentimetern`}
+              unit="cm"
+              step={0.1}
+              // Eine Linie darf in einer Richtung 0 sein (waagrecht oder senkrecht)
+              min={isLine(shape.kind) ? 0 : 0.1}
+              max={52}
+              value={Math.round((shape[key] / PX_PER_CM) * 100) / 100}
+              onCommit={(v) => change({ [key]: v * PX_PER_CM })}
+            />
+          </RibbonRow>
+        ))}
       </RibbonGroup>
 
       <RibbonGroup label="Anordnen">
-        <RibbonRow>
-          <RibbonTextButton icon={BringToFront} label="Vor den Text" active={!shape.behind} onClick={() => change({ behind: false })} />
-          <RibbonTextButton icon={Copy} label="Duplizieren" onClick={() => duplicateShape(editor.view, selected)} />
-        </RibbonRow>
-        <RibbonRow>
-          <RibbonTextButton icon={SendToBack} label="Hinter den Text" active={shape.behind} onClick={() => change({ behind: true })} />
-          <RibbonTextButton icon={Trash2} label="Löschen" onClick={() => removeShape(editor.view, selected)} />
-        </RibbonRow>
-        {picture && (
-          <RibbonRow>
-            <RibbonTextButton icon={ImageIcon} label="Im Text" onClick={() => inlineImage(editor.view, selected, { left: twipsToPx(setup.marginLeft), width: twipsToPx(setup.width - setup.marginLeft - setup.marginRight) })} />
-          </RibbonRow>
-        )}
+        <div className="rb-row">
+          <RibbonStack>
+            <RibbonTextButton icon={BringToFront} label="Vor den Text" active={!shape.behind} onClick={() => change({ behind: false })} />
+            <RibbonTextButton icon={SendToBack} label="Hinter den Text" active={shape.behind} onClick={() => change({ behind: true })} />
+          </RibbonStack>
+          {picture && <RibbonBigButton icon={ImageIcon} label="Im Text" onClick={() => inlineImage(editor.view, selected, { left: twipsToPx(setup.marginLeft), width: twipsToPx(setup.width - setup.marginLeft - setup.marginRight) })} />}
+        </div>
+      </RibbonGroup>
+
+      <RibbonGroup label="Löschen" unnamed>
+        <RibbonBigButton icon={Trash2} label="Löschen" onClick={() => removeShape(editor.view, selected)} />
       </RibbonGroup>
     </>
   );

@@ -8,6 +8,7 @@ import { PageRuler } from "./PageRuler";
 import { ShapeLayer } from "./ShapeLayer";
 import { TableHandle } from "./TableHandle";
 import type { HeaderFooter, HeaderFooterPart, Zone } from "./headerFooter";
+import { TableLines } from "./TableLines";
 import { PAGE_GAP_PX, layoutScale, pageCssVars, stackHeight, twipsToPx, type PageSetup } from "./page";
 import { styleCssVars, type DocStyles } from "./styles";
 
@@ -32,6 +33,8 @@ interface EditorSurfaceProps {
   editingNote: string | null;
   onEditNote: (fid: string) => void;
   onExitNote: () => void;
+  onDoneNote: () => void;
+  onDeleteNote: (fid: string) => void;
   /** Zoom der Ansicht (1 = 100 %) */
   zoom: number;
   /** Das Lineal über dem Text (Reiter "Ansicht") */
@@ -47,7 +50,7 @@ interface EditorSurfaceProps {
  *  3. die Umbruchzonen (vorn): unterer Rand, Lücke und oberer Rand zwischen zwei Seiten. Sie decken ab, was der Text
  *     dort an Auswahl oder Schreibmarke zeichnet, und lassen Klicks zum Text durch.
  */
-export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, styles, editing, onEditPart, onEditZone, onExitEdit, onHeights, noteEditor, editingNote, onEditNote, onExitNote, zoom, showRuler, onError }: EditorSurfaceProps) {
+export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, styles, editing, onEditPart, onEditZone, onExitEdit, onHeights, noteEditor, editingNote, onEditNote, onExitNote, onDoneNote, onDeleteNote, zoom, showRuler, onError }: EditorSurfaceProps) {
   const pageH = twipsToPx(setup.height);
   const stride = pageH + PAGE_GAP_PX;
   const indices = Array.from({ length: pages }, (_, i) => i);
@@ -92,7 +95,7 @@ export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, st
    */
   const onMouseDownCapture = (e: React.MouseEvent) => {
     // Ein Klick neben die geöffnete Fußnote beendet das Schreiben daran (ein Klick auf eine andere öffnet diese)
-    if (editingNote && !(e.target as HTMLElement).closest(".fn-open")) onExitNote();
+    if (editingNote && !(e.target as HTMLElement).closest(".note-pop")) onExitNote();
     if (!editing || e.detail > 1) return;
     if ((e.target as HTMLElement).closest(".hf-part.open")) return;
     const at = marginAt(e);
@@ -106,7 +109,7 @@ export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, st
       <TableHandle editor={editor} />
       <div className="zoom-box" style={{ width: twipsToPx(setup.width) * zoom, height: stackHeight(setup, pages) * zoom }}>
       <div className="zoom-scale" style={{ width: twipsToPx(setup.width), transform: zoom === 1 ? undefined : `scale(${zoom})` }}>
-      <div ref={wrap} className={`pages-wrap${editing ? " hf-editing" : ""}`} style={{ ...pageCssVars(setup, pages), ...styleCssVars(styles) }} onDoubleClick={onDoubleClick} onMouseDownCapture={onMouseDownCapture}>
+      <div ref={wrap} className={`pages-wrap sharp-lines${editing ? " hf-editing" : ""}`} style={{ ...pageCssVars(setup, pages), ...styleCssVars(styles) }} onDoubleClick={onDoubleClick} onMouseDownCapture={onMouseDownCapture}>
         <div className="pages-bg">
           {indices.map((i) => (
             <div key={i} className="page-bg" style={{ top: i * stride }} />
@@ -114,6 +117,8 @@ export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, st
         </div>
 
         <EditorContent editor={editor} />
+
+        <TableLines wrap={wrap} zoom={zoom} />
 
         <div className="pages-fg">
           {indices.slice(0, -1).map((i) => (
@@ -123,9 +128,12 @@ export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, st
               <div className="zone-start" />
             </div>
           ))}
+          {indices.map((i) => (
+            <div key={`frame-${i}`} className="page-frame" style={{ top: i * stride }} />
+          ))}
         </div>
 
-        <FootnoteLayer editor={editor} noteEditor={noteEditor} setup={setup} editing={editingNote} onEdit={onEditNote} onExit={onExitNote} />
+        <FootnoteLayer editor={editor} noteEditor={noteEditor} setup={setup} editing={editingNote} styles={styles} onEdit={onEditNote} onExit={onExitNote} onDone={onDoneNote} onDelete={onDeleteNote} />
 
         <ShapeLayer editor={editor} wrap={wrap} onCaption={setCaptionTarget} />
         <ImageMenu editor={editor} wrap={wrap} maxWidth={twipsToPx(setup.width - setup.marginLeft - setup.marginRight)} onError={onError} onCaption={setCaptionTarget} />

@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, Pencil, RotateCcw } from "lucide-react";
+import { ChevronDown, Pencil } from "lucide-react";
 import type { Editor } from "@tiptap/react";
 import { DOC_FONTS, findFont, fontCss } from "../../editor/fonts";
 import { resetParaFormat } from "../../editor/extensions/ParagraphFormat";
 import { sampleLabel } from "../../editor/numbering";
 import { DEFAULT_STYLES, STYLE_ALIGN, STYLE_LABELS, isNamedStyle, sameStyle, withStyle, type DocStyles, type StyleDef, type StyleId } from "../../editor/styles";
 import { StyleDialog } from "./StyleDialog";
+import { StyleContextMenu } from "./StyleContextMenu";
+import { applyNoteStyles, type NoteNumberingSetting } from "../notes/NoteStyleParts";
 import type { ParagraphStyle } from "./useRibbonState";
 
 const SHORTCUTS: Partial<Record<StyleId, string>> = { paragraph: "Strg+Alt+0", h1: "Strg+Alt+1", h2: "Strg+Alt+2", h3: "Strg+Alt+3" };
@@ -32,11 +34,16 @@ function apply(editor: Editor, style: ParagraphStyle) {
 }
 
 /** Größe des Namens in der Galerie (px) bei der Schriftgröße von Word; eine geänderte Größe wirkt im Verhältnis dazu */
-const SAMPLE_PX: Record<StyleId, number> = { paragraph: 15, noSpacing: 15, h1: 21, h2: 18, h3: 16, title: 24, subtitle: 15, quote: 15, intenseQuote: 15, caption: 13, footnote: 13, endnote: 13 };
+const SAMPLE_PX: Record<StyleId, number> = { paragraph: 15, noSpacing: 15, h1: 21, h2: 18, h3: 16, title: 24, subtitle: 15, quote: 15, intenseQuote: 15, caption: 13, footnote: 15, endnote: 15 };
 
-/** Der Name folgt der Vorlage: Schrift, Größe und Auszeichnung. Die Farbe nicht: sie gilt für weißes Papier und wäre hier schlecht lesbar. */
-function sampleStyle(id: StyleId, s: StyleDef): CSSProperties {
+/**
+ * Der Name folgt der Vorlage: Schrift, Größe, Auszeichnung und Farbe. Die Farbe steht in --sample-color; im dunklen Schema
+ * hellt Ribbon.css sie auf, weil sie für weißes Papier gedacht ist. Schwarz gilt wie "automatisch" als Schriftfarbe der Leiste.
+ */
+export function sampleStyle(id: StyleId, s: StyleDef): CSSProperties {
+  const color = s.color && s.color !== "000000" ? { "--sample-color": `#${s.color}` } : null;
   return {
+    ...(color as CSSProperties | null),
     fontFamily: fontCss(findFont(s.fontFamily) ?? DOC_FONTS[0]),
     fontSize: Math.min(24, Math.max(12, (SAMPLE_PX[id] * s.fontSize) / DEFAULT_STYLES[id].fontSize)),
     fontWeight: s.bold ? 700 : 400,
@@ -50,18 +57,19 @@ interface GalleryProps {
   current: ParagraphStyle | null;
   styles: DocStyles;
   onStyles: (styles: DocStyles) => void;
+  /** Für "Ändern" an Fußnoten- und Endnotentext: derselbe Dialog wie im Reiter "Referenzen" */
+  numbering: NoteNumberingSetting;
 }
 
 /**
  * Die Formatvorlagen nebeneinander, wie die Galerie in Word; jede zeigt ihren Namen so, wie sie formatiert. Der Stift ändert
  * die Vorlage an der Schreibmarke, ein Rechtsklick auf eine Vorlage öffnet ein Menü zum Ändern und Zurücksetzen.
  */
-export function StyleGallery({ editor, current, styles, onStyles }: GalleryProps) {
+export function StyleGallery({ editor, current, styles, onStyles, numbering }: GalleryProps) {
   const [menu, setMenu] = useState<{ id: StyleId; x: number; y: number } | null>(null);
   const [editing, setEditing] = useState<StyleId | null>(null);
   /** Das Auswahlfeld mit allen Vorlagen (Pfeil rechts in der Leiste), mit seiner rechten oberen Ecke */
   const [all, setAll] = useState<{ x: number; y: number } | null>(null);
-  const panel = useRef<HTMLDivElement>(null);
   const allPanel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -81,25 +89,6 @@ export function StyleGallery({ editor, current, styles, onStyles }: GalleryProps
       window.removeEventListener("resize", close);
     };
   }, [all]);
-
-  useEffect(() => {
-    if (!menu) return;
-    const close = () => setMenu(null);
-    const onDown = (e: MouseEvent) => {
-      if (!panel.current?.contains(e.target as Node)) close();
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
-    window.addEventListener("mousedown", onDown, true);
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("resize", close);
-    window.addEventListener("blur", close);
-    return () => {
-      window.removeEventListener("mousedown", onDown, true);
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("resize", close);
-      window.removeEventListener("blur", close);
-    };
-  }, [menu]);
 
   const change = (id: StyleId, value: StyleDef) => {
     onStyles(withStyle(styles, id, value));
@@ -134,7 +123,7 @@ export function StyleGallery({ editor, current, styles, onStyles }: GalleryProps
         setMenu({ id, x: e.clientX, y: e.clientY });
       }}
     >
-      <span style={sampleStyle(id, styles[id])}>
+      <span className="rb-style-sample" style={sampleStyle(id, styles[id])}>
         {sampleLabel(id, styles) !== null && <span className="rb-style-num">{sampleLabel(id, styles)} </span>}
         {STYLE_LABELS[id]}
       </span>
@@ -187,46 +176,33 @@ export function StyleGallery({ editor, current, styles, onStyles }: GalleryProps
           document.body,
         )}
 
-      {menu &&
-        createPortal(
-          <div
-            ref={panel}
-            className="rb-pop rb-ctx"
-            role="menu"
-            style={{ left: Math.min(menu.x, window.innerWidth - 232), top: Math.min(menu.y, window.innerHeight - 100) }}
-            onMouseDown={(e) => e.preventDefault()}
-            onContextMenu={(e) => e.preventDefault()}
-          >
-            <div className="rb-menu">
-              <button
-                type="button"
-                role="menuitem"
-                className="rb-menu-item"
-                onClick={() => {
-                  setEditing(menu.id);
-                  setMenu(null);
-                }}
-              >
-                <Pencil size={14} /> <span>Ändern …</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="rb-menu-item"
-                disabled={sameStyle(styles[menu.id], DEFAULT_STYLES[menu.id])}
-                onClick={() => {
-                  change(menu.id, DEFAULT_STYLES[menu.id]);
-                  setMenu(null);
-                }}
-              >
-                <RotateCcw size={14} /> <span>Auf Word-Standard zurücksetzen</span>
-              </button>
-            </div>
-          </div>,
-          document.body,
-        )}
+      {menu && (
+        <StyleContextMenu
+          x={menu.x}
+          y={menu.y}
+          canReset={!sameStyle(styles[menu.id], DEFAULT_STYLES[menu.id])}
+          onEdit={() => setEditing(menu.id)}
+          onReset={() => change(menu.id, DEFAULT_STYLES[menu.id])}
+          onClose={() => setMenu(null)}
+        />
+      )}
 
-      {editing && <StyleDialog id={editing} styles={styles} onApply={(v) => change(editing, v)} onCancel={cancel} />}
+      {editing && (
+        <StyleDialog
+          id={editing}
+          styles={styles}
+          onApply={(v) => change(editing, v)}
+          onCancel={cancel}
+          notes={{
+            value: numbering.value,
+            onApply: (next, counting) => {
+              applyNoteStyles(styles, next, onStyles);
+              numbering.onChange(counting);
+              cancel();
+            },
+          }}
+        />
+      )}
     </div>
   );
 }

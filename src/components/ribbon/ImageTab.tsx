@@ -5,7 +5,7 @@ import { croppingPos } from "../../editor/extensions/Images";
 import { floatImage } from "../../editor/extensions/Shapes";
 import { twipsToPx, type PageSetup } from "../../editor/page";
 import { NumberField } from "./NumberField";
-import { RibbonGroup, RibbonRow, RibbonTextButton } from "./RibbonParts";
+import { RibbonBigButton, RibbonGroup, RibbonRow, RibbonStack, RibbonTextButton } from "./RibbonParts";
 
 const PX_PER_CM = 96 / 2.54;
 
@@ -42,59 +42,58 @@ export function ImageTab({ editor, setup }: { editor: Editor | null; setup: Page
 
   return (
     <>
-      <RibbonGroup label="Größe">
-        <RibbonRow>
-          <span className="rb-field-label">Breite</span>
-          <NumberField
-            label="Breite in Zentimetern"
-            value={cm(info.width)}
-            onCommit={(t) => {
-              const v = parseFloat(t.replace(",", "."));
-              if (Number.isFinite(v) && v > 0) setWidthPx(v * PX_PER_CM);
-            }}
-          />
-          <span className="rb-static">cm</span>
-        </RibbonRow>
-        <RibbonRow>
-          <span className="rb-field-label">Höhe</span>
-          <span className="rb-static rb-readout">{cm(info.height)} cm</span>
-        </RibbonRow>
-      </RibbonGroup>
-
       <RibbonGroup label="Zuschneiden">
-        <RibbonRow>
+        <div className="rb-row">
           {/* data-crop-keep: der Klick hier soll nicht als "daneben geklickt" gelten */}
           <span data-crop-keep="">
-            <RibbonTextButton icon={Crop} label="Zuschneiden" active={info.cropping} onClick={() => (info.cropping ? editor.chain().focus().endCrop(true).run() : editor.chain().focus().startCrop().run())} />
+            <RibbonBigButton icon={Crop} label="Zuschneiden" active={info.cropping} onClick={() => (info.cropping ? editor.chain().focus().endCrop(true).run() : editor.chain().focus().startCrop().run())} />
           </span>
-        </RibbonRow>
-        <RibbonRow>
-          <RibbonTextButton icon={Scan} label="Zurücksetzen" disabled={!info.cropped || info.cropping} onClick={() => editor.chain().focus().resetCrop().run()} />
-        </RibbonRow>
+          <RibbonStack>
+            <RibbonTextButton icon={Scan} label="Zurücksetzen" disabled={!info.cropped || info.cropping} onClick={() => editor.chain().focus().resetCrop().run()} />
+          </RibbonStack>
+        </div>
       </RibbonGroup>
 
-      <RibbonGroup label="Anpassen">
-        <RibbonRow>
-          <RibbonTextButton icon={RotateCcw} label="Originalgröße" disabled={!info.naturalWidth} onClick={() => info.naturalWidth && setWidthPx(info.naturalWidth * info.shown)} />
-        </RibbonRow>
-        <RibbonRow>
-          <RibbonTextButton icon={Maximize2} label="Auf Textbreite" onClick={() => setWidthPx(contentWidth)} />
-        </RibbonRow>
+      <RibbonGroup label="Größe">
+        <div className="rb-row">
+          <RibbonStack>
+            <label className="unit-box">
+              <span className="unit-label">Breite</span>
+              <NumberField
+                className="unit-input"
+                label="Breite in Zentimetern"
+                value={cm(info.width)}
+                onCommit={(t) => {
+                  const v = parseFloat(t.replace(",", "."));
+                  if (Number.isFinite(v) && v > 0) setWidthPx(v * PX_PER_CM);
+                }}
+              />
+              <span className="unit-suffix">cm</span>
+            </label>
+            <div className="unit-box readout" title="Die Höhe folgt der Breite">
+              <span className="unit-label">Höhe</span>
+              <span className="unit-input rb-readout">{cm(info.height)}</span>
+              <span className="unit-suffix">cm</span>
+            </div>
+          </RibbonStack>
+          <RibbonStack>
+            <RibbonTextButton icon={RotateCcw} label="Originalgröße" disabled={!info.naturalWidth} onClick={() => info.naturalWidth && setWidthPx(info.naturalWidth * info.shown)} />
+            <RibbonTextButton icon={Maximize2} label="Auf Textbreite" onClick={() => setWidthPx(contentWidth)} />
+          </RibbonStack>
+        </div>
       </RibbonGroup>
 
       <RibbonGroup label="Anordnen">
-        <RibbonRow>
-          <RibbonTextButton
-            icon={Move}
-            label="Frei verschiebbar"
-            disabled={!info.top || info.cropping}
-            onClick={() => floatImage(editor.view, { left: twipsToPx(setup.marginLeft), width: contentWidth })}
-          />
-        </RibbonRow>
+        <RibbonBigButton
+          icon={Move}
+          label="Frei verschieben"
+          title="Frei verschiebbar machen"
+          disabled={!info.top || info.cropping}
+          onClick={() => floatImage(editor.view, { left: twipsToPx(setup.marginLeft), width: contentWidth })}
+        />
       </RibbonGroup>
 
       <RibbonGroup label="Alternativtext">
-        <span className="rb-field-label">Alternativtext</span>
         <RibbonRow>
           <input
             className="rb-input rb-alt"

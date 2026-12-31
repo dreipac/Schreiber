@@ -10,9 +10,9 @@ import { layoutScale, twipsToPx, PAGE_GAP_PX, type PageSetup } from "../editor/p
 import "./print.css";
 
 /** Was von der Oberfläche nicht aufs Papier gehört */
-const UI_ONLY = "input[type=file], .pages-shapes-ui, .img-handle, .img-crop, .column-resize-handle, .rb-pop, .hf-ph, .fn-measure";
+const UI_ONLY = "input[type=file], .pages-shapes-ui, .img-handle, .img-crop, .column-resize-handle, .rb-pop, .hf-ph, .fn-measure, .table-lines, .page-caret, .page-selection";
 /** Zustände der Bearbeitung, die man sonst sähe */
-const STATES = ["selected", "selectedCell", "ProseMirror-selectednode", "ProseMirror-selectedcell", "cropping", "open", "active", "hf-editing", "search-hit", "search-current"];
+const STATES = ["selected", "selectedCell", "ProseMirror-selectednode", "ProseMirror-selectedcell", "cropping", "open", "active", "hf-editing", "search-hit", "search-current", "sharp-lines"];
 /** Was die Blätter vom Platz der Seitenfläche in der Oberfläche erben, damit die Zeilen gleich umbrechen */
 const INHERITED = ["font-family", "font-size", "font-weight", "line-height", "letter-spacing", "word-spacing", "color", "text-rendering", "font-kerning", "font-variant-ligatures"];
 

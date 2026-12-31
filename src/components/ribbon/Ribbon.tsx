@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { twipsToPx, type PageSetup } from "../../editor/page";
 import type { DocStyles } from "../../editor/styles";
+import { DEFAULT_NOTES, sameNotes } from "../../editor/notes";
+import type { NoteNumberingSetting } from "../notes/NoteStyleParts";
 import { HeaderFooterTab, type HeaderFooterActions } from "./HeaderFooterTab";
 import { ImageTab } from "./ImageTab";
 import { InsertTab } from "./InsertTab";
@@ -12,7 +14,9 @@ import { StartTab } from "./StartTab";
 import { TableTab } from "./TableTab";
 import { TocTab } from "./TocTab";
 import { ViewTab, type ViewActions } from "./ViewTab";
-import { selectedShape } from "../../editor/extensions/Shapes";
+import { selectedShape, updateShape } from "../../editor/extensions/Shapes";
+import { formatAllText, isLine, isPicture } from "../../editor/shapes";
+import { useShapeTextEditor } from "../../editor/shapeTextEditor";
 import { currentTocName, isTocSelected } from "../../editor/extensions/TableOfContents";
 import "./Ribbon.css";
 
@@ -37,6 +41,8 @@ interface RibbonProps {
   onSetup: (setup: PageSetup) => void;
   /** "Datei" öffnet die Datei-Ansicht, die sich über das Menüband legt */
   onOpenFile: () => void;
+  /** Speichert das Dokument, wie Strg+S */
+  onSave: () => void;
   /** Meldet einen Fehler (z. B. ein Bild, das sich nicht einfügen lässt) */
   onError: (message: string) => void;
   /** Kopf- und Fußzeile: Bearbeiten und Seitenzahlen */
@@ -56,8 +62,12 @@ interface RibbonProps {
   view: ViewActions;
 }
 
+/** So lange blendet der alte Reiter aus, in ms (dieselbe Zeit wie in Ribbon.css) */
+const FADE_OUT = 70;
+
 /** Das Menüband: Reiter oben, darunter die Gruppen des gewählten Reiters */
-export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFooter, hfEditor, noteEditor, noteStyle, styles, onStyles, onLink, view }: RibbonProps) {
+
+export function Ribbon({ editor, setup, onSetup, onOpenFile, onSave, onError, headerFooter, hfEditor, noteEditor, noteStyle, styles, onStyles, onLink, view }: RibbonProps) {
   const [tab, setTab] = useState<TabId>("start");
   // Der Reiter "Tabelle" gehört zur Tabelle und ist nur da, solange die Schreibmarke in einer steht
   const inTable = useEditorState({ editor, selector: ({ editor }) => editor?.isActive("table") ?? false }) ?? false;
@@ -66,6 +76,9 @@ export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFoot
   // Der Reiter trägt den Namen des markierten Verzeichnisses: "Inhaltsverzeichnis" oder "Abbildungsverzeichnis"
   const tocName = useEditorState({ editor, selector: ({ editor }) => (editor ? currentTocName(editor.state) : "Inhaltsverzeichnis") }) ?? "Inhaltsverzeichnis";
   const shapeSelected = useEditorState({ editor, selector: ({ editor }) => (editor ? selectedShape(editor.state) !== null : false) }) ?? false;
+  const marked = useEditorState({ editor, selector: ({ editor }) => (editor ? selectedShape(editor.state) : null) });
+  /** Der Editor des Formtextes, solange einer bearbeitet wird */
+  const shapeEditor = useShapeTextEditor();
   // Die Reiter "Tabelle", "Bild", "Form", "Inhaltsverzeichnis" und "Kopf- und Fußzeile" gehören zu ihrer Sache und kommen nur dazu, solange sie gebraucht
   // werden. Beim Bearbeiten von Kopf- oder Fußzeile ist der Text gesperrt: Tabelle und Bild gibt es dann nicht.
   const editingHf = headerFooter.editing !== null;
@@ -77,6 +90,17 @@ export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFoot
   const temporary = (id: TabId) => id === "table" || id === "image" || id === "toc" || id === "shape" || id === "headerfooter";
   // Der Text, an dem die Reiter arbeiten: beim Bearbeiten von Kopf- oder Fußzeile deren Editor (Einfügen und Referenzen gelten für den Text)
   const textEditor = away ? null : editor;
+  // Die Zählweise der Fuß- und Endnoten gehört zur Seiteneinrichtung
+  const noteNumbering: NoteNumberingSetting = {
+    value: setup.notes ?? DEFAULT_NOTES,
+    onChange: (notes) => {
+      // Wie bei Word ohne Angabe: dann steht nichts an der Seite
+      const { notes: _old, ...rest } = setup;
+      if (!sameNotes(notes, setup.notes)) onSetup(sameNotes(notes, DEFAULT_NOTES) ? rest : { ...rest, notes });
+    },
+  };
+  // Ist eine Form mit Text markiert, wirkt "Start" auf ihren Text
+  const shapeText = editor && marked && !away && !isLine(marked.shape.kind) && !isPicture(marked.shape) ? { shape: marked.shape, editing: shapeEditor, change: (patch: Parameters<typeof updateShape>[2]) => updateShape(editor.view, marked, formatAllText(marked.shape, patch)) } : null;
   // Wer Kopf- oder Fußzeile öffnet, landet im passenden Reiter
   useEffect(() => {
     if (editingHf) setTab("headerfooter");
@@ -106,6 +130,20 @@ export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFoot
       document.removeEventListener("click", onClick);
     };
   }, [editor]);
+
+  // Beim Wechsel des Reiters blendet das Alte kurz aus, dann das Neue ein. Ist der alte Reiter ganz weg (die Schreibmarke
+  // hat die Tabelle verlassen), gibt es nichts mehr auszublenden
+  const [painted, setPainted] = useState(shown);
+  const leaving = painted !== shown && tabs.some((t) => t.id === painted);
+  const content = leaving ? painted : shown;
+  useEffect(() => {
+    if (!leaving) {
+      setPainted(shown);
+      return;
+    }
+    const timer = setTimeout(() => setPainted(shown), FADE_OUT);
+    return () => clearTimeout(timer);
+  }, [shown, leaving]);
 
   // Der Balken unter dem aktiven Reiter: Lage und Breite des Reiter-Textes, mit Übergang beim Wechsel
   const tabsRef = useRef<HTMLDivElement>(null);
@@ -146,6 +184,8 @@ export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFoot
             role="tab"
             aria-selected={shown === t.id}
             className={`rb-tab${shown === t.id ? " active" : ""}${temporary(t.id) ? " temporary" : ""}`}
+            // Der Fokus bleibt, wo er ist (Schreibmarke, Text einer Form)
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => setTab(t.id)}
           >
             {t.label}
@@ -161,27 +201,29 @@ export function Ribbon({ editor, setup, onSetup, onOpenFile, onError, headerFoot
           if (e.currentTarget.contains(e.target as Node)) e.currentTarget.scrollLeft += e.deltaY;
         }}
       >
-        {shown === "start" ? (
-          <StartTab editor={editingHf ? hfEditor : (noteEditor ?? editor)} styles={styles} onStyles={onStyles} noteStyle={editingHf ? null : noteStyle} />
-        ) : shown === "insert" ? (
-          <InsertTab editor={textEditor} setup={setup} onError={onError} hf={headerFooter} onLink={onLink} />
-        ) : shown === "references" ? (
-          <ReferencesTab editor={textEditor} setup={setup} onSetup={onSetup} styles={styles} onStyles={onStyles} />
-        ) : shown === "view" ? (
-          <ViewTab view={view} />
-        ) : shown === "headerfooter" ? (
-          <HeaderFooterTab actions={headerFooter} hfEditor={hfEditor} contentWidth={twipsToPx(setup.width - setup.marginLeft - setup.marginRight)} onError={onError} />
-        ) : shown === "table" ? (
-          <TableTab editor={textEditor} />
-        ) : shown === "image" ? (
-          <ImageTab editor={textEditor} setup={setup} />
-        ) : shown === "toc" ? (
-          <TocTab editor={textEditor} />
-        ) : shown === "shape" ? (
-          <ShapeTab editor={textEditor} setup={setup} />
-        ) : (
-          <LayoutTab setup={setup} onSetup={onSetup} />
-        )}
+        <div key={content} className={`rb-content${leaving ? " leaving" : ""}`}>
+          {content === "start" ? (
+            <StartTab onSave={onSave} editor={editingHf ? hfEditor : (noteEditor ?? editor)} styles={styles} onStyles={onStyles} noteStyle={editingHf ? null : noteStyle} numbering={noteNumbering} shapeText={shapeText} />
+          ) : content === "insert" ? (
+            <InsertTab editor={textEditor} setup={setup} onError={onError} hf={headerFooter} onLink={onLink} />
+          ) : content === "references" ? (
+            <ReferencesTab editor={editingHf ? null : editor} writing={editingHf ? null : noteStyle} numbering={noteNumbering} styles={styles} onStyles={onStyles} />
+          ) : content === "view" ? (
+            <ViewTab view={view} />
+          ) : content === "headerfooter" ? (
+            <HeaderFooterTab actions={headerFooter} hfEditor={hfEditor} contentWidth={twipsToPx(setup.width - setup.marginLeft - setup.marginRight)} onError={onError} />
+          ) : content === "table" ? (
+            <TableTab editor={textEditor} />
+          ) : content === "image" ? (
+            <ImageTab editor={textEditor} setup={setup} />
+          ) : content === "toc" ? (
+            <TocTab editor={textEditor} />
+          ) : content === "shape" ? (
+            <ShapeTab editor={textEditor} setup={setup} />
+          ) : (
+            <LayoutTab setup={setup} onSetup={onSetup} />
+          )}
+        </div>
       </div>
     </div>
   );

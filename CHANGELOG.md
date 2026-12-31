@@ -1,5 +1,39 @@
 # Änderungen
 
+## 0.4.0 (31.12.2026)
+
+### Neu
+
+- Speichern-Knopf: groß ganz links im Reiter „Start“, mit neuem Symbol (Strg+S geht weiterhin überall).
+- Formatvorlagen: Die Galerie zeigt jede Vorlage in ihrer Farbe, auch im dunklen Farbschema.
+- Formatvorlagen: Ein Rechtsklick auf eine Vorlage bietet „Ändern …“ und „Auf Word-Standard zurücksetzen“.
+- Formen: Im Text einer Form lassen sich einzelne Wörter fett, kursiv, größer, kleiner oder farbig setzen (über den Reiter „Start“). Das bleibt beim Speichern und Öffnen von Word-Dateien erhalten.
+- Formen: Der Text in einer Form lässt sich mit der Maus markieren.
+- Fußnoten und Endnoten: Ein Klick auf die Nummer (statt Doppelklick) öffnet ein kleines Feld direkt daneben, mit „Fertig“ und „Löschen“. Enter oder Esc schließt es, Umschalt+Enter beginnt einen neuen Absatz. Der Text erscheint gleichzeitig unten auf der Seite.
+- Fußnoten und Endnoten: neue Galerie unter „Referenzen“ mit je einer Kachel, die Nummer und Schrift zeigt. „Ändern“ öffnet einen Dialog für beide (Zählweise, Startwert, Neubeginn je Seite, Schrift, Vorschau); Rechtsklick auf eine Kachel ändert oder setzt zurück.
+
+### Oberfläche
+
+- Alle Reiter des Menübands sind neu geordnet, mit benannten Gruppen: Einfügen (Seitenumbruch steht ganz links), Layout, Ansicht, Referenzen, Tabelle, Bild, Form, Kopf- und Fußzeile und Inhaltsverzeichnis.
+- Reiter „Start“: ohne Gruppennamen und Zwischenlinien, mit einer einzigen Trennlinie rechts vom Speichern-Knopf und mehr Luft nach oben und unten.
+- Beim Wechseln des Reiters blendet das Menüband weich über (nicht, wenn im System weniger Bewegung eingestellt ist).
+- Reiter „Form“: Breite und Höhe als beschriftete Felder, „Löschen“ als großer Knopf. „Duplizieren“ (weiterhin per Rechtsklick) und die Textformatierung (jetzt unter „Start“) sind dort entfallen.
+
+### Behoben
+
+- Tabellenlinien sind am Bildschirm scharf.
+- Geht eine Tabelle über zwei Seiten, ist sie auf der ersten Seite unten geschlossen, am Bildschirm und im Druck.
+- Seitenumbruch: Wird die leere Zeile nach einem Umbruch gelöscht, rutscht der Text nicht mehr zurück. Die Rücktaste am Seitenanfang und Entf am Ende der Zeile davor entfernen nur den Umbruch.
+- Seitenumbruch funktioniert jetzt auch in Listen, auch beim Löschen von Seiten in der Seitenübersicht.
+- Word-Dateien: Ein Listenpunkt mit Seitenumbruch erzeugt beim Öffnen keinen leeren Absatz mehr.
+- Die Schreibmarke ist an einem Seitenumbruch nicht mehr seitenhoch und bleibt nicht mehr stehen.
+- Eine Markierung in der letzten Zeile einer Seite ist nicht mehr zu hoch.
+- Helles Farbschema: kein grauer Strich mehr quer über die Seite, und der Seitenrand läuft durchgehend.
+- Formen: Der Text bleibt beim Schreiben an seinem Platz und springt nicht mehr nach oben; die gestrichelte Hilfslinie ist weg.
+- Formen: Ein Klick außerhalb beendet das Schreiben. Linksbündig lässt sich ausdrücklich wählen.
+- Formen: Eine verschobene Form springt nicht mehr kurz an die alte Stelle zurück.
+- Word-Dateien: Textfelder mit unterschiedlich formatierten Wörtern behalten die Formatierung.
+
 ## 0.3.1 (31.12.2026)
 
 - Update-Meldung: Gibt es eine neue Version, erscheint unten ein Hinweis mit „Jetzt aktualisieren“ (Windows-Setup und AppImage) oder „Download-Seite öffnen“ (Pakete). „Später“ blendet ihn aus.

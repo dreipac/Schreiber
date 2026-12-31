@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Bold, ChevronDown, Italic, Underline, X } from "lucide-react";
 import { STANDARD_COLORS, TEXT_COLORS, THEME_COLORS } from "../../editor/colors";
@@ -28,6 +28,8 @@ import { UnitBox } from "./UnitBox";
 import { ColorPalette } from "./ColorPalette";
 import { useDropdown } from "./RibbonParts";
 import { useNativeColor } from "./useNativeColor";
+import { NoteNumberFields, NotePreview, type NoteStyles } from "../notes/NoteStyleParts";
+import { DEFAULT_NOTES, formatNote, sameNotes, type NoteSettings } from "../../editor/notes";
 import "./StyleDialog.css";
 
 const FONT_OPTIONS = DOC_FONTS.map((f) => ({ value: f.name, label: f.name }));
@@ -81,18 +83,34 @@ interface StyleDialogProps {
   styles: DocStyles;
   onApply: (value: StyleDef) => void;
   onCancel: () => void;
+  /**
+   * Bei Fuß- und Endnoten: ihre Zählweise. Der Dialog bearbeitet dann beide Arten (oben umschaltbar), und statt `onApply`
+   * gilt dieses hier.
+   */
+  notes?: { value: NoteSettings; onApply: (styles: NoteStyles, numbering: NoteSettings) => void };
 }
 
 /**
  * Eine Formatvorlage ändern: links ein Blatt mit Lineal, auf dem der Absatz in echter Größe steht, rechts die Einstellungen
  * für Schrift, Absatz und Nummer. Die Einzüge lassen sich am Lineal ziehen. Erst "Vorlage ändern" übernimmt; das gilt
- * dann für alle Absätze dieser Vorlage, die nicht selbst anders formatiert sind.
+ * dann für alle Absätze dieser Vorlage, die nicht selbst anders formatiert sind. Fuß- und Endnoten zeigt das Blatt am
+ * Seiten- bzw. Dokumentende.
  */
-export function StyleDialog({ id, styles, onApply, onCancel }: StyleDialogProps) {
+export function StyleDialog({ id: initial, styles, onApply, onCancel, notes }: StyleDialogProps) {
+  const [id, setId] = useState(initial);
   const value = styles[id];
   const level = levelOfStyle(id);
-  const [draft, setDraft] = useState<StyleDef>(value);
-  const set = useCallback((patch: Partial<StyleDef>) => setDraft((d) => ({ ...d, ...patch })), []);
+  /** Der Entwurf je Vorlage: beim Umschalten zwischen Fuß- und Endnote bleibt beides erhalten */
+  const [drafts, setDrafts] = useState<Partial<DocStyles>>({});
+  const draft = drafts[id] ?? value;
+  const set = useCallback((patch: Partial<StyleDef>) => setDrafts((d) => ({ ...d, [id]: { ...(d[id] ?? styles[id]), ...patch } })), [id, styles]);
+
+  /** "foot" oder "end" bei den Vorlagen der Fuß- und Endnoten, sonst null */
+  const note = id === "footnote" ? "foot" : id === "endnote" ? "end" : null;
+  const [counting, setCounting] = useState(notes?.value ?? DEFAULT_NOTES);
+  const noteStyles: NoteStyles = { footnote: drafts.footnote ?? styles.footnote, endnote: drafts.endnote ?? styles.endnote };
+  const both = note !== null && notes !== undefined;
+  const unchanged = both ? sameStyle(noteStyles.footnote, styles.footnote) && sameStyle(noteStyles.endnote, styles.endnote) && sameNotes(counting, notes.value) : sameStyle(draft, value);
   const card = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const colors = useDropdown();
@@ -158,11 +176,41 @@ export function StyleDialog({ id, styles, onApply, onCancel }: StyleDialogProps)
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const sampleCss: CSSProperties = {
+    fontFamily: fontCss(font),
+    fontSize: `${Math.min(draft.fontSize, MAX_PREVIEW_SIZE)}pt`,
+    fontWeight: draft.bold ? 700 : 400,
+    fontStyle: draft.italic ? "italic" : "normal",
+    textDecoration: draft.underline ? "underline" : "none",
+    color: draft.color ? `#${draft.color}` : "#000000",
+    marginLeft: `${draft.indentLeft / 20}pt`,
+    marginRight: `${draft.indentRight / 20}pt`,
+    textIndent: `${draft.firstLine / 20}pt`,
+    paddingTop: `${Math.min(draft.spaceBefore, MAX_PREVIEW_SPACE) / 20}pt`,
+    paddingBottom: `${Math.min(draft.spaceAfter, MAX_PREVIEW_SPACE) / 20}pt`,
+    lineHeight: font.lineFactor * (draft.lineSpacing / 240),
+  };
+  const body = findFont(styles.paragraph.fontFamily) ?? DOC_FONTS[0];
+  const bodyCss: CSSProperties = { fontFamily: fontCss(body), fontSize: `${styles.paragraph.fontSize}pt`, lineHeight: body.lineFactor };
+
   return createPortal(
     <div className="confirm-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
       <div className="confirm-card sd-card" role="dialog" aria-modal="true" aria-labelledby="sd-title" ref={card} tabIndex={-1}>
         <header className="sd-head">
-          <h2 id="sd-title">{STYLE_LABELS[id]} ändern</h2>
+          <h2 id="sd-title">{both ? "Fuß- und Endnoten" : STYLE_LABELS[id]} ändern</h2>
+          {both && (
+            <div className="sd-kind">
+              <Segment
+                ariaLabel="Art der Note"
+                options={[
+                  { value: "footnote", label: "Fußnote" },
+                  { value: "endnote", label: "Endnote" },
+                ]}
+                value={id}
+                onChange={(kind) => setId(kind as StyleId)}
+              />
+            </div>
+          )}
           <button type="button" className="rb-btn" aria-label="Schließen" title="Schließen (Esc)" onClick={onCancel}>
             <X size={18} strokeWidth={1.75} />
           </button>
@@ -172,34 +220,24 @@ export function StyleDialog({ id, styles, onApply, onCancel }: StyleDialogProps)
           <div className="sd-desk">
             <Ruler width={width} textLeft={SHEET_PAD} textWidth={Math.max(0, width - 2 * SHEET_PAD)} pxPerCm={PX_PER_CM} indents={draft} onChange={(i) => set({ indentLeft: i.indentLeft, indentRight: i.indentRight, firstLine: i.firstLine })} />
             <div className="sd-sheet" ref={sheet} aria-label="Vorschau">
-              <p className="sd-other">Der Absatz davor, zum Vergleich. An ihm sieht man, wie weit die Vorlage vom Text darüber wegrückt und ob die Schriften zueinander passen.</p>
-              <p
-                className="sd-sample"
-                style={{
-                  fontFamily: fontCss(font),
-                  fontSize: `${Math.min(draft.fontSize, MAX_PREVIEW_SIZE)}pt`,
-                  fontWeight: draft.bold ? 700 : 400,
-                  fontStyle: draft.italic ? "italic" : "normal",
-                  textDecoration: draft.underline ? "underline" : "none",
-                  color: draft.color ? `#${draft.color}` : "#000000",
-                  marginLeft: `${draft.indentLeft / 20}pt`,
-                  marginRight: `${draft.indentRight / 20}pt`,
-                  textIndent: `${draft.firstLine / 20}pt`,
-                  paddingTop: `${Math.min(draft.spaceBefore, MAX_PREVIEW_SPACE) / 20}pt`,
-                  paddingBottom: `${Math.min(draft.spaceAfter, MAX_PREVIEW_SPACE) / 20}pt`,
-                  lineHeight: font.lineFactor * (draft.lineSpacing / 240),
-                }}
-              >
-                {label !== null && (
-                  <span className="sd-num" style={{ minWidth: numbering?.follow === "tab" ? `${draft.firstLine < 0 ? -draft.firstLine / 20 : 36}pt` : undefined }}>
-                    {label}
-                    {numbering?.follow === "space" ? " " : ""}
-                  </span>
-                )}
-                So sieht {STYLE_LABELS[id]} aus. Der Text ist lang genug für eine zweite Zeile, damit man den Einzug erkennt.
-              </p>
-              <p className="sd-other">Der Absatz danach. An ihm sieht man, wie viel Abstand die Vorlage lässt und wo der Text darunter beginnt. Er läuft über mehrere Zeilen, so wie es im Dokument auch wäre.</p>
-              <p className="sd-other">Noch ein Absatz, damit das Blatt wie eine Seite wirkt und nicht wie ein schmaler Streifen. So lässt sich die Vorlage im Zusammenhang beurteilen.</p>
+              {note ? (
+                <NotePreview foot={note === "foot"} label={formatNote(counting[note].start, counting[note].format)} body={bodyCss} style={sampleCss} />
+              ) : (
+                <>
+                  <p className="sd-other">Der Absatz davor, zum Vergleich. An ihm sieht man, wie weit die Vorlage vom Text darüber wegrückt und ob die Schriften zueinander passen.</p>
+                  <p className="sd-sample" style={sampleCss}>
+                    {label !== null && (
+                      <span className="sd-num" style={{ minWidth: numbering?.follow === "tab" ? `${draft.firstLine < 0 ? -draft.firstLine / 20 : 36}pt` : undefined }}>
+                        {label}
+                        {numbering?.follow === "space" ? " " : ""}
+                      </span>
+                    )}
+                    So sieht {STYLE_LABELS[id]} aus. Der Text ist lang genug für eine zweite Zeile, damit man den Einzug erkennt.
+                  </p>
+                  <p className="sd-other">Der Absatz danach. An ihm sieht man, wie viel Abstand die Vorlage lässt und wo der Text darunter beginnt. Er läuft über mehrere Zeilen, so wie es im Dokument auch wäre.</p>
+                  <p className="sd-other">Noch ein Absatz, damit das Blatt wie eine Seite wirkt und nicht wie ein schmaler Streifen. So lässt sich die Vorlage im Zusammenhang beurteilen.</p>
+                </>
+              )}
             </div>
           </div>
 
@@ -275,6 +313,12 @@ export function StyleDialog({ id, styles, onApply, onCancel }: StyleDialogProps)
               </div>
             </Group>
 
+            {both && (
+              <Group title="Nummer">
+                <NoteNumberFields name={note === "foot" ? "Fußnoten" : "Endnoten"} foot={note === "foot"} value={counting[note]} onChange={(next) => setCounting((c) => ({ ...c, [note]: next }))} />
+              </Group>
+            )}
+
             {level !== null && (
               <Group title="Nummer">
                 <div className="sd-row">
@@ -314,7 +358,7 @@ export function StyleDialog({ id, styles, onApply, onCancel }: StyleDialogProps)
 
         <footer className="sd-foot">
           <SecondaryButton onClick={onCancel}>Abbrechen</SecondaryButton>
-          <Button onClick={() => onApply(draft)} disabled={sameStyle(draft, value)}>
+          <Button onClick={() => (both ? notes.onApply(noteStyles, counting) : onApply(draft))} disabled={unchanged}>
             Vorlage ändern
           </Button>
         </footer>

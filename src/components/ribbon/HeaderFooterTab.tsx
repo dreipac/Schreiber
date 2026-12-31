@@ -7,7 +7,7 @@ import { fitLogo } from "../../editor/extensions/InlineImage";
 import type { HeaderFooterPart, Zone } from "../../editor/headerFooter";
 import { Checkbox } from "../ui/Checkbox";
 import { NumberField } from "./NumberField";
-import { RibbonBigButton, RibbonGroup, RibbonRow, RibbonTextButton } from "./RibbonParts";
+import { RibbonBigButton, RibbonGroup, RibbonRow, RibbonStack, RibbonTextButton } from "./RibbonParts";
 
 /** px bei 96 dpi in einem Zentimeter */
 const PX_PER_CM = 96 / 2.54;
@@ -69,16 +69,11 @@ export function HeaderFooterTab({ actions, hfEditor, contentWidth, onError }: { 
   return (
     <>
       <RibbonGroup label="Einfügen">
-        <RibbonRow>
-          <RibbonTextButton icon={Hash} label="Seitenzahl" onClick={() => insert("pageNumber")} />
-        </RibbonRow>
-        <RibbonRow>
-          <RibbonTextButton icon={Files} label="Seitenanzahl" onClick={() => insert("pageCount")} />
-        </RibbonRow>
-      </RibbonGroup>
-
-      <RibbonGroup label="Logo">
-        <div className="rb-row rb-row-big">
+        <div className="rb-row">
+          <RibbonStack>
+            <RibbonTextButton icon={Hash} label="Seitenzahl" onClick={() => insert("pageNumber")} />
+            <RibbonTextButton icon={Files} label="Seitenanzahl" onClick={() => insert("pageCount")} />
+          </RibbonStack>
           <RibbonBigButton icon={ImagePlus} label="Bild" disabled={!hfEditor} onClick={() => fileInput.current?.click()} />
           <input
             ref={fileInput}
@@ -106,25 +101,21 @@ export function HeaderFooterTab({ actions, hfEditor, contentWidth, onError }: { 
         </RibbonGroup>
       )}
 
-      <RibbonGroup label="Navigation">
-        <RibbonRow>
+      <RibbonGroup label="Wechseln">
+        <RibbonStack>
           <RibbonTextButton icon={ArrowUpToLine} label="Zur Kopfzeile" disabled={part === "header"} onClick={() => actions.edit("header")} />
-        </RibbonRow>
-        <RibbonRow>
           <RibbonTextButton icon={ArrowDownToLine} label="Zur Fußzeile" disabled={part === "footer"} onClick={() => actions.edit("footer")} />
-        </RibbonRow>
+        </RibbonStack>
       </RibbonGroup>
 
-      <RibbonGroup label="Optionen">
+      <RibbonGroup label="Erste Seite">
         <RibbonRow>
           <Checkbox label="Erste Seite anders" title="Die erste Seite (Titelblatt) hat eigene Kopf- und Fußzeile" checked={actions.differentFirst} onChange={actions.toggleFirst} />
         </RibbonRow>
       </RibbonGroup>
 
-      <RibbonGroup label="Schließen">
-        <div className="rb-row rb-row-big">
-          <RibbonBigButton icon={X} label="Schließen" shortcut="Esc" onClick={actions.close} />
-        </div>
+      <RibbonGroup label="Schließen" unnamed>
+        <RibbonBigButton icon={X} label="Schließen" shortcut="Esc" onClick={actions.close} />
       </RibbonGroup>
     </>
   );

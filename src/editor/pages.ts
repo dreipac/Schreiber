@@ -1,6 +1,7 @@
 import { Fragment, type Node as PMNode } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 import { removeRow, TableMap } from "@tiptap/pm/tables";
+import { breakCarrier } from "./extensions/PageBreak";
 
 /**
  * Ganze Seiten löschen (Seitenübersicht). Eine Seite ist kein Ding im Dokument, sondern das Stück Text zwischen ihrem
@@ -82,14 +83,12 @@ export function deletePages(tr: Transaction, starts: number[], chosen: Iterable<
   for (const { from, to } of pageRanges(before, starts, chosen).reverse()) {
     // Begann das Gelöschte mit "Seitenumbruch davor", behält das, was nachrückt, den Umbruch: Die Seiten davor und danach
     // waren getrennt und bleiben es
-    const $from = tr.doc.resolve(from);
-    const broke = from > 0 && $from.depth === 0 && $from.nodeAfter?.attrs.pageBreakBefore === true && to < tr.doc.content.size;
+    const broke = from > 0 && to < tr.doc.content.size && breakCarrier(tr.doc, from)?.node.attrs.pageBreakBefore === true;
     const steps = tr.steps.length;
     removeRange(tr, from, to);
     if (!broke) continue;
-    const at = tr.mapping.slice(steps).map(from);
-    const next = tr.doc.nodeAt(at);
-    if (next?.isTextblock && tr.doc.resolve(at).depth === 0 && next.attrs.pageBreakBefore === false) tr.setNodeMarkup(at, undefined, { ...next.attrs, pageBreakBefore: true });
+    const next = breakCarrier(tr.doc, tr.mapping.slice(steps).map(from));
+    if (next && next.node.attrs.pageBreakBefore !== true) tr.setNodeMarkup(next.pos, undefined, { ...next.node.attrs, pageBreakBefore: true });
   }
   return !tr.doc.eq(before);
 }

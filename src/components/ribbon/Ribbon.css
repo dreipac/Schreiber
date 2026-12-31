@@ -73,10 +73,11 @@
 
 /* ---------- Werkzeugleiste ---------- */
 .rb-body {
+  --rb-gap: 0.8rem;
   display: flex;
   align-items: center;
-  gap: 1.4rem;
-  height: 94px;
+  /* Werkzeuge (70 px) samt Gruppennamen, darüber und darunter gleich viel Luft */
+  height: 108px;
   padding: 0 0.85rem;
   overflow-x: auto;
   overflow-y: hidden;
@@ -87,13 +88,145 @@
   display: none;
 }
 
-/* ---------- Gruppen: ohne sichtbare Überschrift, die Werkzeuge sprechen für sich (der Name steht für Screenreader da) ---------- */
+/* Der Inhalt eines Reiters. Überblendet wird nur die Deckkraft: das rechnet die Grafikkarte, ohne das Band neu zu setzen */
+.rb-content {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--rb-gap);
+  animation: rb-in 0.13s ease-out;
+}
+
+.rb-content.leaving {
+  opacity: 0;
+  transition: opacity 0.07s ease-in;
+  pointer-events: none;
+}
+
+@keyframes rb-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rb-content {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* ---------- Gruppen: die Werkzeuge, darunter ihr Name; zwischen zwei Gruppen ein Strich ---------- */
 .rb-group {
+  position: relative;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
+  align-items: center;
+  gap: 3px;
+}
+
+.rb-group ~ .rb-group {
+  padding-left: var(--rb-gap);
+}
+
+.rb-group ~ .rb-group::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 0;
+  width: 1px;
+  background-color: var(--border-strong);
+}
+
+/* Reiter "Start": ohne Namen, nur die Werkzeuge, und ein einziger Strich rechts von "Speichern"; ohne Strich braucht es
+ * auch keinen Platz dafür */
+.rb-group ~ .rb-group.rb-plain:not(.rb-line) {
+  padding-left: 0;
+}
+
+.rb-group.rb-plain:not(.rb-line)::before {
+  display: none;
+}
+
+/* Überall gleich hoch (zwei Zeilen zu 32 px), so stehen alle Namen auf einer Linie */
+.rb-group-body {
+  display: flex;
+  flex-direction: column;
   justify-content: center;
   gap: 6px;
+  height: 70px;
+}
+
+.rb-group-name {
+  font-size: 0.76rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--text-faint);
+  user-select: none;
+}
+
+.rb-group .rb-big {
+  height: 70px;
+  padding-top: 10px;
+}
+
+.rb-big.active {
+  background-color: var(--bg-selected);
+  color: var(--text);
+}
+
+/* Fußnote und Endnote als Kacheln: gleich breit, die Zahl leise davor */
+.rb-notes .rb-style {
+  min-width: 100px;
+}
+
+.rb-note-num {
+  margin-right: 1px;
+  color: var(--text-muted);
+  font-size: 0.72em;
+  line-height: 0;
+}
+
+/* Zwei kleine Knöpfe übereinander neben einem großen */
+.rb-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  height: 70px;
+}
+
+.rb-stack .rb-wide {
+  justify-content: flex-start;
+}
+
+.rb-stack .check {
+  height: 32px;
+}
+
+/* Reiter "Layout": die vier Ränder als zwei Zeilen neben der Voreinstellung */
+.rb-sides {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-left: 0.6rem;
+}
+
+.rb-sides .rb-margin:last-child {
+  margin-right: 0;
+}
+
+/* Feld für Breite und Höhe eines Bildes; die Höhe folgt der Breite und lässt sich nicht tippen */
+.unit-box.readout {
+  border-color: var(--border);
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.unit-box.readout:hover {
+  border-color: var(--border);
 }
 
 .rb-row {
@@ -270,7 +403,8 @@
   overflow: hidden;
 }
 
-.rb-styles [role="listbox"] {
+.rb-styles [role="listbox"],
+.rb-notes [role="group"] {
   display: flex;
 }
 
@@ -307,6 +441,15 @@
 .rb-style-edit:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+/* Die Farbe der Vorlage (--sample-color, nur wenn sie eine hat); dunkle Farben wären auf dunklem Grund kaum zu lesen */
+.rb-style-sample[style*="--sample-color"] {
+  color: color-mix(in srgb, var(--sample-color) 55%, #ffffff);
+}
+
+:root[data-theme="light"] .rb-style-sample[style*="--sample-color"] {
+  color: var(--sample-color);
 }
 
 .rb-style-num {
@@ -359,9 +502,16 @@
 }
 
 /* Schmale Fenster: alles rückt zusammen, "Ändern" zeigt nur noch den Stift */
-@media (max-width: 1130px) {
+/* Ab hier passt "Start" nicht mehr ganz: Überschrift 3 rückt hinter den Pfeil, außer sie gilt gerade */
+@media (max-width: 1400px) {
+  .rb-styles [role="listbox"] > .rb-style:nth-child(5):not(.active) {
+    display: none;
+  }
+}
+
+@media (max-width: 1250px) {
   .rb-body {
-    gap: 0.9rem;
+    --rb-gap: 0.6rem;
   }
 
   .rb-style,
@@ -376,7 +526,7 @@
 
 @media (max-width: 980px) {
   .rb-body {
-    gap: 0.7rem;
+    --rb-gap: 0.5rem;
   }
 
   .rb-font {
@@ -877,4 +1027,25 @@
 .rb-widths {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
+}
+
+/* Reiter "Form": Breite und Höhe als zwei gleich breite Felder, die Werte untereinander */
+.rb-group[aria-label="Größe"] .unit-box {
+  width: 148px;
+  height: 32px;
+}
+
+.rb-group[aria-label="Größe"] .unit-label {
+  width: 3.4em;
+}
+
+.rb-group[aria-label="Größe"] .unit-input {
+  flex: 1;
+  text-align: right;
+}
+
+/* "Vor den Text" und "Hinter den Text" gleich breit untereinander */
+.rb-group[aria-label="Anordnen"] .rb-wide {
+  flex: 1;
+  justify-content: flex-start;
 }

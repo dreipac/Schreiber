@@ -3,7 +3,7 @@ import { TableCellsMerge, TableCellsSplit, Trash2 } from "lucide-react";
 import { canSplitCell, cellAtSelection } from "../../editor/table/TableTools";
 import { BorderButton } from "./BorderButton";
 import { CellLayout } from "./CellLayout";
-import { RibbonBigButton, RibbonBigDropdown, RibbonGroup, RibbonRow, RibbonTextButton, useDropdown } from "./RibbonParts";
+import { RibbonBigDropdown, RibbonGroup, RibbonStack, RibbonTextButton, useDropdown } from "./RibbonParts";
 import { ShadingButton } from "./ShadingButton";
 import { SizePicker } from "./SizePicker";
 import { ColumnLeftIcon, ColumnRightIcon, RowAboveIcon, RowBelowIcon } from "./TableIcons";
@@ -69,17 +69,16 @@ export function TableTab({ editor }: { editor: Editor | null }) {
 
   return (
     <>
-      <RibbonGroup label="Einfügen">
-        <div className="rb-row rb-row-big">
-          <RibbonBigButton icon={RowAboveIcon} label="Zeile oben" disabled={!editor} onClick={() => run((c) => c.addRowBefore())} />
-          <RibbonBigButton icon={RowBelowIcon} label="Zeile unten" disabled={!editor} onClick={() => run((c) => c.addRowAfter())} />
-          <RibbonBigButton icon={ColumnLeftIcon} label="Spalte links" disabled={!editor} onClick={() => run((c) => c.addColumnBefore())} />
-          <RibbonBigButton icon={ColumnRightIcon} label="Spalte rechts" disabled={!editor} onClick={() => run((c) => c.addColumnAfter())} />
-        </div>
-      </RibbonGroup>
-
-      <RibbonGroup label="Löschen">
-        <div className="rb-row rb-row-big">
+      <RibbonGroup label="Zeilen und Spalten">
+        <div className="rb-row">
+          <RibbonStack>
+            <RibbonTextButton icon={RowAboveIcon} label="Zeile oben" disabled={!editor} onClick={() => run((c) => c.addRowBefore())} />
+            <RibbonTextButton icon={RowBelowIcon} label="Zeile unten" disabled={!editor} onClick={() => run((c) => c.addRowAfter())} />
+          </RibbonStack>
+          <RibbonStack>
+            <RibbonTextButton icon={ColumnLeftIcon} label="Spalte links" disabled={!editor} onClick={() => run((c) => c.addColumnBefore())} />
+            <RibbonTextButton icon={ColumnRightIcon} label="Spalte rechts" disabled={!editor} onClick={() => run((c) => c.addColumnAfter())} />
+          </RibbonStack>
           <RibbonBigDropdown icon={Trash2} label="Löschen" disabled={!editor}>
             {(close) => (
               <div className="rb-menu">
@@ -109,17 +108,15 @@ export function TableTab({ editor }: { editor: Editor | null }) {
       </RibbonGroup>
 
       <RibbonGroup label="Zellen">
-        <RibbonRow>
+        <RibbonStack>
           <RibbonTextButton icon={TableCellsMerge} label="Verbinden" disabled={!state.merge} onClick={() => run((c) => c.mergeCells())} />
-        </RibbonRow>
-        <RibbonRow>
           <SplitButton editor={editor} disabled={!state.split} />
-        </RibbonRow>
+        </RibbonStack>
       </RibbonGroup>
 
       <CellLayout editor={editor} />
 
-      <RibbonGroup label="Rahmen und Schattierung">
+      <RibbonGroup label="Rahmen und Farbe">
         <div className="rb-row rb-row-big">
           <BorderButton editor={editor} disabled={!editor} />
           <ShadingButton current={state.fill} disabled={!editor} onPick={(color) => run((c) => c.setCellAttribute("background", color))} />

@@ -4,7 +4,7 @@ import { Check, RefreshCw, Trash2 } from "lucide-react";
 import { currentToc, currentTocKind, DEFAULT_TOC, type TocLeader } from "../../editor/extensions/TableOfContents";
 import { Checkbox } from "../ui/Checkbox";
 import { Segment } from "../ui/Segment";
-import { RibbonBigButton, RibbonGroup, RibbonRow } from "./RibbonParts";
+import { RibbonBigButton, RibbonGroup, RibbonRow, RibbonStack, RibbonTextButton } from "./RibbonParts";
 
 const LEVELS = [
   { value: 1, label: "1" },
@@ -34,8 +34,8 @@ export function TocTab({ editor }: { editor: Editor | null }) {
 
   return (
     <>
-      <RibbonGroup label="Aktualisieren">
-        <div className="rb-row rb-row-big">
+      <RibbonGroup label="Verzeichnis">
+        <div className="rb-row">
           <RibbonBigButton
             icon={updated ? Check : RefreshCw}
             label={updated ? "Aktualisiert" : "Aktualisieren"}
@@ -45,12 +45,14 @@ export function TocTab({ editor }: { editor: Editor | null }) {
               setUpdated(true);
             }}
           />
+          <RibbonStack>
+            <RibbonTextButton icon={Trash2} label="Entfernen" title="Das Verzeichnis entfernen" disabled={!editor} onClick={() => editor?.chain().focus().removeTableOfContents().run()} />
+          </RibbonStack>
         </div>
       </RibbonGroup>
 
       {!captions && (
-        <RibbonGroup label="Ebenen">
-          <span className="rb-field-label">Überschriften</span>
+        <RibbonGroup label="Überschriften">
           <div className="rb-row" onMouseDown={(e) => e.preventDefault()}>
             <Segment ariaLabel="Überschriftenebenen" options={LEVELS} value={options.levels} onChange={(levels) => set({ levels })} />
           </div>
@@ -59,16 +61,10 @@ export function TocTab({ editor }: { editor: Editor | null }) {
 
       <RibbonGroup label="Seitenzahlen">
         <RibbonRow>
-          <Checkbox label="Seitenzahlen" checked={options.numbers} onChange={(numbers) => set({ numbers })} />
+          <Checkbox label="Anzeigen" checked={options.numbers} onChange={(numbers) => set({ numbers })} />
         </RibbonRow>
         <div className="rb-row" onMouseDown={(e) => e.preventDefault()}>
           <Segment ariaLabel="Füllzeichen" label="Füllzeichen" options={LEADERS} value={options.leader} disabled={!options.numbers} onChange={(leader) => set({ leader })} />
-        </div>
-      </RibbonGroup>
-
-      <RibbonGroup label="Entfernen">
-        <div className="rb-row rb-row-big">
-          <RibbonBigButton icon={Trash2} label="Entfernen" disabled={!editor} onClick={() => editor?.chain().focus().removeTableOfContents().run()} />
         </div>
       </RibbonGroup>
     </>

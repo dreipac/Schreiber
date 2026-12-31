@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import type { Editor } from "@tiptap/react";
 import type { EditorView } from "@tiptap/pm/view";
-import { addShape, duplicateShape, placeShape, removeShape, selectShape, shapeState, startDrawing, updateShape, type ShapeRef, type ShapeState } from "./extensions/Shapes";
+import { addShape, duplicateShape, placeShape, removeShape, selectShape, shapeState, startDrawing, updateShape, shapeAt, type ShapeRef, type ShapeState } from "./extensions/Shapes";
 import type { CaptionTarget } from "../components/caption/CaptionDialog";
 import { layoutScale } from "./page";
 import { ShapeDrawing, ShapePicture, ShapeText } from "./ShapeDrawing";
 import { ShapeMenu } from "./ShapeMenu";
-import { DEFAULT_FILL, DEFAULT_STROKE, DEFAULT_STROKE_WIDTH, HANDLES, cleanShapes, drawnBox, isLine, isPicture, lineEnds, resizeBox, type Handle, type Shape, type ShapeKind } from "./shapes";
+import { docRuns } from "./shapeTextEditor";
+import { DEFAULT_FILL, DEFAULT_STROKE, DEFAULT_STROKE_WIDTH, HANDLES, cleanShapes, drawnBox, isLine, isPicture, lineEnds, packRuns, resizeBox, type Handle, type Shape, type ShapeKind } from "./shapes";
 
 interface Placed extends ShapeRef {
   shape: Shape;
@@ -78,6 +79,7 @@ function samePlaced(a: { pos: number; index: number; anchorTop: number; shape: S
         const i2 = y as Shape["image"];
         return !!i1 && !!i2 && i1.src === i2.src && i1.alt === i2.alt && JSON.stringify(i1.crop) === JSON.stringify(i2.crop);
       }
+      if (k === "textRuns") return JSON.stringify(x) === JSON.stringify(y);
       return x === y;
     });
   });
@@ -133,6 +135,20 @@ export function ShapeLayer({ editor, wrap, onCaption }: { editor: Editor | null;
   /** Die Form, deren Text gerade bearbeitet wird */
   const [editing, setEditing] = useState<ShapeRef | null>(null);
 
+  // Das Bearbeiten endet mit einem Klick woandershin. Menüband und seine Flächen gehören dazu: dort wird formatiert
+  useEffect(() => {
+    if (!editing) return;
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target as Element).closest?.(".shape-text.editing, .shape-handle, .ribbon, .titlebar, .rb-pop, .sel-menu, .rb-size-menu")) setEditing(null);
+    };
+    window.addEventListener("pointerdown", onDown, true);
+    return () => window.removeEventListener("pointerdown", onDown, true);
+  }, [editing]);
+  // Und wenn die Form nicht mehr markiert ist (gelöscht, neues Dokument)
+  useEffect(() => {
+    if (editing && !(ui.selected && ui.selected.pos === editing.pos && ui.selected.index === editing.index)) setEditing(null);
+  }, [ui.selected]);
+
   useEffect(() => {
     if (!editor) return;
     let frame = 0;
@@ -158,8 +174,12 @@ export function ShapeLayer({ editor, wrap, onCaption }: { editor: Editor | null;
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(place);
     };
-    const onTransaction = () => {
+    const onTransaction = ({ transaction }: { transaction: { docChanged: boolean } }) => {
       setUi(shapeState(editor.state));
+      // Nach dem Verschieben oder Ändern gleich neu lesen: im selben Zug endet die Vorschau des Ziehens. Erst im nächsten
+      // Bild gelesen, stünde die Form kurz wieder an der alten Stelle
+      if (transaction.docChanged) place();
+      // und noch einmal, wenn der Seitenumbruch Absätze verschoben hat
       schedule();
     };
     schedule();
@@ -348,10 +368,16 @@ export function ShapeLayer({ editor, wrap, onCaption }: { editor: Editor | null;
             <ShapeText
               shape={p.shape}
               editing={same(editing, p)}
-              onCommit={(text) => {
-                setEditing(null);
+              onChange={(doc) => {
+                const now = editor && shapeAt(editor.state, p);
+                if (!editor || !now) return;
+                const next = packRuns(now, docRuns(doc, now));
                 // Neuer Text in einer Form steht wie in Word in der Mitte (ein Textfeld, das oben beginnt, links)
-                if (editor && text !== (p.shape.text ?? "")) updateShape(editor.view, p, { text: text || undefined, ...(!p.shape.text && !p.shape.textTop && !p.shape.textAlign ? { textAlign: "center" as const } : {}) });
+                updateShape(editor.view, p, { ...next, ...(!now.text && next.text && !now.textTop && !now.textAlign ? { textAlign: "center" as const } : {}) });
+              }}
+              onExit={() => {
+                setEditing(null);
+                editor?.view.focus();
               }}
             />
           </div>
@@ -367,7 +393,7 @@ export function ShapeLayer({ editor, wrap, onCaption }: { editor: Editor | null;
         {ui.draw && editable && <div className="shape-draw" onPointerDown={draw} />}
         {selected && !ui.draw && (
           <div
-            className={`shape-selection${isLine(selected.shape.kind) ? " line" : ""}${selected.shape.behind ? " behind" : ""}`}
+            className={`shape-selection${isLine(selected.shape.kind) ? " line" : ""}${selected.shape.behind ? " behind" : ""}${same(editing, selected) ? " editing" : ""}`}
             style={{ left: selected.shape.x, top: selected.anchorTop + selected.shape.y, width: selected.shape.width, height: selected.shape.height }}
             onPointerDown={(e) => {
               if (e.button !== 0) return;

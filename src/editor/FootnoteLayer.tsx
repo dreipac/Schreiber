@@ -1,21 +1,13 @@
-import { useEffect, useMemo, useRef } from "react";
-import { EditorContent, useEditorState, type Editor } from "@tiptap/react";
+import { useEffect, useMemo } from "react";
+import { useEditorState, type Editor } from "@tiptap/react";
 import { TextSelection } from "@tiptap/pm/state";
 import { collectFootnotes, findFootnote } from "./extensions/Footnote";
 import { paginationKey } from "./extensions/Pagination";
 import type { PageNote } from "./pagination/layout";
 import { renderNote } from "./footnotes";
+import { NoteCard } from "./NoteCard";
+import type { DocStyles } from "./styles";
 import { PAGE_GAP_PX, twipsToPx, type PageSetup } from "./page";
-
-/** Rollt nur die Arbeitsfläche so weit, dass `el` zu sehen ist (scrollIntoView verschöbe auch das Fenster) */
-function reveal(el: Element) {
-  const surface = el.closest(".workspace");
-  if (!surface) return;
-  const inner = el.getBoundingClientRect();
-  const outer = surface.getBoundingClientRect();
-  if (inner.bottom > outer.bottom) surface.scrollTop += inner.bottom - outer.bottom + 24;
-  else if (inner.top < outer.top) surface.scrollTop -= outer.top - inner.top + 24;
-}
 
 interface Props {
   editor: Editor | null;
@@ -23,17 +15,20 @@ interface Props {
   noteEditor: Editor | null;
   setup: PageSetup;
   editing: string | null;
+  styles: DocStyles;
   onEdit: (fid: string) => void;
   onExit: () => void;
+  /** "Fertig" im Feld: zurück hinter die Zahl */
+  onDone: () => void;
+  onDelete: (fid: string) => void;
 }
 
 /**
  * Die Fußnoten am Fuß jeder Seite, über dem unteren Rand, und die Endnoten hinter dem Ende des Textes: je ein Trennstrich
- * und darunter die Texte. Welche Stücke wo stehen, rechnet der Seitenumbruch. Ein Klick öffnet eine Fußnote zum Schreiben, ein Doppelklick auf ihre Nummer
- * springt zurück in den Text.
+ * und darunter die Texte. Welche Stücke wo stehen, rechnet der Seitenumbruch. Ein Klick öffnet eine Fußnote zum Schreiben (im
+ * Feld bei ihrer Zahl, NoteCard.tsx), ein Doppelklick auf ihre Nummer springt zurück in den Text.
  */
-export function FootnoteLayer({ editor, noteEditor, setup, editing, onEdit, onExit }: Props) {
-  const root = useRef<HTMLDivElement>(null);
+export function FootnoteLayer({ editor, noteEditor, setup, editing, styles, onEdit, onExit, onDone, onDelete }: Props) {
   const state = useEditorState({
     editor,
     selector: ({ editor }) => {
@@ -44,17 +39,6 @@ export function FootnoteLayer({ editor, noteEditor, setup, editing, onEdit, onEx
   });
 
   const byId = useMemo(() => new Map(state?.doc ? collectFootnotes(state.doc).map((f) => [f.node.attrs.fid as string, f.node]) : []), [state?.doc]);
-
-  // Sobald der Editor der geöffneten Fußnote steht (nach dem nächsten Umbruch), bekommt er die Schreibmarke
-  const focused = useRef<string | null>(null);
-  useEffect(() => {
-    if (!editing) focused.current = null;
-    else if (noteEditor && focused.current !== editing && root.current?.querySelector(".fn-open .ProseMirror")) {
-      focused.current = editing;
-      noteEditor.commands.focus("end", { scrollIntoView: false });
-      reveal(root.current.querySelector(".fn-open")!);
-    }
-  });
 
   // Ändert sich die Beschriftung der geöffneten Fußnote (andere Zählweise, andere Seite), zeichnet ihr Editor sie neu
   const openLabel = editing ? state?.labels?.[editing] : undefined;
@@ -78,24 +62,12 @@ export function FootnoteLayer({ editor, noteEditor, setup, editing, onEdit, onEx
   const pageH = twipsToPx(setup.height);
   const stride = pageH + PAGE_GAP_PX;
   const style = { left: twipsToPx(setup.marginLeft), width: twipsToPx(setup.width - setup.marginLeft - setup.marginRight) };
-  let opened = false;
 
   /** Die Stücke unter einem Trennstrich */
   const items = (notes: PageNote[]) =>
     notes.map((note, i) => {
       const node = byId.get(note.id);
       if (!node) return null;
-      // Die geöffnete Fußnote steht ganz an ihrer ersten Stelle, damit man an ihr schreiben kann
-      const open = editing === note.id && !opened && !!noteEditor;
-      if (open) opened = true;
-      else if (editing === note.id) return null;
-      if (open) {
-        return (
-          <div key={`${note.id}-${i}`} className="fn-item fn-open" onDoubleClick={(e) => onNumber(e.target) && toReference(note.id)}>
-            <EditorContent editor={noteEditor} />
-          </div>
-        );
-      }
       return (
         <div
           key={`${note.id}-${i}`}
@@ -115,7 +87,7 @@ export function FootnoteLayer({ editor, noteEditor, setup, editing, onEdit, onEx
   const textTop = (page: number) => page * stride + twipsToPx(setup.marginTop);
 
   return (
-    <div ref={root} className="pages-fn">
+    <div className="pages-fn">
       {state.notes.map((notes, page) => {
         if (!notes.some((n) => byId.has(n.id))) return null;
         return (
@@ -134,6 +106,9 @@ export function FootnoteLayer({ editor, noteEditor, setup, editing, onEdit, onEx
           </div>
         );
       })}
+      {editing && noteEditor && byId.has(editing) && (
+        <NoteCard key={editing} editor={editor} noteEditor={noteEditor} fid={editing} label={state.labels?.[editing] ?? String(byId.get(editing)!.attrs.n)} styles={styles} onDone={onDone} onDelete={() => onDelete(editing)} />
+      )}
     </div>
   );
 }

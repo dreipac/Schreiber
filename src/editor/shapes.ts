@@ -101,11 +101,24 @@ export interface Shape {
   textColor?: string;
   textBold?: boolean;
   textItalic?: boolean;
+  /** Nur wenn einzelne Stellen anders aussehen als der Rest: der Text in Stücken; zusammen ergeben sie `text` */
+  textRuns?: TextRun[];
   textAlign?: "left" | "center" | "right";
   /** Text am oberen Rand (Textfeld) statt in der Mitte der Form */
   textTop?: boolean;
   /** Ein Bild statt einer Fläche: frei verschiebbar wie eine Form (Art "rect"; Kontur und "hinter dem Text" gelten auch hier) */
   image?: ShapeImage;
+}
+
+/** Ein Stück Text in einer Form mit eigener Schrift; was fehlt, gilt wie für die ganze Form */
+export interface TextRun {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  /** Schriftgröße in pt */
+  size?: number;
+  /** Hex ohne # oder "auto" (auch wenn die Form sonst eine Farbe hat) */
+  color?: string;
 }
 
 /** Das Bild einer frei stehenden Bildform: die Daten als Data-URL, dazu Zuschnitt und Originalgröße wie bei einem Bild im Text */
@@ -147,6 +160,12 @@ function cleanImage(value: unknown): ShapeImage | null {
   };
 }
 
+/**
+ * Ausrichtung des Textes in einer Form. Eine noch leere Form zeigt wie in Word schon beim Tippen die Mitte (ein Textfeld,
+ * das oben beginnt, links); ausdrücklich Gewähltes gilt.
+ */
+export const textAlignOf = (shape: Pick<Shape, "text" | "textAlign" | "textTop">) => shape.textAlign ?? (!shape.text && !shape.textTop ? "center" : "left");
+
 export const isPicture = (shape: Pick<Shape, "image">): boolean => shape.image !== undefined;
 
 /** Abstand zwischen Rand der Form und Text: wie in Word 0,1" links und rechts, 0,05" oben und unten (in px) */
@@ -172,6 +191,86 @@ const MAX_TEXT = 20000;
 
 const hex = (v: unknown): string | null => (typeof v === "string" && /^[0-9A-Fa-f]{6}$/.test(v) ? v.toUpperCase() : null);
 
+// ---- Text in Stücken -------------------------------------------------------------------------------
+
+type TextFields = Pick<Shape, "text" | "textRuns" | "textSize" | "textColor" | "textBold" | "textItalic">;
+
+/** Ein Stück mit allem, wie es zu sehen ist */
+export type FullRun = Required<TextRun>;
+
+const baseLook = (shape: TextFields) => ({ bold: !!shape.textBold, italic: !!shape.textItalic, size: shape.textSize ?? DEFAULT_TEXT_SIZE, color: shape.textColor ?? "auto" });
+const LOOK = ["bold", "italic", "size", "color"] as const;
+
+/** Der Text einer Form in Stücken mit ihrer vollständigen Schrift */
+export function runsOf(shape: TextFields): FullRun[] {
+  const base = baseLook(shape);
+  const runs: TextRun[] = shape.textRuns ?? (shape.text ? [{ text: shape.text }] : []);
+  return runs.map((r) => ({ ...base, ...r }));
+}
+
+/**
+ * Aus vollständigen Stücken wieder die Felder der Form: Was überall gleich ist, gilt für die ganze Form; nur was abweicht,
+ * steht an den Stücken. `shape` liefert die bisherige Schrift der ganzen Form. Alle Textfelder stehen im Ergebnis (auch
+ * leer als undefined), damit es als Änderung der Form alte Werte ersetzt.
+ */
+export function packRuns(shape: TextFields, runs: FullRun[]): TextFields {
+  const base = baseLook(shape);
+  const visible = runs.filter((r) => r.text.replace(/\n/g, ""));
+  if (visible.length) {
+    for (const key of LOOK) if (visible.every((r) => r[key] === visible[0][key])) (base as Record<string, unknown>)[key] = visible[0][key];
+  }
+  const out: TextRun[] = [];
+  for (const run of runs) {
+    const own: TextRun = { text: run.text };
+    // Ein Zeilenumbruch allein hat keine Schrift: er schließt sich dem Stück davor an
+    if (run.text.replace(/\n/g, "")) for (const key of LOOK) if (run[key] !== base[key]) (own as unknown as Record<string, unknown>)[key] = run[key];
+    const last = out[out.length - 1];
+    if (last && (!run.text.replace(/\n/g, "") || LOOK.every((key) => last[key] === own[key]))) last.text += run.text;
+    else if (run.text) out.push(own);
+  }
+  const text = runs.map((r) => r.text).join("");
+  return {
+    text: text || undefined,
+    textRuns: out.some((r) => LOOK.some((key) => r[key] !== undefined)) ? out : undefined,
+    textBold: base.bold || undefined,
+    textItalic: base.italic || undefined,
+    textSize: shape.textSize === undefined && base.size === DEFAULT_TEXT_SIZE ? undefined : base.size,
+    textColor: base.color === "auto" ? undefined : base.color,
+  };
+}
+
+/** Eine Schrift für den ganzen Text (Form markiert, aber nicht in Bearbeitung): die Stücke verlieren darin ihr Eigenes */
+export function formatAllText(shape: Shape, patch: Partial<Shape>): Partial<Shape> {
+  const fields = { bold: "textBold", italic: "textItalic", size: "textSize", color: "textColor" } as const;
+  const changed = LOOK.filter((key) => fields[key] in patch);
+  if (!changed.length || !shape.textRuns) return patch;
+  const textRuns = shape.textRuns.map((r) => {
+    const next = { ...r };
+    for (const key of changed) delete next[key];
+    return next;
+  });
+  const next = { ...shape, ...patch, textRuns };
+  return { ...patch, ...packRuns(next, runsOf(next)) };
+}
+
+/** Gespeicherte Stücke, nur wenn sie zum Text passen und wirklich etwas Eigenes haben */
+function cleanRuns(value: unknown, text: string): TextRun[] | null {
+  if (!Array.isArray(value)) return null;
+  const out: TextRun[] = [];
+  for (const r of value as Partial<TextRun>[]) {
+    if (!r || typeof r.text !== "string") return null;
+    const color = r.color === "auto" ? "auto" : hex(r.color);
+    out.push({
+      text: r.text,
+      ...(typeof r.bold === "boolean" ? { bold: r.bold } : {}),
+      ...(typeof r.italic === "boolean" ? { italic: r.italic } : {}),
+      ...(typeof r.size === "number" && r.size >= 1 && r.size <= 400 ? { size: r.size } : {}),
+      ...(color ? { color } : {}),
+    });
+  }
+  return out.map((r) => r.text).join("") === text && out.some((r) => Object.keys(r).length > 1) ? out : null;
+}
+
 /** Die gültigen Formen aus einem gespeicherten Wert; null, wenn es keine gibt */
 export function cleanShapes(value: unknown): Shape[] | null {
   if (!Array.isArray(value)) return null;
@@ -188,6 +287,8 @@ export function cleanShapes(value: unknown): Shape[] | null {
     // Ein Bild ohne gültige Daten ist keine Form (es wäre unsichtbar)
     if (s.image !== undefined && !image) continue;
     const fill = isLine(kind) || image ? null : hex(s.fill !== undefined ? s.fill : s.color);
+    const text = !isLine(kind) && !image && typeof s.text === "string" ? s.text.slice(0, MAX_TEXT) : "";
+    const textRuns = text ? cleanRuns(s.textRuns, text) : null;
     out.push({
       kind: image ? "rect" : kind,
       x: s.x,
@@ -201,12 +302,13 @@ export function cleanShapes(value: unknown): Shape[] | null {
       ...(s.flipH === true ? { flipH: true } : {}),
       ...(s.flipV === true ? { flipV: true } : {}),
       // Linien haben keinen Text, Bilder auch nicht
-      ...(!isLine(kind) && !image && typeof s.text === "string" && s.text ? { text: s.text.slice(0, MAX_TEXT) } : {}),
+      ...(text ? { text } : {}),
+      ...(textRuns ? { textRuns } : {}),
       ...(!isLine(kind) && !image && num(s.textSize, 1) && s.textSize <= 400 ? { textSize: s.textSize } : {}),
       ...(!isLine(kind) && !image && hex(s.textColor) ? { textColor: hex(s.textColor)! } : {}),
       ...(!isLine(kind) && !image && s.textBold === true ? { textBold: true } : {}),
       ...(!isLine(kind) && !image && s.textItalic === true ? { textItalic: true } : {}),
-      ...(!isLine(kind) && !image && (s.textAlign === "center" || s.textAlign === "right") ? { textAlign: s.textAlign } : {}),
+      ...(!isLine(kind) && !image && (s.textAlign === "left" || s.textAlign === "center" || s.textAlign === "right") ? { textAlign: s.textAlign } : {}),
       ...(!isLine(kind) && !image && s.textTop === true ? { textTop: true } : {}),
       ...(image ? { image } : {}),
     });

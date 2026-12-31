@@ -1,9 +1,9 @@
-import { RotateCcw } from "lucide-react";
+import { LayoutGrid, RotateCcw } from "lucide-react";
 import { MAX_ZOOM, MIN_ZOOM } from "../../editor/page";
 import { DEFAULT_SCALE, SCALE_STEPS, useAppScale } from "../../lib/appScale";
 import { Checkbox } from "../ui/Checkbox";
 import { Segment } from "../ui/Segment";
-import { RibbonGroup, RibbonRow, RibbonTextButton } from "./RibbonParts";
+import { RibbonBigButton, RibbonGroup, RibbonStack, RibbonTextButton } from "./RibbonParts";
 
 /** Was der Reiter "Ansicht" steuert: Lineal, Gliederung und Zoom des Dokuments (die Größe der Oberfläche liegt im Programm selbst) */
 export interface ViewActions {
@@ -28,29 +28,22 @@ export function ViewTab({ view }: { view: ViewActions }) {
   return (
     <>
       <RibbonGroup label="Anzeigen">
-        <RibbonRow>
-          <Checkbox label="Lineal" checked={view.showRuler} onChange={view.onRuler} />
-        </RibbonRow>
-        <RibbonRow>
-          <Checkbox label="Gliederung" checked={view.outlineOpen} onChange={() => view.onOutline()} />
-        </RibbonRow>
-      </RibbonGroup>
-
-      <RibbonGroup label="Seiten">
-        <RibbonRow>
-          <Checkbox label="Seitenübersicht" checked={view.overviewOpen} onChange={() => view.onOverview()} />
-        </RibbonRow>
+        <div className="rb-row">
+          <RibbonBigButton icon={LayoutGrid} label="Seitenübersicht" active={view.overviewOpen} onClick={() => view.onOverview()} />
+          <RibbonStack>
+            <Checkbox label="Lineal" checked={view.showRuler} onChange={view.onRuler} />
+            <Checkbox label="Gliederung" checked={view.outlineOpen} onChange={() => view.onOutline()} />
+          </RibbonStack>
+        </div>
       </RibbonGroup>
 
       <RibbonGroup label="Zoom des Dokuments">
-        <span className="rb-field-label">Dokument</span>
         <div className="rb-row" onMouseDown={(e) => e.preventDefault()}>
           <Segment ariaLabel="Zoom des Dokuments" options={ZOOMS.map((z) => ({ value: z as number | null, label: `${Math.round(z * 100)} %` }))} value={zoomStep} onChange={(z) => z !== null && view.onZoom(z)} />
         </div>
       </RibbonGroup>
 
       <RibbonGroup label="Größe des Programms">
-        <span className="rb-field-label">Oberfläche</span>
         <div className="rb-row" onMouseDown={(e) => e.preventDefault()}>
           <Segment ariaLabel="Größe des Programms" options={SCALE_STEPS.map((s) => ({ value: s.label, label: `${s.label} %` }))} value={scale} onChange={setScale} />
           <RibbonTextButton icon={RotateCcw} label="Standard" disabled={scale === DEFAULT_SCALE} onClick={() => setScale(DEFAULT_SCALE)} />

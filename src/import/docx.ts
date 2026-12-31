@@ -6,7 +6,7 @@ import { DEFAULT_TOC, TOC_EMPTY, TOC_TITLE, type TocLeader, type TocOptions } fr
 import { captionListTitle } from "../editor/extensions/Captions";
 import { PARA_KEYS, cleanPara, type ParaFormat } from "../editor/extensions/ParagraphFormat";
 import { cleanCrop, type Crop } from "../editor/crop";
-import { DEFAULT_TEXT_SIZE, TEXT_PAD_X, TEXT_PAD_Y, isShapeKind, type Shape, type ShapeKind } from "../editor/shapes";
+import { DEFAULT_TEXT_SIZE, TEXT_PAD_X, TEXT_PAD_Y, isShapeKind, packRuns, type FullRun, type Shape, type ShapeKind } from "../editor/shapes";
 import { AUTO_COLOR, HIGHLIGHT_COLORS } from "../editor/colors";
 import { isBookmarkName, isSafeLink } from "../editor/links";
 import { clampSize, findFont } from "../editor/fonts";
@@ -121,10 +121,10 @@ function leaderOf(pPr: XmlElement | undefined): TocLeader | null {
 }
 
 /** Wie hoch ein Textfeld ungefähr wird, wenn die Datei keine Höhe nennt (es passt sich seinem Text an): Zeilen nach Zeichenbreite */
-function estimateHeight(content: { text: string; size?: number }, width: number): number {
-  const sizePx = ((content.size ?? DEFAULT_TEXT_SIZE) * 96) / 72;
+function estimateHeight(content: { text?: string; textSize?: number }, width: number): number {
+  const sizePx = ((content.textSize ?? DEFAULT_TEXT_SIZE) * 96) / 72;
   const perLine = Math.max(1, Math.floor((width - 2 * TEXT_PAD_X) / (sizePx * 0.5)));
-  const lines = content.text.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / perLine)), 0);
+  const lines = (content.text ?? "").split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / perLine)), 0);
   return Math.ceil(lines * sizePx * 1.22 + 2 * TEXT_PAD_Y);
 }
 
@@ -546,7 +546,7 @@ const FLAGS: [string, string][] = [
   ["comments", "Kommentare"],
   ["shapes", "Formen, Diagramme, Textfelder und Gleichungen"],
   ["wrap", "Text, der um ein Textfeld oder Bild herumfließt (es liegt jetzt über dem Text)"],
-  ["textFormat", "Verschiedene Schrift im Text eines Textfeldes (es gilt die des ersten Textes)"],
+  ["textFormat", "Verschiedene Ausrichtung im Text eines Textfeldes (es gilt die des ersten Absatzes)"],
   ["imageFormat", "Bilder in Formaten außer PNG, JPEG, GIF und BMP"],
   ["floatingPart", "Frei positionierte Bilder in Kopf- und Fußzeile (sie stehen jetzt in der Zeile links, in der Mitte oder rechts)"],
   ["background", "Hintergrundbilder und große Grafiken in Kopf- und Fußzeile"],
@@ -1006,10 +1006,6 @@ class Importer {
             flushHeld();
             if (res.list && mode === "note") this.flags.add("noteContent");
             if (res.list && res.blocks.length === 1 && res.blocks[0].type === "paragraph" && mode !== "part" && mode !== "note") {
-              if (this.breakPending && mode === "body") {
-                flushList();
-                this.breakParagraph(out);
-              }
               list.push({ ...res.list, paragraph: res.blocks[0] });
             } else {
               flushList();
@@ -1306,8 +1302,8 @@ class Importer {
       if (named) a.paraStyle = named;
       if (para.align && para.align !== "left") a.textAlign = para.align;
       if (mode === "part") a.__stops = this.tabStops(styleId, pPr);
-      // Listeneinträge tragen keinen Umbruch; blocks() setzt dafür einen leeren Absatz davor
-      if (this.breakPending && mode === "body" && !numbered && !insideToc && !this.tocStarted) {
+      // Auch ein Listeneintrag trägt den Umbruch selbst: ein leerer Absatz davor stünde auf der neuen Seite
+      if (this.breakPending && mode === "body" && !insideToc && !this.tocStarted) {
         a.pageBreakBefore = true;
         this.breakPending = false;
       }
@@ -1773,7 +1769,7 @@ class Importer {
     const width = (Number(extent?.attrs.cx) || 0) / 9525;
     let height = (Number(extent?.attrs.cy) || 0) / 9525;
     // Ein Textfeld, das sich seinem Text anpasst (spAutoFit), hat in der Datei oft keine Höhe: aus dem Text geschätzt
-    if (content && width > 0 && height < 1) height = estimateHeight(content, width);
+    if (content && width > 0 && height < 1) height = estimateHeight(content.fields, width);
 
     // Kontur: die eigene Angabe, sonst die aus der Formart ("style"), deren Stärke aus dem Design kommt
     const line = el(properties, "a:ln");
@@ -1842,11 +1838,7 @@ class Importer {
       ...(flipV ? { flipV } : {}),
       ...(content
         ? {
-            text: content.text,
-            ...(content.size ? { textSize: content.size } : {}),
-            ...(content.color ? { textColor: content.color } : {}),
-            ...(content.bold ? { textBold: true } : {}),
-            ...(content.italic ? { textItalic: true } : {}),
+            ...Object.fromEntries(Object.entries(content.fields).filter(([, v]) => v !== undefined)),
             ...(content.align === "center" || content.align === "right" ? { textAlign: content.align } : {}),
             ...(anchorTop ? { textTop: true } : {}),
           }
@@ -1855,39 +1847,47 @@ class Importer {
   }
 
   /**
-   * Der Text eines Textfeldes und seine Schrift: ein Absatz je Zeile; Größe, Farbe, fett, kursiv und Ausrichtung vom ersten
-   * Text (der Editor kennt sie nur für die ganze Form). Weicht später etwas davon ab, steht ein Hinweis dabei.
+   * Der Text eines Textfeldes und seine Schrift: ein Absatz je Zeile; Größe, Farbe, fett und kursiv je Stück. Die
+   * Ausrichtung vom ersten Text (die Form hat nur eine); weicht später eine ab, steht ein Hinweis dabei.
    */
-  private textOfBox(box: XmlElement): { text: string; size?: number; color?: string; bold: boolean; italic: boolean; align?: "left" | "center" | "right" | "justify" } | null {
+  private textOfBox(box: XmlElement): { fields: ReturnType<typeof packRuns>; align?: "left" | "center" | "right" | "justify" } | null {
     const paras = els(box, "w:p");
-    const text = paras.map((p) => textOutside(p)).join("\n").replace(/\s+$/, "");
-    if (!text.trim()) return null;
-    const seen = new Set<string>();
-    let first: { size?: number; color?: string; bold: boolean; italic: boolean; align?: "left" | "center" | "right" | "justify" } | null = null;
-    for (const p of paras) {
-      if (!textOutside(p).trim()) continue;
+    if (!paras.map((p) => textOutside(p)).join("").trim()) return null;
+    const lines: FullRun[] = [];
+    const aligns = new Set<string>();
+    let align: "left" | "center" | "right" | "justify" | undefined;
+    paras.forEach((p, i) => {
       const pPr = el(p, "w:pPr");
       const styleId = el(pPr, "w:pStyle")?.attrs["w:val"] ?? this.defaultParaStyle;
       const base = merge(this.docRun, this.chainRun(styleId));
-      const align = merge(merge(this.docPara, this.chainPara(styleId)), readPara(pPr)).align;
-      const runs: XmlElement[] = [];
+      const paraAlign = merge(merge(this.docPara, this.chainPara(styleId)), readPara(pPr)).align;
+      if (i) lines.push({ ...(lines[lines.length - 1] ?? { bold: false, italic: false, size: DEFAULT_TEXT_SIZE, color: "auto" }), text: "\n" });
+      if (textOutside(p).trim()) {
+        aligns.add(paraAlign ?? "left");
+        if (aligns.size === 1) align = paraAlign;
+      }
       const collect = (n: XmlElement) => {
         for (const c of n.children) {
           if (!isEl(c)) continue;
-          if (c.name === "w:r" && textOf(el(c, "w:t")).trim()) runs.push(c);
-          else if (c.name !== "mc:AlternateContent" && c.name !== "w:drawing") collect(c);
+          if (c.name === "w:r") {
+            const text = textOutside(c);
+            if (!text) continue;
+            const rPr = el(c, "w:rPr");
+            const eff = merge(base, readRun(rPr, this.theme));
+            // Schwarz heißt sonst "automatisch"; auf dunkler Füllung wäre das weiß
+            const black = el(rPr, "w:color")?.attrs["w:val"] === "000000";
+            lines.push({ text, bold: !!eff.bold, italic: !!eff.italic, size: eff.size ?? DEFAULT_TEXT_SIZE, color: black ? "000000" : (eff.color ?? "auto") });
+          } else if (c.name !== "mc:AlternateContent" && c.name !== "w:drawing" && c.name !== "w:pict") collect(c);
         }
       };
       collect(p);
-      for (const r of runs) {
-        const eff = merge(base, readRun(el(r, "w:rPr"), this.theme));
-        const look = { size: eff.size, color: eff.color ?? undefined, bold: !!eff.bold, italic: !!eff.italic, align };
-        seen.add(JSON.stringify(look));
-        first ??= look;
-      }
-    }
-    if (seen.size > 1) this.flags.add("textFormat");
-    return { text, bold: first?.bold ?? false, italic: first?.italic ?? false, size: first?.size, color: first?.color, align: first?.align };
+    });
+    // Leerraum am Ende gehört nicht zum Text
+    while (lines.length && !lines[lines.length - 1].text.trimEnd()) lines.pop();
+    if (lines.length) lines[lines.length - 1] = { ...lines[lines.length - 1], text: lines[lines.length - 1].text.trimEnd() };
+    // Die Form hat nur eine Ausrichtung
+    if (aligns.size > 1) this.flags.add("textFormat");
+    return { fields: packRuns({}, lines), align };
   }
 
   // ---- Bilder
