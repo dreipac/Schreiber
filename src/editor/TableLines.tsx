@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { layoutScale } from "./page";
-import { tableShapes, type CellLines, type LineStyle, type Shape } from "./tableLines";
+import { tableShapes, type CellLines, type LineStyle, type Shape } from "./tableGeometry";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -48,7 +48,7 @@ function element(shape: Shape): SVGElement {
   return el;
 }
 
-/** Die scharfen Tabellenlinien über dem Text (siehe tableLines.ts). `wrap` ist die Seitenfläche, `zoom` ihre Streckung. */
+/** Die scharfen Tabellenlinien über dem Text (siehe tableGeometry.ts). `wrap` ist die Seitenfläche, `zoom` ihre Streckung. */
 export function TableLines({ wrap, zoom }: { wrap: RefObject<HTMLDivElement | null>; zoom: number }) {
   const svg = useRef<SVGSVGElement>(null);
   const draw = useRef(() => {});

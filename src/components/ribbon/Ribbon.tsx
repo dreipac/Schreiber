@@ -16,7 +16,7 @@ import { TocTab } from "./TocTab";
 import { ViewTab, type ViewActions } from "./ViewTab";
 import { selectedShape, updateShape } from "../../editor/extensions/Shapes";
 import { formatAllText, isLine, isPicture } from "../../editor/shapes";
-import { useShapeTextEditor } from "../../editor/shapeTextEditor";
+import { useShapeTextEditor } from "../../editor/shapeTextState";
 import { currentTocName, isTocSelected } from "../../editor/extensions/TableOfContents";
 import "./Ribbon.css";
 

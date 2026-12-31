@@ -6,7 +6,7 @@ import type { CaptionTarget } from "../components/caption/CaptionDialog";
 import { layoutScale } from "./page";
 import { ShapeDrawing, ShapePicture, ShapeText } from "./ShapeDrawing";
 import { ShapeMenu } from "./ShapeMenu";
-import { docRuns } from "./shapeTextEditor";
+import { docRuns } from "./shapeTextState";
 import { DEFAULT_FILL, DEFAULT_STROKE, DEFAULT_STROKE_WIDTH, HANDLES, cleanShapes, drawnBox, isLine, isPicture, lineEnds, packRuns, resizeBox, type Handle, type Shape, type ShapeKind } from "./shapes";
 
 interface Placed extends ShapeRef {

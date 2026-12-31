@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cleanShapes, formatAllText, packRuns, runsOf, type Shape } from "./shapes";
-import { docRuns, shapeTextDoc } from "./shapeTextEditor";
+import { docRuns, shapeTextDoc } from "./shapeTextState";
 
 const shape = (patch: Partial<Shape> = {}): Shape => ({ kind: "rect", x: 0, y: 0, width: 100, height: 50, fill: "156082", stroke: null, strokeWidth: 1, behind: false, ...patch });
 

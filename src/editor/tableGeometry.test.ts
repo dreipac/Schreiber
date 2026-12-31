@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { devicePx, tableShapes, type CellLines } from "./tableLines";
+import { devicePx, tableShapes, type CellLines } from "./tableGeometry";
 
 const solid = { width: 1.111, style: "solid", color: "black" };
 const cell: CellLines = { left: 10, top: 20, right: 110, bottom: 40, borderTop: solid, borderLeft: solid, borderRight: solid, borderBottom: solid };

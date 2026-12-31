@@ -4,7 +4,7 @@ import Document from "@tiptap/extension-document";
 import StarterKit from "@tiptap/starter-kit";
 import { TextStyle } from "@tiptap/extension-text-style";
 import { TextFormat } from "./extensions/TextFormat";
-import { setShapeTextEditor, shapeTextDoc } from "./shapeTextEditor";
+import { setShapeTextEditor, shapeTextDoc } from "./shapeTextState";
 import type { Shape } from "./shapes";
 
 interface Props {
