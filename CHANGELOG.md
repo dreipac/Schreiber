@@ -1,5 +1,17 @@
 # Änderungen
 
+## 0.5.0 (01.01.2027)
+
+### Neu
+
+- Tabulatoren: Die Tab-Taste schreibt einen Tabulator (Strg+Tab auch in einer Tabellenzelle).
+- Tabstopps links, zentriert, rechts oder dezimal, mit Füllzeichen (Punkte, Striche, Linie). Ein Klick auf das Lineal setzt einen Stopp, der Knopf links im Lineal wählt die Art; Ziehen verschiebt, aus dem Lineal herausziehen löscht. Der Dialog „Tabstopps“ im Reiter „Start“ setzt sie mit genauen Werten.
+- Word-Dateien: Tabstopps aus Absatz und Formatvorlage werden übernommen und beim Speichern geschrieben, ebenso der Abstand der Standardtabstopps. Tabulatoren werden nicht mehr zu Leerzeichen.
+
+### Behoben
+
+- Tabellen, Formen und ihre Linien standen in langen Dokumenten (ab etwa Seite 20) um eine Zeile zu hoch und überdeckten den Text darüber.
+
 ## 0.4.0 (31.12.2026)
 
 ### Neu
