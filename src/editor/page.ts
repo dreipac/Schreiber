@@ -22,6 +22,8 @@ export interface PageSetup {
   marginLeft: number;
   /** Zählweisen der Fuß- und Endnoten; fehlt: wie Word ohne Angabe (notes.ts) */
   notes?: NoteSettings;
+  /** Abstand der Standardtabstopps in Twips (Word: `w:defaultTabStop`); fehlt: 720, wie Word ohne Angabe */
+  defaultTab?: number;
 }
 
 /** DIN A4 hochkant, wie Word es schreibt */
@@ -143,7 +145,13 @@ export const MAX_ZOOM = 2;
 export function layoutScale(el: Element | null | undefined): number {
   const box = el as HTMLElement | null | undefined;
   if (!box || !box.offsetWidth) return 1;
-  return box.getBoundingClientRect().width / box.offsetWidth || 1;
+  // Nicht durch offsetWidth teilen: Es ist auf ganze px gerundet (793 statt 793,7). Der kleine Fehler wächst mit dem Abstand vom
+  // Rand der Fläche und lässt bei Seite 20 und weiter hinten Tabellenlinien und Formen um eine Zeile und mehr daneben stehen.
+  const style = getComputedStyle(box);
+  let width = parseFloat(style.width);
+  if (style.boxSizing === "content-box") width += parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
+  if (!Number.isFinite(width) || width <= 0) width = box.offsetWidth;
+  return box.getBoundingClientRect().width / width || 1;
 }
 
 /** Höhe der Fläche für `pages` Seiten samt Lücken */
@@ -162,5 +170,6 @@ export function pageCssVars(setup: PageSetup, pages: number): CSSProperties {
     "--m-bottom": `${twipsToPx(setup.marginBottom)}px`,
     "--m-left": `${twipsToPx(setup.marginLeft)}px`,
     "--pages": pages,
+    ...(setup.defaultTab ? { "--tab-default": `${setup.defaultTab / 20}pt` } : {}),
   } as CSSProperties;
 }
