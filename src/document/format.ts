@@ -85,7 +85,8 @@ function checkPage(page: unknown): PageSetup {
   }
   const checked = Object.fromEntries(PAGE_KEYS.map((k) => [k, setup[k]])) as unknown as PageSetup;
   const notes = checkNotes(p.notes);
-  return sameNotes(notes, DEFAULT_NOTES) ? checked : { ...checked, notes };
+  const tab = typeof p.defaultTab === "number" && p.defaultTab >= 120 && p.defaultTab <= 7200 && p.defaultTab !== 720 ? { defaultTab: Math.round(p.defaultTab) } : {};
+  return { ...checked, ...(sameNotes(notes, DEFAULT_NOTES) ? {} : { notes }), ...tab };
 }
 
 export function parseDocument(text: string): DocumentData {

@@ -12,6 +12,7 @@ import { InlineImage } from "../editor/extensions/InlineImage";
 import { PageBreak } from "../editor/extensions/PageBreak";
 import { PageCount, PageNumber } from "../editor/extensions/PageFields";
 import { ParagraphFormat } from "../editor/extensions/ParagraphFormat";
+import { TabStops } from "../editor/extensions/TabStops";
 import { Shapes } from "../editor/extensions/Shapes";
 import { ParagraphMark } from "../editor/extensions/ParagraphMark";
 import { DocTable, DocTableCell, DocTableRow } from "../editor/extensions/Tables";
@@ -47,6 +48,7 @@ const schema = getSchema([
   DocLink,
   ParagraphMark,
   ParagraphFormat,
+  TabStops,
   Bookmarks,
   Shapes,
   PageBreak,
@@ -435,6 +437,73 @@ describe("Word-Import: Dateien, wie Word sie schreibt", () => {
     expect(r.headerFooter.header!.left).toBeNull();
     expect(normalize(r.headerFooter.header!.right!)).toEqual({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Firma" }] }] });
     expect(normalize(r.headerFooter.footer!.left!).content![0].content).toEqual([{ type: "text", text: "Seite " }, { type: "pageNumber" }, { type: "text", text: " von " }, { type: "pageCount" }]);
+  });
+
+  it("übernimmt Tabstopps aus Absatz und Vorlage, mit Art und Füllzeichen; \"clear\" löscht einen", async () => {
+    const tab = "<w:r><w:tab/></w:r>";
+    const run = (t: string) => `<w:r><w:t>${t}</w:t></w:r>`;
+    const bytes = await makeDocx({
+      styles:
+        WORD_STYLES +
+        '<w:style w:type="paragraph" w:styleId="Brief"><w:name w:val="Brief"/><w:basedOn w:val="Standard"/><w:pPr><w:tabs><w:tab w:val="left" w:pos="1418"/><w:tab w:val="right" w:leader="dot" w:pos="8504"/></w:tabs></w:pPr></w:style>',
+      body:
+        // Eigene Stopps
+        `<w:p><w:pPr><w:tabs><w:tab w:val="center" w:pos="2835"/><w:tab w:val="decimal" w:leader="underscore" w:pos="5670"/><w:tab w:val="end" w:leader="middleDot" w:pos="9000"/></w:tabs></w:pPr>${run("A")}${tab}${run("B")}${tab}${run("C")}</w:p>` +
+        // Aus der Vorlage; ein eigener Eintrag löscht den ersten und setzt einen anderen
+        `<w:p><w:pPr><w:pStyle w:val="Brief"/></w:pPr>${run("Vorlage")}${tab}${run("x")}</w:p>` +
+        `<w:p><w:pPr><w:pStyle w:val="Brief"/><w:tabs><w:tab w:val="clear" w:pos="1418"/><w:tab w:val="left" w:pos="3000"/></w:tabs></w:pPr>${run("Geändert")}</w:p>` +
+        // Ohne Stopps bleibt das Attribut weg; ein Strich-Tabstopp zeichnet der Editor nicht
+        para("Ohne") +
+        `<w:p><w:pPr><w:tabs><w:tab w:val="bar" w:pos="2000"/></w:tabs></w:pPr>${run("Strich")}</w:p>`,
+    });
+    const r = await importDocx(bytes);
+    check(r.content);
+    const [a, b, c, d, e] = r.content.content!;
+    expect(a.attrs?.tabStops).toEqual([
+      { pos: 2835, type: "center", leader: "none" },
+      { pos: 5670, type: "decimal", leader: "underscore" },
+      { pos: 9000, type: "right", leader: "dot" },
+    ]);
+    expect(a.content![0].text).toBe("A\tB\tC");
+    expect(b.attrs?.tabStops).toEqual([
+      { pos: 1418, type: "left", leader: "none" },
+      { pos: 8504, type: "right", leader: "dot" },
+    ]);
+    expect(c.attrs?.tabStops).toEqual([
+      { pos: 3000, type: "left", leader: "none" },
+      { pos: 8504, type: "right", leader: "dot" },
+    ]);
+    expect(d.attrs?.tabStops ?? null).toBeNull();
+    expect(e.attrs?.tabStops ?? null).toBeNull();
+    // Tabulatoren gehen nicht mehr verloren: keine Warnung mehr dafür, nur für den Strich
+    expect(r.warnings.join(" ")).not.toContain("Tabulatoren");
+    expect(r.warnings.join(" ")).toContain("Senkrechte Striche");
+  });
+
+  it("Tabstopps und Tabulatoren überstehen Export und Import unverändert", async () => {
+    const stops = [
+      { pos: 1701, type: "left", leader: "none" },
+      { pos: 4536, type: "center", leader: "hyphen" },
+      { pos: 7000, type: "decimal", leader: "underscore" },
+      { pos: 9026, type: "right", leader: "dot" },
+    ];
+    const content: JSONContent = { type: "doc", content: [{ type: "paragraph", attrs: { tabStops: stops }, content: [{ type: "text", text: "A\tB\t\tC" }] }, { type: "paragraph", content: [{ type: "text", text: "x\ty" }] }] };
+    const bytes = await buildDocx(content, { ...DEFAULT_PAGE_SETUP, defaultTab: 708 }, { title: "Tabs" });
+    const r = await importDocx(bytes);
+    check(r.content);
+    expect(r.content.content![0].attrs?.tabStops).toEqual(stops);
+    expect(r.content.content![0].content![0].text).toBe("A\tB\t\tC");
+    expect(r.content.content![1].attrs?.tabStops ?? null).toBeNull();
+    expect(r.page.defaultTab).toBe(708);
+    expect(r.warnings).toEqual([]);
+  });
+
+  it("liest den Abstand der Standardtabstopps aus den Einstellungen", async () => {
+    const settings = `<?xml version="1.0"?><w:settings ${NS}><w:defaultTabStop w:val="708"/></w:settings>`;
+    const r = await importDocx(await makeDocx({ body: para("x"), extra: { "word/settings.xml": settings } }));
+    expect(r.page.defaultTab).toBe(708);
+    const same = await importDocx(await makeDocx({ body: para("x"), extra: { "word/settings.xml": settings.replace("708", "720") } }));
+    expect(same.page.defaultTab).toBeUndefined();
   });
 
   it("verteilt Kopfzeilen mit Tabulatoren auf links, Mitte und rechts", async () => {

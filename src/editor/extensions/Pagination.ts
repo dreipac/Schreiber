@@ -10,6 +10,7 @@ import { createMeasureCache, measureBlocks } from "../pagination/measure";
 import { syncTocPages } from "./TableOfContents";
 import { REVEAL_PAGE } from "./PageBreak";
 import { followCaret, holdHeight, revealPage } from "../scroll";
+import { layoutTabs } from "./TabStops";
 
 /**
  * Seiten mit echten Umbrüchen im Editor.
@@ -34,6 +35,8 @@ export interface PaginationOptions {
   getGeometry: () => PageGeometry;
   /** Wie Fuß- und Endnoten gezählt werden; wird bei jeder Rechnung neu gelesen */
   getNoteSettings: () => NoteSettings;
+  /** Abstand der Standardtabstopps in Twips; wird bei jeder Rechnung neu gelesen */
+  getDefaultTab: () => number;
   /** Wird nach jeder Rechnung mit der Seitenzahl aufgerufen */
   onLayout: (info: { pages: number }) => void;
 }
@@ -149,6 +152,7 @@ export const Pagination = Extension.create<PaginationOptions>({
     return {
       getGeometry: () => ({ pageHeight: 1123, gap: 24, marginTop: 96, marginBottom: 96 }),
       getNoteSettings: () => DEFAULT_NOTES,
+      getDefaultTab: () => 720,
       onLayout: () => undefined,
     };
   },
@@ -197,6 +201,8 @@ export const Pagination = Extension.create<PaginationOptions>({
       const known = paginationKey.getState(view.state)?.labels ?? {};
       const expected = { ...noteLabels(list, settings), ...(settings.foot.restartEachPage ? known : {}) };
       try {
+        // Zuerst die Tabulatoren: Wo sie enden, bestimmt, wie der Text umbricht
+        layoutTabs(view, options.getDefaultTab());
         blocks = measureBlocks(view, cache, (node) => notes.lines(node, expected[node.attrs.fid as string] ?? String(node.attrs.n)));
         for (const { node } of found) {
           if (node.attrs.end) ends.push({ id: node.attrs.fid as string, lines: notes.lines(node, expected[node.attrs.fid as string] ?? String(node.attrs.n)) });

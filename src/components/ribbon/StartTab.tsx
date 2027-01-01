@@ -9,6 +9,7 @@ import {
   Bold,
   IndentDecrease,
   IndentIncrease,
+  ArrowRightToLine,
   Italic,
   List,
   ListOrdered,
@@ -52,7 +53,7 @@ export interface ShapeTextTarget {
 }
 
 /** Die Gruppen des Reiters "Start": Speichern, Verlauf, Schriftart, Absatz, Formatvorlagen */
-export function StartTab({ onSave, editor, styles, onStyles, noteStyle, numbering, shapeText }: { onSave: () => void; editor: Editor | null; styles: DocStyles; onStyles: (styles: DocStyles) => void; noteStyle: "footnote" | "endnote" | null; numbering: NoteNumberingSetting; shapeText?: ShapeTextTarget | null }) {
+export function StartTab({ onTabs, onSave, editor, styles, onStyles, noteStyle, numbering, shapeText }: { onTabs: () => void; onSave: () => void; editor: Editor | null; styles: DocStyles; onStyles: (styles: DocStyles) => void; noteStyle: "footnote" | "endnote" | null; numbering: NoteNumberingSetting; shapeText?: ShapeTextTarget | null }) {
   // Worauf sich Schrift und Verlauf beziehen: beim Bearbeiten des Textes einer Form ihr eigener Editor
   const active = shapeText?.editing ?? editor;
   const state = useRibbonState(active);
@@ -132,6 +133,7 @@ export function StartTab({ onSave, editor, styles, onStyles, noteStyle, numberin
           {ALIGNMENTS.map((a) => (
             <RibbonButton key={a.id} icon={a.icon} label={a.label} shortcut={a.shortcut} active={s.align === a.id} disabled={inShape && a.id === "justify"} onClick={() => setAlign(a.id)} />
           ))}
+          <RibbonButton icon={ArrowRightToLine} label="Tabstopps festlegen …" disabled={inShape || !active?.commands.changeTabStops} onClick={onTabs} />
         </RibbonRow>
       </RibbonGroup>
 

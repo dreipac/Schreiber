@@ -58,6 +58,8 @@ interface RibbonProps {
   onStyles: (styles: DocStyles) => void;
   /** Öffnet "Link einfügen" (auch Strg+K) */
   onLink: () => void;
+  /** Öffnet den Dialog für Tabstopps */
+  onTabs: () => void;
   /** Reiter "Ansicht": Lineal, Gliederung, Zoom */
   view: ViewActions;
 }
@@ -67,7 +69,7 @@ const FADE_OUT = 70;
 
 /** Das Menüband: Reiter oben, darunter die Gruppen des gewählten Reiters */
 
-export function Ribbon({ editor, setup, onSetup, onOpenFile, onSave, onError, headerFooter, hfEditor, noteEditor, noteStyle, styles, onStyles, onLink, view }: RibbonProps) {
+export function Ribbon({ editor, setup, onSetup, onOpenFile, onSave, onError, headerFooter, hfEditor, noteEditor, noteStyle, styles, onStyles, onLink, onTabs, view }: RibbonProps) {
   const [tab, setTab] = useState<TabId>("start");
   // Der Reiter "Tabelle" gehört zur Tabelle und ist nur da, solange die Schreibmarke in einer steht
   const inTable = useEditorState({ editor, selector: ({ editor }) => editor?.isActive("table") ?? false }) ?? false;
@@ -203,7 +205,7 @@ export function Ribbon({ editor, setup, onSetup, onOpenFile, onSave, onError, he
       >
         <div key={content} className={`rb-content${leaving ? " leaving" : ""}`}>
           {content === "start" ? (
-            <StartTab onSave={onSave} editor={editingHf ? hfEditor : (noteEditor ?? editor)} styles={styles} onStyles={onStyles} noteStyle={editingHf ? null : noteStyle} numbering={noteNumbering} shapeText={shapeText} />
+            <StartTab onTabs={onTabs} onSave={onSave} editor={editingHf ? hfEditor : (noteEditor ?? editor)} styles={styles} onStyles={onStyles} noteStyle={editingHf ? null : noteStyle} numbering={noteNumbering} shapeText={shapeText} />
           ) : content === "insert" ? (
             <InsertTab editor={textEditor} setup={setup} onError={onError} hf={headerFooter} onLink={onLink} />
           ) : content === "references" ? (

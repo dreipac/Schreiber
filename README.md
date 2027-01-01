@@ -68,6 +68,7 @@ Mehr dazu: [Linux](docs/LINUX.md) und [Windows](docs/WINDOWS.md).
 - Aufzählungen und nummerierte Listen mit mehreren Ebenen; Einzug vergrößern und verkleinern.
 - Ausrichtung linksbündig, zentriert, rechtsbündig oder Blocksatz.
 - Einzüge (erste Zeile, links, rechts) direkt am Lineal ziehen.
+- Tabulatoren: Die Tab-Taste schreibt einen Tabulator. Tabstopps links, zentriert, rechts oder dezimal, mit Füllzeichen (Punkte, Striche, Linie), setzt du per Klick auf das Lineal (der Knopf links im Lineal wählt die Art) oder im Dialog „Tabstopps“ im Reiter „Start“. Ziehen verschiebt einen Stopp, aus dem Lineal herausziehen löscht ihn. Sie bleiben beim Öffnen und Speichern von Word-Dateien erhalten, auch wenn sie in Word aus der Formatvorlage kommen, und ebenso der Abstand der Standardtabstopps.
 - Ausschneiden, Kopieren und Einfügen, auch von Bildern und Formen.
 
 ### Formatvorlagen
@@ -216,7 +217,9 @@ Beim Öffnen und Speichern bleiben erhalten: Text und Zeichenformate, Überschri
 | Strg+# / Strg++ | Tiefgestellt / Hochgestellt |
 | Strg+Umschalt+L / E / R / J | Linksbündig / Zentriert / Rechtsbündig / Blocksatz |
 | Strg+Umschalt+8 / 7 | Aufzählung / Nummerierung |
-| Tab / Umschalt+Tab | Listenebene tiefer / höher; nächste / vorige Zelle |
+| Tab | Tabulator im Text; in Listen eine Ebene tiefer, in Tabellen nächste Zelle |
+| Umschalt+Tab | Listenebene höher; vorige Zelle |
+| Strg+Tab | Tabulator auch in einer Tabellenzelle |
 | Strg+Eingabe | Seitenumbruch |
 | Strg+K | Link |
 | Strg+Alt+F / D | Fußnote / Endnote |
@@ -231,7 +234,7 @@ Diese Dinge aus Word gibt es in Schreiber nicht. Beim Öffnen einer Datei meldet
 - Kommentare und Änderungsverfolgung (Änderungen werden angenommen).
 - Diagramme und Gleichungen.
 - Spaltensatz und mehrere Abschnitte.
-- Tabulatoren (sie werden zu Leerzeichen).
+- Senkrechte Striche an Tabstopps („Strich“-Tabulator in Word).
 - Überschriften ab Ebene 4 und verschachtelte Tabellen.
 - Andere Kopf- und Fußzeilen für gerade Seiten.
 - Text, der um Bilder oder Textfelder herumfließt.

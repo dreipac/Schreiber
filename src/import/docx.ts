@@ -2,6 +2,7 @@ import { borderAttrs, type Border, type Side } from "../editor/table/borders";
 import { DEFAULT_MARGINS } from "../editor/extensions/Tables";
 import type { JSONContent } from "@tiptap/react";
 import { DocumentFormatError } from "../document/format";
+import { DEFAULT_TAB_TWIPS, cleanTabStops, type TabKind, type TabLeader, type TabStop } from "../editor/tabs";
 import { DEFAULT_TOC, TOC_EMPTY, TOC_TITLE, type TocLeader, type TocOptions } from "../editor/extensions/TableOfContents";
 import { captionListTitle } from "../editor/extensions/Captions";
 import { PARA_KEYS, cleanPara, type ParaFormat } from "../editor/extensions/ParagraphFormat";
@@ -87,8 +88,8 @@ interface ParaProps {
   contextual?: boolean;
   /** "Seitenumbruch davor" */
   pageBreakBefore?: boolean;
-  /** Tabulatoren (Position in Twips, Art) */
-  tabs?: { pos: number; type: string }[];
+  /** Tabulatoren (Position in Twips, Art, Füllzeichen wie in der Datei) */
+  tabs?: { pos: number; type: string; leader?: string }[];
 }
 
 interface StyleInfo {
@@ -300,7 +301,7 @@ function readPara(pPr: XmlElement | undefined): ParaProps {
     if (lvl !== undefined) p.ilvl = Math.max(0, Number(lvl) || 0);
   }
   const tabs = els(el(pPr, "w:tabs"), "w:tab");
-  if (tabs.length) p.tabs = tabs.map((t) => ({ pos: Number(t.attrs["w:pos"]) || 0, type: t.attrs["w:val"] ?? "left" }));
+  if (tabs.length) p.tabs = tabs.map((t) => ({ pos: Number(t.attrs["w:pos"]) || 0, type: t.attrs["w:val"] ?? "left", leader: t.attrs["w:leader"] }));
   const contextual = el(pPr, "w:contextualSpacing");
   if (contextual) p.contextual = onOff(contextual);
   const pageBreak = el(pPr, "w:pageBreakBefore");
@@ -555,7 +556,7 @@ const FLAGS: [string, string][] = [
   ["columns", "Spaltensatz (der Text steht in einer Spalte)"],
   ["fields", "Felder wie Datum oder Querverweis (sie sind jetzt fester Text)"],
   ["sections", "Mehrere Abschnitte (es gelten die Seitenmaße des letzten)"],
-  ["tabs", "Tabulatoren (sie werden zu Leerzeichen)"],
+  ["tabBar", "Senkrechte Striche an Tabstopps (die Tabstopps bleiben, der Strich fehlt)"],
   ["numbering", "Nummerierung einzelner Überschriften, die von ihrer Formatvorlage abweicht (der Editor nummeriert alle Überschriften einer Vorlage gleich)"],
   ["layout", "Genaue und Mindest-Zeilenabstände sowie eigene Abstände und Einzüge in Kopf- und Fußzeile"],
   ["heading4", "Überschriften ab Ebene 4 (sie sind jetzt normaler Text)"],
@@ -1249,17 +1250,33 @@ class Importer {
   // ---- Absätze
 
   /** Die Tabulatoren eines Absatzes: die der Vorlagen, dann die des Absatzes; "clear" entfernt einen */
-  private tabStops(styleId: string | undefined, pPr: XmlElement | undefined): { pos: number; type: string }[] {
-    const map = new Map<number, string>();
-    const apply = (tabs?: { pos: number; type: string }[]) => {
+  private tabStops(styleId: string | undefined, pPr: XmlElement | undefined): { pos: number; type: string; leader?: string }[] {
+    const map = new Map<number, { type: string; leader?: string }>();
+    const apply = (tabs?: { pos: number; type: string; leader?: string }[]) => {
       for (const t of tabs ?? []) {
         if (t.type === "clear") map.delete(t.pos);
-        else map.set(t.pos, t.type);
+        else map.set(t.pos, { type: t.type, leader: t.leader });
       }
     };
     for (const s of this.chain(styleId, "paragraph")) apply(s.para.tabs);
     apply(readPara(pPr).tabs);
-    return [...map].map(([pos, type]) => ({ pos, type })).sort((x, y) => x.pos - y.pos);
+    return [...map].map(([pos, t]) => ({ pos, ...t })).sort((x, y) => x.pos - y.pos);
+  }
+
+  /** Die Tabstopps des Absatzes im Modell des Editors. Senkrechte Striche ("bar") zeichnet der Editor nicht. */
+  private tabStopsOf(styleId: string | undefined, pPr: XmlElement | undefined): TabStop[] | null {
+    const stops: TabStop[] = [];
+    for (const t of this.tabStops(styleId, pPr)) {
+      if (t.type === "bar") {
+        this.flags.add("tabBar");
+        continue;
+      }
+      // Einen Tabstopp ganz links oder außerhalb des Bereichs, den Word zulässt, gibt es im Editor nicht
+      const type: TabKind = t.type === "center" ? "center" : t.type === "right" || t.type === "end" ? "right" : t.type === "decimal" ? "decimal" : "left";
+      const leader: TabLeader = t.leader === "dot" || t.leader === "middleDot" ? "dot" : t.leader === "hyphen" ? "hyphen" : t.leader === "underscore" || t.leader === "heavy" ? "underscore" : "none";
+      stops.push({ pos: t.pos, type, leader });
+    }
+    return cleanTabStops(stops);
   }
 
   private paragraph(p: XmlElement, mode: Mode): ParagraphResult {
@@ -1267,7 +1284,6 @@ class Importer {
     const direct = readPara(pPr);
     this.paraHasText = !!textOutside(p).trim();
     const styleId = el(pPr, "w:pStyle")?.attrs["w:val"] ?? this.defaultParaStyle;
-    this.paraStops = mode === "part" ? 0 : this.tabStops(styleId, pPr).length;
     const style = this.styleMap.get(styleId);
     const para = merge(merge(merge(this.docPara, this.cellPara), this.chainPara(styleId)), direct);
     const tocHeading = styleId === "TOCHeading" || style?.name.toLowerCase() === "toc heading";
@@ -1302,6 +1318,10 @@ class Importer {
       if (named) a.paraStyle = named;
       if (para.align && para.align !== "left") a.textAlign = para.align;
       if (mode === "part") a.__stops = this.tabStops(styleId, pPr);
+      else {
+        const tabStops = this.tabStopsOf(styleId, pPr);
+        if (tabStops) a.tabStops = tabStops;
+      }
       // Auch ein Listeneintrag trägt den Umbruch selbst: ein leerer Absatz davor stünde auf der neuen Seite
       if (this.breakPending && mode === "body" && !insideToc && !this.tocStarted) {
         a.pageBreakBefore = true;
@@ -1615,12 +1635,8 @@ class Importer {
         case "w:tab":
           if (this.visible) {
             if (w.mode === "part") w.inline.push({ type: "__tab" });
-            else {
-              // Der Editor setzt einen Tabulator bis zum nächsten Stopp im Abstand von 1,25 cm (wie Words Vorgabe); eigene Stopps
-              // des Absatzes (rechtsbündig, mit Füllzeichen, ...) kennt er nicht
-              if (this.paraStops > 0) this.flags.add("tabs");
-              this.addText(w, "\t", markList());
-            }
+            // Sonst ein Tabulatorzeichen; wohin es springt, bestimmen die Tabstopps des Absatzes (Attribut tabStops)
+            else this.addText(w, "\t", markList());
           }
           break;
         case "w:ptab":
@@ -2036,7 +2052,6 @@ class Importer {
   /** Ob der Text des Absatzes, in dem gerade gelesen wird, Zeichen enthält (ohne Zeichnungen und Textfelder) */
   private paraHasText = false;
   /** Wie viele eigene Tabulatorstopps der Absatz hat, in dem gerade gelesen wird */
-  private paraStops = 0;
   /** Absatz- und Zeichenwerte der Tabellenvorlage, solange der Inhalt einer Zelle gelesen wird */
   private cellPara: ParaProps = {};
   private cellRun: RunProps = {};
@@ -2313,8 +2328,12 @@ export async function importDocx(input: Uint8Array): Promise<ImportedDocument> {
     imp.readNotes(notes, kind);
     imp.setRelations(main.media, main.links);
   }
-  const numbering = imp.noteSettings(await parse("word/settings.xml"), sectPr);
+  const settings = await parse("word/settings.xml");
+  const numbering = imp.noteSettings(settings, sectPr);
   if (!sameNotes(numbering, DEFAULT_NOTES)) page = { ...page, notes: numbering };
+  // Abstand der Standardtabstopps (Word schreibt bei deutscher Einstellung 708 = 1,25 cm)
+  const defaultTab = Number(el(settings, "w:defaultTabStop")?.attrs["w:val"]);
+  if (Number.isFinite(defaultTab) && defaultTab >= 120 && defaultTab <= 7200 && defaultTab !== DEFAULT_TAB_TWIPS) page = { ...page, defaultTab: Math.round(defaultTab) };
 
   imp.findTargets(body);
   const content = imp.blocks(body.children, "body");

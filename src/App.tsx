@@ -10,6 +10,7 @@ import { UpdateBanner } from "./components/update/UpdateBanner";
 import { useUpdater } from "./lib/updater";
 import { SearchPanel, type SearchRequest } from "./components/search/SearchPanel";
 import { LinkDialog } from "./components/link/LinkDialog";
+import { TabDialog } from "./components/tabs/TabDialog";
 import { ConfirmDialog } from "./components/ui/ConfirmDialog";
 import { useDocumentFile } from "./document/useDocumentFile";
 import { openLink } from "./document/files";
@@ -342,6 +343,9 @@ export default function App() {
   const linkTarget = hfEdit ? hfEditor : noteEdit ? noteEditor : editor;
   const openLinkDialog = useCallback(() => setLinkIn(linkTarget), [linkTarget]);
   const closeLinkDialog = useCallback(() => setLinkIn(null), []);
+  // Tabstopps der Absätze im Text bearbeiten
+  const [tabsIn, setTabsIn] = useState<Editor | null>(null);
+  const openTabDialog = useCallback(() => setTabsIn(editor), [editor]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
@@ -393,6 +397,7 @@ export default function App() {
         styles={styles}
         onStyles={onStylesChange}
         onLink={openLinkDialog}
+        onTabs={openTabDialog}
         view={{ showRuler, onRuler: setShowRuler, outlineOpen, onOutline: toggleOutline, overviewOpen, onOverview: toggleOverview, zoom, onZoom: setZoom }}
       />
       <div className="main" ref={mainRef}>
@@ -418,8 +423,10 @@ export default function App() {
         onError={(message) => reportError.current(message)}
         zoom={zoom / uiFactor}
         showRuler={showRuler}
+        onTabDialog={openTabDialog}
       />
       {linkIn && <LinkDialog editor={linkIn} onClose={closeLinkDialog} />}
+      {tabsIn && <TabDialog editor={tabsIn} onClose={() => setTabsIn(null)} />}
       {search && editor && <SearchPanel editor={editor} request={search} onClose={closeSearch} />}
       {overviewOpen && editor && <PageOverview editor={editor} setup={layoutSetup} pages={pages} onClose={closeOverview} onOpenPage={openPage} />}
       </div>

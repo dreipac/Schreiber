@@ -8,6 +8,7 @@ import { isBookmarkLink, isDocLink } from "../editor/links";
 import { cleanBookmarks } from "../editor/extensions/Bookmarks";
 import { paraFormatOf, type ParaFormat } from "../editor/extensions/ParagraphFormat";
 import { findFont } from "../editor/fonts";
+import { DEFAULT_TAB_TWIPS, cleanTabStops } from "../editor/tabs";
 import { tocCaptionLabel, tocKind, tocOptions } from "../editor/extensions/TableOfContents";
 import { captionListTitle } from "../editor/extensions/Captions";
 import { cleanCrop } from "../editor/crop";
@@ -320,6 +321,16 @@ function indentOf(own: ParaFormat): Docx.IParagraphOptions["indent"] {
   };
 }
 
+/** Die Tabstopps eines Absatzes, wie Word sie schreibt (Art, Stelle in Twips, Füllzeichen) */
+function tabStopsOf(ctx: Ctx, attrs: JSONContent["attrs"]): Docx.IParagraphOptions["tabStops"] {
+  const stops = cleanTabStops(attrs?.tabStops);
+  if (!stops) return undefined;
+  const { TabStopType, LeaderType } = ctx.d;
+  const types = { left: TabStopType.LEFT, center: TabStopType.CENTER, right: TabStopType.RIGHT, decimal: TabStopType.DECIMAL } as const;
+  const leaders = { none: undefined, dot: LeaderType.DOT, hyphen: LeaderType.HYPHEN, underscore: LeaderType.UNDERSCORE } as const;
+  return stops.map((s) => ({ type: types[s.type], position: s.pos, ...(leaders[s.leader] ? { leader: leaders[s.leader] } : {}) }));
+}
+
 const EMU_PER_PX = 9525;
 
 /** Die Namen der Formen bei der Bibliothek, wo sie anders heißen als in der Word-Datei */
@@ -422,6 +433,7 @@ function paragraphOptions(ctx: Ctx, node: JSONContent): Docx.IParagraphOptions {
     pageBreakBefore: !ctx.inCell && node.attrs?.pageBreakBefore === true ? true : undefined,
     spacing: spacingOf(ctx, own),
     indent: indentOf(own),
+    tabStops: tabStopsOf(ctx, node.attrs),
     run: markRun(mark),
   };
 }
@@ -949,6 +961,8 @@ export async function buildDocx(content: JSONContent, page: PageSetup, options: 
     lastModifiedBy: "Schreiber",
     // Word 2013 und neuer: gleiche Zeilen- und Abstandsregeln wie ein in Word 365 angelegtes Dokument
     compatibility: { version: 15 },
+    // Der Abstand der Standardtabstopps steht in der Datei, damit Word und der Editor gleich springen (ohne Angabe gilt dasselbe)
+    defaultTabStop: page.defaultTab ?? DEFAULT_TAB_TWIPS,
     styles: {
       // Wie in Word: blau und unterstrichen; eigene Farben am Lauf gehen vor
       characterStyles: [{ id: "Hyperlink", name: "Hyperlink", basedOn: "DefaultParagraphFont", run: { color: "0563C1", underline: { type: d.UnderlineType.SINGLE } } }],

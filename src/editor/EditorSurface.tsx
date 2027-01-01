@@ -41,6 +41,8 @@ interface EditorSurfaceProps {
   showRuler: boolean;
   /** Meldet einen Fehler (z. B. ein Bild, das sich nicht austauschen lässt) */
   onError: (message: string) => void;
+  /** Öffnet den Dialog für Tabstopps (Doppelklick auf einen Stopp im Lineal) */
+  onTabDialog: () => void;
 }
 
 /**
@@ -50,7 +52,7 @@ interface EditorSurfaceProps {
  *  3. die Umbruchzonen (vorn): unterer Rand, Lücke und oberer Rand zwischen zwei Seiten. Sie decken ab, was der Text
  *     dort an Auswahl oder Schreibmarke zeichnet, und lassen Klicks zum Text durch.
  */
-export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, styles, editing, onEditPart, onEditZone, onExitEdit, onHeights, noteEditor, editingNote, onEditNote, onExitNote, onDoneNote, onDeleteNote, zoom, showRuler, onError }: EditorSurfaceProps) {
+export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, styles, editing, onEditPart, onEditZone, onExitEdit, onHeights, noteEditor, editingNote, onEditNote, onExitNote, onDoneNote, onDeleteNote, zoom, showRuler, onError, onTabDialog }: EditorSurfaceProps) {
   const pageH = twipsToPx(setup.height);
   const stride = pageH + PAGE_GAP_PX;
   const indices = Array.from({ length: pages }, (_, i) => i);
@@ -105,7 +107,7 @@ export function EditorSurface({ editor, setup, pages, hfEditor, headerFooter, st
 
   return (
     <div className={`workspace${showRuler ? "" : " no-ruler"}`}>
-      {showRuler && <PageRuler editor={editor} setup={setup} styles={styles} zoom={zoom} editing={editing !== null} />}
+      {showRuler && <PageRuler editor={editor} setup={setup} styles={styles} zoom={zoom} editing={editing !== null} onTabDialog={onTabDialog} />}
       <TableHandle editor={editor} />
       <div className="zoom-box" style={{ width: twipsToPx(setup.width) * zoom, height: stackHeight(setup, pages) * zoom }}>
       <div className="zoom-scale" style={{ width: twipsToPx(setup.width), transform: zoom === 1 ? undefined : `scale(${zoom})` }}>

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { MAX_TAB_POS, TAB_LABELS, snapTwips, withTab, withoutTab, type TabKind, type TabStop } from "../../editor/tabs";
 import "./Ruler.css";
 
 /** Die Einzüge eines Absatzes in Twips (567 = 1 cm), wie in den Formatvorlagen */
@@ -9,6 +10,28 @@ export interface Indents {
 }
 
 type Marker = "first" | "left" | "right";
+
+/** Tabstopps auf dem Lineal: anklicken setzt einen der gewählten Art, ziehen verschiebt, nach unten oder oben herausziehen löscht */
+export interface RulerTabs {
+  stops: TabStop[];
+  /** Art des Stopps, den ein Klick auf das Lineal setzt */
+  kind: TabKind;
+  onChange: (change: (stops: TabStop[] | null) => TabStop[] | null) => void;
+  /** Doppelklick auf einen Stopp: der Dialog */
+  onDialog?: () => void;
+}
+
+/** Das Zeichen eines Tabstopps wie in Word: L, umgedrehtes L, umgedrehtes T (mit Punkt bei dezimal) */
+export function TabGlyph({ kind, size = 9 }: { kind: TabKind; size?: number }) {
+  return (
+    <svg viewBox="0 0 9 9" width={size} height={size} aria-hidden="true" className="tab-glyph">
+      {kind === "left" && <path d="M2.5 0v6.5h5" />}
+      {kind === "right" && <path d="M6.5 0v6.5h-5" />}
+      {(kind === "center" || kind === "decimal") && <path d="M4.5 0v6.5M1 6.5h7" />}
+      {kind === "decimal" && <circle cx="7" cy="3" r="0.9" className="dot" />}
+    </svg>
+  );
+}
 
 interface RulerProps {
   /** Breite des Lineals, Beginn und Breite des Textbereichs in px */
@@ -21,6 +44,8 @@ interface RulerProps {
   indents: Indents | null;
   /** Wird beim Ziehen einer Marke aufgerufen; ohne diese Funktion zeigt das Lineal nur an */
   onChange?: (indents: Indents) => void;
+  /** Tabstopps des Absatzes; null: keine zeigen und nicht bearbeiten */
+  tabs?: RulerTabs | null;
 }
 
 const TWIPS_PER_CM = 567;
@@ -34,7 +59,7 @@ const cmText = (cm: number) => `${cm.toFixed(2).replace(".", ",")} cm`;
  * Das Lineal: Zentimeter vom linken Rand des Textes aus gezählt, der Textbereich hell, dazu die drei Marken von Word: oben die
  * erste Zeile, unten der linke und der rechte Einzug.
  */
-export function Ruler({ width, textLeft, textWidth, pxPerCm, indents, onChange }: RulerProps) {
+export function Ruler({ width, textLeft, textWidth, pxPerCm, indents, onChange, tabs }: RulerProps) {
   const root = useRef<HTMLDivElement>(null);
   const stop = useRef<(() => void) | null>(null);
   // Das Ziehen hört auf dem Fenster zu; verschwindet das Lineal dabei, endet es
@@ -98,8 +123,68 @@ export function Ruler({ width, textLeft, textWidth, pxPerCm, indents, onChange }
     move(marker, snap(at[marker] + direction * STEP_CM), indents);
   };
 
+
+  /** Stelle eines Klicks oder Zeigers in Twips vom linken Textrand, auf Zehntel Zentimeter gerundet */
+  const twipsAt = (clientX: number) => {
+    const left = (root.current?.getBoundingClientRect().left ?? 0) + textLeft;
+    return Math.round(snapTwips(((clientX - left) / pxPerCm) * TWIPS_PER_CM));
+  };
+  const inRange = (pos: number) => pos > 0 && pos <= Math.min(MAX_TAB_POS, Math.floor(textCm * TWIPS_PER_CM));
+
+  const addTab = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!tabs || e.button !== 0 || (e.target as Element).closest(".ruler-mark, .ruler-tab")) return;
+    const pos = twipsAt(e.clientX);
+    if (!inRange(pos)) return;
+    e.preventDefault();
+    tabs.onChange((stops) => withTab(stops, { pos, type: tabs.kind, leader: "none" }));
+  };
+
+  /** Zieht einen Tabstopp; lässt man ihn weit über oder unter dem Lineal los, ist er gelöscht */
+  const startTabDrag = (tab: TabStop) => (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!tabs || !root.current || e.button !== 0) return;
+    // Ohne Fokuswechsel: Der Text behält die Schreibmarke
+    e.preventDefault();
+    const bar = root.current.getBoundingClientRect();
+    let now = tab;
+    let away = false;
+    const onMove = (ev: PointerEvent) => {
+      away = ev.clientY < bar.top - 22 || ev.clientY > bar.bottom + 22;
+      const pos = twipsAt(ev.clientX);
+      if (away || !inRange(pos) || pos === now.pos) return;
+      const from = now;
+      now = { ...from, pos };
+      tabs.onChange((stops) => withTab(withoutTab(stops, from.pos), now));
+    };
+    const end = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      stop.current = null;
+      if (away) tabs.onChange((stops) => withoutTab(stops, now.pos));
+    };
+    stop.current = end;
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  };
+
+  const onTabKey = (tab: TabStop) => (e: React.KeyboardEvent) => {
+    if (!tabs) return;
+    if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault();
+      tabs.onChange((stops) => withoutTab(stops, tab.pos));
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      const pos = Math.round(tab.pos + (e.key === "ArrowRight" ? 1 : -1) * 0.1 * TWIPS_PER_CM);
+      if (inRange(pos)) tabs.onChange((stops) => withTab(withoutTab(stops, tab.pos), { ...tab, pos }));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      tabs.onDialog?.();
+    }
+  };
+
   return (
-    <div ref={root} className={`ruler${onChange ? " editable" : ""}`} style={{ width }} aria-hidden={onChange ? undefined : true}>
+    <div ref={root} className={`ruler${onChange ? " editable" : ""}${tabs ? " tabbable" : ""}`} style={{ width }} aria-hidden={onChange || tabs ? undefined : true} onPointerDown={addTab}>
       <div className="ruler-text" style={{ left: textLeft, width: textWidth }} />
       {marks.map((m, i) =>
         m.label === undefined ? (
@@ -146,6 +231,16 @@ export function Ruler({ width, textLeft, textWidth, pxPerCm, indents, onChange }
             </button>
           );
         })}
+      {tabs?.stops.map((stop) => {
+        const x = textLeft + (stop.pos / TWIPS_PER_CM) * pxPerCm;
+        if (x < 0 || x > width) return null;
+        const text = `${TAB_LABELS[stop.type]}: ${cmText(stop.pos / TWIPS_PER_CM)}`;
+        return (
+          <button key={stop.pos} type="button" className="ruler-tab" style={{ left: x }} aria-label={`Tabstopp ${text}`} title={`${text} (ziehen zum Verschieben, aus dem Lineal ziehen zum Löschen, Doppelklick für mehr)`} onPointerDown={startTabDrag(stop)} onKeyDown={onTabKey(stop)} onDoubleClick={tabs.onDialog}>
+            <TabGlyph kind={stop.type} />
+          </button>
+        );
+      })}
     </div>
   );
 }

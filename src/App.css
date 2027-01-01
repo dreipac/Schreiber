@@ -61,3 +61,26 @@
 .ruler-bar .ruler {
   margin: 0 auto;
 }
+
+/* Wahl der Tabstopp-Art: im linken Rand des Lineals, wo in Word der Knopf links davon steht */
+.ruler-bar .ruler-kind {
+  position: absolute;
+  z-index: 2;
+  top: 11px;
+  left: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background-color: var(--bg-card);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.ruler-bar .ruler-kind:hover {
+  border-color: var(--text-muted);
+}

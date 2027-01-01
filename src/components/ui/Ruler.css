@@ -68,3 +68,44 @@
   outline-offset: 1px;
   border-radius: 3px;
 }
+
+/* Tabstopps: das Zeichen steht in der unteren Hälfte des Lineals */
+.ruler-tab {
+  position: absolute;
+  bottom: 1px;
+  width: 13px;
+  height: 13px;
+  margin-left: -6.5px;
+  padding: 2px;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--text);
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.ruler-tab:hover {
+  background-color: color-mix(in srgb, var(--text) 16%, transparent);
+}
+
+.ruler-tab:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 0;
+}
+
+.tab-glyph {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.tab-glyph .dot {
+  fill: currentColor;
+  stroke: none;
+}
+
+.ruler.tabbable {
+  cursor: pointer;
+}

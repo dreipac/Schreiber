@@ -70,6 +70,30 @@ describe("Word-Export", () => {
     expect(f.document).toMatch(/<w:sz w:val="29"\/>/);
   });
 
+  it("schreibt Tabstopps mit Art, Stelle und Füllzeichen und den Abstand der Standardtabstopps", async () => {
+    const stops = [
+      { pos: 1701, type: "left", leader: "none" },
+      { pos: 4536, type: "center", leader: "hyphen" },
+      { pos: 7000, type: "decimal", leader: "none" },
+      { pos: 9026, type: "right", leader: "dot" },
+    ];
+    const f = await files(doc({ type: "paragraph", attrs: { tabStops: stops }, content: [{ type: "text", text: "A\tB\tC" }] }, p("ohne")));
+    const tabs = /<w:tabs>([\s\S]*?)<\/w:tabs>/.exec(f.document)?.[1] ?? "";
+    expect(tabs).toContain('<w:tab w:val="left" w:pos="1701"/>');
+    expect(tabs).toContain('<w:tab w:val="center" w:pos="4536" w:leader="hyphen"/>');
+    expect(tabs).toContain('<w:tab w:val="decimal" w:pos="7000"/>');
+    expect(tabs).toContain('<w:tab w:val="right" w:pos="9026" w:leader="dot"/>');
+    // Die Tabulatoren im Text sind eigene Elemente; der zweite Absatz hat keine Tabstopps
+    expect(f.document.match(/<w:tabs>/g)).toHaveLength(1);
+    expect(f.document.match(/<w:r>(?:<w:rPr>[\s\S]*?<\/w:rPr>)?<w:tab\/>/g) ?? f.document.match(/<w:tab\/>/g)).toHaveLength(2);
+    expect(f.settings).toContain('<w:defaultTabStop w:val="720"/>');
+  });
+
+  it("schreibt den Abstand der Standardtabstopps der Seite", async () => {
+    const f = await files(doc(p("x")), { ...DEFAULT_PAGE_SETUP, defaultTab: 708 });
+    expect(f.settings).toContain('<w:defaultTabStop w:val="708"/>');
+  });
+
   it("richtet Absätze aus, Blocksatz heißt in Word 'both'", async () => {
     const f = await files(doc(p("l", { textAlign: "center" }), p("r", { textAlign: "right" }), p("j", { textAlign: "justify" }), p("n", { textAlign: null })));
     expect(f.document).toContain('<w:jc w:val="center"/>');

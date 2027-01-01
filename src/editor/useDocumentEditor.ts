@@ -15,6 +15,7 @@ import { ParagraphMark } from "./extensions/ParagraphMark";
 import { EmptyMarks } from "./extensions/EmptyMarks";
 import { Footnote } from "./extensions/Footnote";
 import { ParagraphFormat } from "./extensions/ParagraphFormat";
+import { TabStops } from "./extensions/TabStops";
 import { Shapes } from "./extensions/Shapes";
 import { DocImage } from "./extensions/Images";
 import { PageCount, PageNumber } from "./extensions/PageFields";
@@ -97,6 +98,7 @@ export function useDocumentEditor({ setup, onPages, onError, getStyles }: Option
       ParagraphMark,
       EmptyMarks,
       ParagraphFormat,
+      TabStops,
       Bookmarks,
       Shapes,
       PageBreak,
@@ -106,6 +108,7 @@ export function useDocumentEditor({ setup, onPages, onError, getStyles }: Option
       Pagination.configure({
         getGeometry: () => pageGeometry(setupRef.current),
         getNoteSettings: () => setupRef.current.notes ?? DEFAULT_NOTES,
+        getDefaultTab: () => setupRef.current.defaultTab ?? 720,
         onLayout: ({ pages }) => onPagesRef.current(pages),
       }),
     ],

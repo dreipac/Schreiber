@@ -309,7 +309,7 @@ describe("Word-Import: Abstände aus der Tabellenvorlage", () => {
 });
 
 describe("Word-Import: Tabulatoren, Behälter-Tabellen und verankerte Bilder", () => {
-  it("behält Tabulatoren als Tabulatoren und meldet nur eigene Stopps", async () => {
+  it("behält Tabulatoren als Tabulatoren und übernimmt die Tabstopps des Absatzes", async () => {
     const plain = `<w:p>${run("A")}<w:r><w:tab/></w:r>${run("B")}</w:p>`;
     const stops = `<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="5000"/></w:tabs></w:pPr>${run("A")}<w:r><w:tab/></w:r>${run("B")}</w:p>`;
     const a = await importDocx(await makeDocx(plain, STYLES));
@@ -317,7 +317,8 @@ describe("Word-Import: Tabulatoren, Behälter-Tabellen und verankerte Bilder", (
     expect(a.warnings).toEqual([]);
     const b = await importDocx(await makeDocx(stops, STYLES));
     expect(lines(b.content)).toEqual(["A\tB"]);
-    expect(b.warnings.join()).toMatch(/Tabulatoren/);
+    expect(b.warnings).toEqual([]);
+    expect(b.content.content![0].attrs?.tabStops).toEqual([{ pos: 5000, type: "right", leader: "none" }]);
   });
 
   const cell = (inner: string, borders = "") => `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/>${borders}</w:tcPr>${inner}</w:tc>`;
